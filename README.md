@@ -14,10 +14,11 @@
 - **API / Edge**: Hono + Cloudflare Workers (`@cloudflare/vite-plugin` による単一デプロイ)
 - **Test**: Vitest + Testing Library (`jsdom`)
 - **Lint / Format**: Biome
+- **CI/CD**: GitHub Actions (`ci.yml` / `deploy.yml`)
 
 ## セットアップ & 開発コマンド
 
-Node.js `>= 22.19.0` と `pnpm` を前提としています。
+Node.js `22.19.0`（`.node-version`）と `pnpm`（`packageManager` 指定）を前提としています。
 
 ```bash
 # 依存パッケージのインストール
@@ -39,7 +40,29 @@ cp .env.example .dev.vars
 # .dev.vars 内の GEMINI_API_KEY にキーを設定
 ```
 
-本番（Cloudflare Workers）では `wrangler secret put GEMINI_API_KEY` で設定します。
+本番（Cloudflare Workers）では `pnpm exec wrangler secret put GEMINI_API_KEY` で設定します。
+
+## 自動デプロイ（GitHub Actions → Cloudflare Workers）
+
+`main` ブランチへ `push` すると、`.github/workflows/deploy.yml` が `pnpm verify`（Lint・テスト・型チェック・ビルド）を通過したうえで Cloudflare Workers へ自動デプロイします。
+
+### 初回のみ必要な GitHub リポジトリ設定
+
+GitHub の **Settings → Secrets and variables → Actions** で以下を登録してください。
+
+1. **Repository secrets（必須）**
+   - `CLOUDFLARE_API_TOKEN`: Cloudflare ダッシュボードで「Edit Cloudflare Workers」テンプレートから作成した API トークン
+   - `CLOUDFLARE_ACCOUNT_ID`: Cloudflare ダッシュボード右サイドバーに表示される Account ID
+2. **Repository variables（任意・推奨）**
+   - `APP_BASE_URL`: 初回デプロイ後に発行された URL（例: `https://rental-tatchan.<subdomain>.workers.dev`）。設定するとデプロイ直後に `/api/health` のスモークチェックを自動実行します。
+
+### ロールバック手順
+
+デプロイ後に問題が見つかった場合は、ローカルから 1 コマンドで直前のバージョンへ切り戻せます。
+
+```bash
+pnpm exec wrangler rollback
+```
 
 ### その他のスクリプト
 
@@ -52,18 +75,20 @@ cp .env.example .dev.vars
 | `pnpm typecheck` | App / Worker / Node 各 `tsconfig` の型チェック |
 | `pnpm build` | 型チェック + Vite / Worker 本番ビルド |
 | `pnpm cf-typegen` | `wrangler.jsonc` から Workers バインディング型を生成 |
-| `pnpm deploy` | ビルドして Cloudflare Workers へデプロイ |
+| `pnpm deploy` | ビルドして Cloudflare Workers へ手動デプロイ |
 
 ## ディレクトリ構成
 
 ```text
 rental-tatchan/
+├── .github/workflows/   # PR CI (ci.yml) / 本番自動デプロイ (deploy.yml)
 ├── docs/adr/            # Architecture Decision Records
 ├── src/
 │   ├── shared/          # Client / Worker 共有のドメイン型・定数・純粋関数
 │   ├── worker/          # Hono API (Cloudflare Workers)
 │   └── client/          # React SPA
 ├── .env.example
+├── .node-version
 ├── vite.config.ts
 ├── vitest.config.ts
 ├── wrangler.jsonc
@@ -75,3 +100,4 @@ rental-tatchan/
 - [ADR-001: 技術スタックと単一デプロイ構成の選定](docs/adr/001-tech-stack-and-architecture.md)
 - [ADR-002: テスト戦略と品質ゲート](docs/adr/002-testing-strategy.md)
 - [ADR-003: 1号機「陸上コーチのたっちゃん」MVP の構造化納品とハイブリッド生成設計](docs/adr/003-running-coach-mvp.md)
+- [ADR-004: GitHub Actions による Cloudflare Workers 自動デプロイと CI 品質ゲート](docs/adr/004-ci-cd-cloudflare-workers.md)

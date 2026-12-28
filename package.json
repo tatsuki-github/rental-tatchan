@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "必要なときだけ「たっちゃん」を雇えるアプリ。自分の経験・判断基準・哲学を借りられるパーソナルAIサービス。",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=22.19.0"
   },
