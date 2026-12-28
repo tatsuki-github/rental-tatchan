@@ -207,7 +207,7 @@ export function QuickReplyDock({
   return (
     <section
       aria-label="回答の選択肢"
-      className="shrink-0 border-t border-slate-200/80 bg-white/95 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] shadow-[0_-6px_20px_-14px_rgba(15,23,42,0.16)] backdrop-blur sm:pt-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]"
+      className="relative shrink-0 border-t border-slate-200/80 bg-white/95 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] shadow-[0_-6px_20px_-14px_rgba(15,23,42,0.16)] backdrop-blur sm:pt-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]"
     >
       <div className="mx-auto w-full max-w-4xl">
         {step === "generating" ? (
@@ -357,7 +357,7 @@ export function QuickReplyDock({
             )}
 
             <div
-              className={`dock-options-scroll -mx-1 overflow-y-auto p-1 ${
+              className={`dock-options-scroll relative -mx-1 overflow-y-auto p-1 ${
                 useGrid
                   ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
                   : "flex flex-wrap gap-2"

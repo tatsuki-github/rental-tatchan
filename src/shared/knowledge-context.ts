@@ -236,14 +236,23 @@ export function sanitizeSingleLineContextText(raw: string): string {
   return escapeContextDelimiters(raw.replace(/[\r\n\t]+/g, " ").trim());
 }
 
-export function containsForbiddenSeedPattern(content: string): boolean {
+export function containsForbiddenPiiOrSecret(content: string): boolean {
   const normalized = stripInvisibleAndControlChars(content)
     .normalize("NFKC")
     .replace(/[−ー‐―–—]/g, "-");
   return (
     EMAIL_RE.test(normalized) ||
     PHONE_RE.test(normalized) ||
-    SECRET_PREFIX_RE.test(normalized) ||
+    SECRET_PREFIX_RE.test(normalized)
+  );
+}
+
+export function containsForbiddenSeedPattern(content: string): boolean {
+  const normalized = stripInvisibleAndControlChars(content)
+    .normalize("NFKC")
+    .replace(/[−ー‐―–—]/g, "-");
+  return (
+    containsForbiddenPiiOrSecret(content) ||
     CONTEXT_BOUNDARY_TAG_RE.test(normalized)
   );
 }

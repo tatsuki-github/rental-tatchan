@@ -17,6 +17,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "eval": "node scripts/run-evals.mjs",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "verify": "pnpm lint && pnpm test && pnpm build",
@@ -30,6 +32,7 @@
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
     "@cloudflare/vite-plugin": "^1.0.0",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.1.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",

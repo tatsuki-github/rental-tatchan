@@ -1,7 +1,7 @@
 import type { MemoryEntry } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v1";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v2";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -150,6 +150,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-wt-003",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "constraint",
+    priority: 2,
+    content:
+      "各ステップで自分で考える問いかけを添え、確認ミニ問題と解説で理解を確かめる流れを守る。",
+    tags: ["tutor", "step_by_step", "problem_approach", "careless_mistake"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-ae-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -220,6 +235,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "自分だけ無理しすぎていないか、本当に大事にしたい軸はどこかを、静かに言葉にして一緒に整理する。",
     tags: ["life", "values", "tiny_step", "burnout"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-003",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "constraint",
+    priority: 1,
+    content:
+      "かなり疲れている・限界に近い相談では、前向きな行動の押し付けをせず、休養と信頼できる人や専門窓口を最優先で案内する。",
+    tags: ["life", "exhausted", "heavy", "burnout", "safety"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",

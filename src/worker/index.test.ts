@@ -7,6 +7,7 @@ import {
   DEFAULT_LIFE_COUNSELOR_REQUEST,
   type LifeCounselorResponse,
 } from "../shared/life-counselor.ts";
+import { OWNER_MEMORY_CONTEXT_VERSION } from "../shared/owner-memory.ts";
 import {
   DEFAULT_RUNNING_COACH_REQUEST,
   type RunningCoachResponse,
@@ -503,7 +504,9 @@ describe("Worker API", () => {
       .map((call) => String(call[0]))
       .find((line) => line.includes("shift_generation_completed"));
     expect(completionLog).toBeDefined();
-    expect(completionLog).toContain('"contextVersion":"mem-v1"');
+    expect(completionLog).toContain(
+      `"contextVersion":"${OWNER_MEMORY_CONTEXT_VERSION}"`,
+    );
     expect(completionLog).toContain('"contextApplied":true');
     expect(completionLog).toContain('"retrievalStrategy":"static_memory"');
     expect(completionLog).toContain("mem-rc-001");
@@ -558,5 +561,90 @@ describe("Worker API", () => {
     };
     expect(body.error.code).toBe("NOT_FOUND");
     expect(body.error.message).toBeTruthy();
+  });
+
+  it("sets strict API security headers on /api/* responses", async () => {
+    const res = await app.request("/api/health");
+    const notFoundRes = await app.request("/api/does-not-exist");
+
+    for (const target of [res, notFoundRes]) {
+      expect(target.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(target.headers.get("X-Frame-Options")).toBe("DENY");
+      expect(target.headers.get("Referrer-Policy")).toBe(
+        "strict-origin-when-cross-origin",
+      );
+      expect(target.headers.get("Content-Security-Policy")).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+      expect(target.headers.get("Cross-Origin-Resource-Policy")).toBe(
+        "same-origin",
+      );
+      expect(target.headers.get("Cache-Control")).toBe("no-store");
+    }
+    expect(res.status).toBe(200);
+    expect(notFoundRes.status).toBe(404);
+  });
+
+  it("enforces Cloudflare RateLimit bindings when configured and falls back cleanly on error", async () => {
+    const shiftLimit = vi.fn().mockResolvedValueOnce({ success: false });
+    const blockedRes = await app.request(
+      "/api/shifts/running-coach",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.90",
+        },
+        body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+      },
+      { SHIFT_RATE_LIMITER: { limit: shiftLimit } },
+    );
+    expect(blockedRes.status).toBe(429);
+    expect(shiftLimit).toHaveBeenCalledWith({ key: "203.0.113.90" });
+
+    const eventLimit = vi.fn().mockResolvedValueOnce({ success: false });
+    const blockedEventRes = await app.request(
+      "/api/events",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.91",
+        },
+        body: JSON.stringify({
+          schemaVersion: 1,
+          event: "role_selected",
+          sessionId: "11111111-1111-4111-8111-111111111111",
+          roleId: "running-coach",
+        }),
+      },
+      { EVENT_RATE_LIMITER: { limit: eventLimit } },
+    );
+    expect(blockedEventRes.status).toBe(429);
+    expect(eventLimit).toHaveBeenCalledWith({ key: "203.0.113.91" });
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const brokenLimit = vi.fn().mockRejectedValueOnce(new Error("binding err"));
+    const fallbackRes = await app.request(
+      "/api/shifts/running-coach",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.92",
+        },
+        body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+      },
+      { SHIFT_RATE_LIMITER: { limit: brokenLimit } },
+    );
+    expect(fallbackRes.status).toBe(200);
+    expect(
+      warnSpy.mock.calls.some((call) =>
+        String(call[0]).includes("rate_limiter_fallback"),
+      ),
+    ).toBe(true);
+    expect(
+      warnSpy.mock.calls.some((call) => String(call[0]).includes("203.0.113")),
+    ).toBe(false);
   });
 });

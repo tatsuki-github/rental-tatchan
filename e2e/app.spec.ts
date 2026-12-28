@@ -1,0 +1,171 @@
+import { type Page, expect, test } from "@playwright/test";
+
+async function assertViewportContained(page: Page) {
+  const metrics = await page.evaluate(() => {
+    const dock = document.querySelector('section[aria-label="回答の選択肢"]');
+    const header = document.querySelector("header");
+    const appShell = document.querySelector("#root > div");
+    return {
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+      scrollY: window.scrollY,
+      appScrollHeight: appShell?.scrollHeight ?? 0,
+      headerTop: header ? Math.round(header.getBoundingClientRect().top) : -1,
+      dockBottom: dock ? Math.round(dock.getBoundingClientRect().bottom) : -1,
+    };
+  });
+
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth);
+  expect(metrics.scrollHeight).toBe(metrics.innerHeight);
+  expect(metrics.scrollY).toBe(0);
+  expect(metrics.appScrollHeight).toBe(metrics.innerHeight);
+  expect(metrics.headerTop).toBe(0);
+  expect(
+    Math.abs(metrics.dockBottom - metrics.innerHeight),
+  ).toBeLessThanOrEqual(1);
+}
+
+test.describe("rental-tatchan E2E", () => {
+  test("renders welcome screen with 4 shifts, metadata, and no runtime errors", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") {
+        errors.push(msg.text());
+      }
+    });
+
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "レンタルたっちゃん" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /家庭教師のたっちゃん/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /仕組み化担当のたっちゃん/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /人生相談のたっちゃん/ }),
+    ).toBeVisible();
+
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      "https://rental.tatchan.app/og-image.png",
+    );
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+      "href",
+      "/favicon.svg",
+    );
+
+    await assertViewportContained(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("prevents double scrollbars and blank bottom area after whyly-tutor delivery, details, feedback, and adjustment", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /家庭教師のたっちゃん/ }).click();
+    await page.getByRole("button", { name: "中学生" }).click();
+    await page.getByRole("button", { name: "数学・算数" }).click();
+    await page.getByRole("button", { name: "一次関数のグラフと傾き" }).click();
+    await page
+      .getByRole("button", { name: "公式やルールの意味がしっくりこない" })
+      .click();
+    await page.getByRole("button", { name: "1ステップずつ順番に" }).click();
+    await page.getByRole("button", { name: "特になし（おまかせ）" }).click();
+
+    await expect(
+      page.getByText("家庭教師たっちゃんのステップ解説シート"),
+    ).toBeVisible();
+    await assertViewportContained(page);
+
+    await page.getByText("ヒントを見る", { exact: true }).click();
+    await page.getByText("答えと解説を見る", { exact: true }).click();
+    await page.getByRole("button", { name: "もう少し" }).click();
+    await assertViewportContained(page);
+
+    await page
+      .getByRole("button", { name: "もっとやさしく言い換える" })
+      .click();
+    await expect(
+      page.getByText("家庭教師たっちゃんのステップ解説シート"),
+    ).toHaveCount(2);
+    await assertViewportContained(page);
+
+    await page.getByRole("log").evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await expect(page.getByRole("button", { name: "最新へ" })).toBeVisible();
+
+    await page.getByRole("button", { name: "別のたっちゃんを選ぶ" }).click();
+    await assertViewportContained(page);
+
+    await page.getByRole("button", { name: "最初から" }).click();
+    await assertViewportContained(page);
+  });
+
+  test("shows safety hotlines and hides encouraging_push for high-distress life-counselor flow", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /人生相談のたっちゃん/ }).click();
+    await page.getByRole("button", { name: "疲れ・燃え尽き" }).click();
+    await page
+      .getByRole("button", { name: "かなり疲れていて、限界に近い" })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "気力が湧かず、好きだったことにも手が伸びない",
+      })
+      .click();
+    await page.getByRole("button", { name: "まずは話を聞いてほしい" }).click();
+
+    await expect(
+      page.getByRole("button", { name: "少し背中を押してほしい" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "温かく整理してほしい" }).click();
+    await page.getByRole("button", { name: "特になし（おまかせ）" }).click();
+
+    await expect(
+      page.getByRole("link", { name: "0120-279-338" }),
+    ).toHaveAttribute("href", "tel:0120279338");
+    await expect(
+      page.getByRole("link", { name: "0570-064-556" }),
+    ).toHaveAttribute("href", "tel:0570064556");
+    await assertViewportContained(page);
+  });
+
+  test("keeps mobile and short landscape layouts contained across running-coach delivery", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await page.getByRole("button", { name: /陸上コーチのたっちゃん/ }).click();
+    await page.getByRole("button", { name: "市民ランナー" }).click();
+    await page.getByRole("button", { name: "10km" }).click();
+    await page
+      .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
+      .click();
+    await page.getByRole("button", { name: "週4回" }).click();
+    await page.getByRole("button", { name: "余裕あり" }).click();
+    await page.getByRole("button", { name: "特になし（おまかせ）" }).click();
+
+    await expect(
+      page.getByText("たっちゃんからの週間メニュー納品書"),
+    ).toBeVisible();
+    await assertViewportContained(page);
+
+    await page.setViewportSize({ width: 667, height: 375 });
+    await assertViewportContained(page);
+  });
+});

@@ -4,7 +4,7 @@
 
 ## 現在の稼働シフト（全4枠稼働中）
 
-すべてのシフトが選択式ガイドチャット UI と **Gemini REST API + 内蔵ルールベースエンジン** のハイブリッド構成で動作します（`GEMINI_API_KEY` 未設定時や障害時はルールベースへ自動フォールバック）。IP 単位のレート制限（10回/10分）は `/api/shifts/*` の 4 エンドポイントで共有しています。
+すべてのシフトが選択式ガイドチャット UI と **Gemini REST API + 内蔵ルールベースエンジン** のハイブリッド構成で動作します（`GEMINI_API_KEY` 未設定時や障害時はルールベースへ自動フォールバック）。レート制限は `/api/shifts/*` の 4 エンドポイントで共有しており、本番は Cloudflare Workers Rate Limiting binding（`10回/60秒`、`/api/events` は `60回/60秒`）、ローカル/未設定時は isolate 内スライディングウィンドウ（`10回/10分` / `60回/10分`）へフォールバックします。
 
 - **陸上コーチのたっちゃん** (`POST /api/shifts/running-coach`)
   - ランナー区分・目標・走力・週の練習回数・疲労度・ひとこと相談を選択式チップ中心で回答すると、「追い込みすぎず、長く伸ばす」方針の7日間メニューと一言アドバイスを納品書カード形式で返します（走力・ひとこと相談は自由入力も可能）。
@@ -23,7 +23,7 @@
 
 - **Frontend**: Vite + React 19 + TypeScript (`strict`) + Tailwind CSS v4
 - **API / Edge**: Hono + Cloudflare Workers (`@cloudflare/vite-plugin` による単一デプロイ)
-- **Test**: Vitest + Testing Library (`jsdom`)
+- **Test**: Vitest + Testing Library (`jsdom`) + Playwright (Chromium E2E)
 - **Lint / Format**: Biome
 - **CI/CD**: GitHub Actions (`ci.yml` / `deploy.yml`)
 
@@ -94,6 +94,8 @@ rm /tmp/rental-tatchan-logs.jsonl
 | :--- | :--- |
 | `pnpm test` | Vitest による単体・統合テスト実行 |
 | `pnpm test:watch` | ウォッチモードでテスト実行 |
+| `pnpm test:e2e` | Playwright E2E テスト実行（事前に `pnpm build` が必要） |
+| `pnpm eval` | ゴールデン Eval スイート実行（`GEMINI_API_KEY=... pnpm eval --live` で実 Gemini スモーク対応） |
 | `pnpm lint` | Biome による Lint / Format チェック |
 | `pnpm lint:fix` | Biome による自動修正 |
 | `pnpm typecheck` | App / Worker / Node 各 `tsconfig` の型チェック |
@@ -110,13 +112,16 @@ rental-tatchan/
 ├── docs/
 │   ├── adr/             # Architecture Decision Records
 │   └── guides/          # 運用・改善ガイド
-├── scripts/             # ローカル集計 CLI (telemetry-report.mjs)
+├── e2e/                 # Playwright E2E テスト
+├── public/              # 静的配信アセット（_headers, favicon.svg, og-image.png）
+├── scripts/             # ローカル CLI（telemetry-report.mjs, run-evals.mjs）
 ├── src/
 │   ├── shared/          # Client / Worker 共有のドメイン型・定数・純粋関数
 │   ├── worker/          # Hono API (Cloudflare Workers)
 │   └── client/          # React SPA
 ├── .env.example
 ├── .node-version
+├── playwright.config.ts
 ├── vite.config.ts
 ├── vitest.config.ts
 ├── wrangler.jsonc
@@ -136,6 +141,7 @@ rental-tatchan/
 - [ADR-009: ログドリブン改善基盤（PII ゼロ構造化ログ + 1 タップフィードバック）](docs/adr/009-log-driven-improvement.md)
 - [ADR-010: UI/UX 磨き込み（Light Slate ベース・4シフトテーマ統一・ウェルカムカード化）](docs/adr/010-ui-ux-polish-and-shift-themes.md)
 - [ADR-011: 拡張可能なメモリ基盤（Ports & Adapters + 型レベル ACL + Phase 1 Owner Memory）](docs/adr/011-extensible-memory-architecture.md)
+- [ADR-012: E2E 回帰ガード・セキュリティヘッダ・OGP・LLM Eval・分散レート制限](docs/adr/012-hardening-e2e-headers-evals-ratelimit.md)
 
 ## 運用・拡張ガイド
 

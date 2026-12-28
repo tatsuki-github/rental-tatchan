@@ -139,6 +139,7 @@ export const VALID_SHIFT_REJECT_REASONS: readonly string[] = [
 export const VALID_GEMINI_FALLBACK_REASONS: readonly string[] = [
   "http_error",
   "empty_response",
+  "response_too_large",
   "schema_mismatch",
   "timeout",
   "exception",

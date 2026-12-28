@@ -47,10 +47,18 @@ import { generateLifeCounselorNoteWithGemini } from "./life-counselor-ai.ts";
 import { generateRunningPlanWithGemini } from "./running-coach-ai.ts";
 import { generateWhylyTutorPlanWithGemini } from "./whyly-tutor-ai.ts";
 
+export interface RateLimitBinding {
+  readonly limit: (options: {
+    readonly key: string;
+  }) => Promise<{ readonly success: boolean }>;
+}
+
 export interface WorkerEnv {
   readonly ENVIRONMENT?: string;
   readonly GEMINI_API_KEY?: string;
   readonly GEMINI_MODEL?: string;
+  readonly SHIFT_RATE_LIMITER?: RateLimitBinding;
+  readonly EVENT_RATE_LIMITER?: RateLimitBinding;
 }
 
 const RATE_LIMIT_MAX_REQUESTS = 10;
@@ -119,6 +127,29 @@ export function resetRateLimitStore(): void {
 function getClientKey(c: Context<{ Bindings: WorkerEnv }>): string {
   const forwardedFor = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
   return c.req.header("cf-connecting-ip")?.trim() || forwardedFor || "local";
+}
+
+async function checkRateLimit(
+  binding: RateLimitBinding | undefined,
+  fallback: ReturnType<typeof createSlidingRateLimiter>,
+  clientKey: string,
+  scope: "shift" | "event",
+): Promise<boolean> {
+  if (binding) {
+    try {
+      const outcome = await binding.limit({ key: clientKey });
+      return outcome.success;
+    } catch (err: unknown) {
+      console.warn(
+        JSON.stringify({
+          event: "rate_limiter_fallback",
+          scope,
+          errorName: err instanceof Error ? err.name : "UnknownError",
+        }),
+      );
+    }
+  }
+  return fallback.check(clientKey, Date.now());
 }
 
 function getOptionalSessionId(
@@ -229,7 +260,14 @@ function createShiftHandler<TReq, TResult, TRes>(
       );
     }
 
-    if (!shiftRateLimiter.check(getClientKey(c), Date.now())) {
+    if (
+      !(await checkRateLimit(
+        c.env?.SHIFT_RATE_LIMITER,
+        shiftRateLimiter,
+        getClientKey(c),
+        "shift",
+      ))
+    ) {
       logShiftRejected(config.roleId, "rate_limited");
       return c.json(
         {
@@ -376,6 +414,23 @@ function createShiftHandler<TReq, TResult, TRes>(
 
 const app = new Hono<{ Bindings: WorkerEnv }>();
 
+app.use("/api/*", async (c, next) => {
+  await next();
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("X-Frame-Options", "DENY");
+  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  c.header(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  );
+  c.header(
+    "Content-Security-Policy",
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  c.header("Cross-Origin-Resource-Policy", "same-origin");
+  c.header("Cache-Control", "no-store");
+});
+
 app.get("/api/health", (c) => {
   return c.json({
     status: "ok" as const,
@@ -408,7 +463,14 @@ app.post("/api/events", async (c) => {
     );
   }
 
-  if (!eventRateLimiter.check(getClientKey(c), Date.now())) {
+  if (
+    !(await checkRateLimit(
+      c.env?.EVENT_RATE_LIMITER,
+      eventRateLimiter,
+      getClientKey(c),
+      "event",
+    ))
+  ) {
     return c.json(
       {
         error: {

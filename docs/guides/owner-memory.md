@@ -16,7 +16,8 @@
    - `updatedAt`: `YYYY-MM-DD`（`ttlExpiresAt` は UTC `00:00` 基準で失効）
 2. 内容を変更・更新する場合は、必要に応じて旧エントリを `status: "archived"` ＋ `supersededBy: "<new-id>"` にすると履歴を保てます（`status: "active"` のまま `supersededBy` を付けることはできません）。
 3. 意味のある変更時は `OWNER_MEMORY_CONTEXT_VERSION`（例: `"mem-v2"`）を更新すると、Workers Logs 上で改善の Before / After を切り分けできます。
-4. `pnpm verify` を実行し、CI フィットネス関数（形式・重複・公開属性・PII/禁止語・境界タグ）を通過させてから PR 反映します。
+4. `pnpm verify` および `pnpm eval` を実行し、CI フィットネス関数（形式・重複・公開属性・PII/禁止語・境界タグ）と 20 件のゴールデン Eval ケースを通過させてから PR 反映します。
+   - 現行バージョンは `mem-v2` です（コードベースで確定済みの安全・解説制約 `mem-wt-003` / `mem-lc-003` を追加済み）。
 
 ## 2. 公開安全性チェックリスト（厳禁項目）
 

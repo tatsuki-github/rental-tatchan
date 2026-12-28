@@ -649,8 +649,8 @@ export function App({
   };
 
   return (
-    // Clip both axes on the 100dvh shell so inner content can never trigger an outer page scrollbar.
-    <div className="app-backdrop flex h-dvh flex-col overflow-hidden text-slate-900">
+    // Clip both axes and anchor sr-only children on the 100dvh shell so nothing triggers an outer page scrollbar.
+    <div className="app-backdrop relative flex h-dvh flex-col overflow-hidden text-slate-900">
       <header className="shrink-0 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 py-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:py-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
