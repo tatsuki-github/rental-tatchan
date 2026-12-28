@@ -65,7 +65,9 @@ export function FeedbackBar({
   }
 
   return (
-    <fieldset className="mt-2.5 min-w-0 rounded-xl border border-slate-200/80 bg-white/90 px-3.5 py-2.5 sm:px-4">
+    // Keep position: relative so the sr-only <legend> cannot escape [role="log"]
+    // and inflate the outer document height.
+    <fieldset className="relative mt-2.5 min-w-0 rounded-xl border border-slate-200/80 bg-white/90 px-3.5 py-2.5 sm:px-4">
       <legend className="sr-only">回答のフィードバック</legend>
       {status.kind === "idle" ? (
         <div className="flex flex-wrap items-center justify-between gap-2">

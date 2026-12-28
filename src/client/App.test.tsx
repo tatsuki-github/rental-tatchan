@@ -939,4 +939,66 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       Element.prototype.scrollIntoView = origScrollIntoView;
     }
   });
+
+  it("contains sr-only legend and chat history within the 100dvh shell after delivering a tutor sheet", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as WhylyTutorRequest;
+      return new Response(
+        JSON.stringify({
+          plan: buildRuleBasedWhylyTutorPlan(body),
+          mode: "rule_based",
+          generatedAt: "2026-12-29T00:00:00.000Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    const { container } = render(<App onTrackEvent={vi.fn()} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "中学生" }));
+    fireEvent.click(screen.getByRole("button", { name: "数学・算数" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "一次関数のグラフと傾き" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "公式やルールの意味がしっくりこない",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "1ステップずつ順番に" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("家庭教師たっちゃんのステップ解説シート"),
+      ).toBeInTheDocument();
+    });
+
+    const appShell = container.firstElementChild;
+    expect(appShell).toHaveClass("h-dvh", "overflow-hidden");
+    expect(appShell).not.toHaveClass("overflow-x-clip");
+
+    const logEl = screen.getByRole("log");
+    expect(logEl).toHaveClass("relative", "overflow-y-auto");
+
+    const feedbackGroup = screen.getByRole("group", {
+      name: "回答のフィードバック",
+    });
+    expect(feedbackGroup).toHaveClass("relative");
+
+    const srOnlyInsideLog = Array.from(logEl.querySelectorAll(".sr-only"));
+    expect(srOnlyInsideLog.length).toBeGreaterThan(0);
+    for (const el of srOnlyInsideLog) {
+      expect(el.parentElement?.closest(".relative")).not.toBeNull();
+      expect(
+        logEl.contains(el.parentElement?.closest(".relative") ?? null),
+      ).toBe(true);
+    }
+  });
 });

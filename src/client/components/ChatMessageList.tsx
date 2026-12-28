@@ -228,6 +228,7 @@ export function ChatMessageList({
 
   return (
     <div className="relative min-h-0 flex-1">
+      {/* relative traps position: absolute descendants (e.g. sr-only legends) inside the scroll container */}
       <div
         ref={scrollContainerRef}
         tabIndex={-1}
@@ -236,7 +237,7 @@ export function ChatMessageList({
         aria-live="polite"
         aria-busy={isGenerating}
         aria-label="たっちゃんとのチャット履歴"
-        className="chat-scroll chat-scroll-mask h-full overflow-y-auto py-4 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] outline-none sm:py-6 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]"
+        className="chat-scroll chat-scroll-mask relative h-full overflow-y-auto py-4 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] outline-none sm:py-6 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]"
       >
         <div
           ref={contentWrapperRef}
