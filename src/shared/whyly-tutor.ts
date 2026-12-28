@@ -530,7 +530,8 @@ export function buildSimplerTutorRequest(
     return {
       nextRequest: { ...request, stuckPattern: "from_zero" },
       userLabel: "もっとやさしく言い換える",
-      coachIntro: "わかりました。もう少し手前の基礎の土台から整理し直しました。",
+      coachIntro:
+        "わかりました。もう少し手前の基礎の土台から整理し直しました。",
     };
   }
 
