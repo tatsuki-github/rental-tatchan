@@ -1,9 +1,20 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_RUNNING_COACH_REQUEST,
+  buildRuleBasedRunningPlan,
+} from "../shared/running-coach.ts";
 import { App } from "./App.tsx";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 describe("App", () => {
@@ -32,18 +43,89 @@ describe("App", () => {
     expect(screen.queryByText("家庭教師のたっちゃん")).not.toBeInTheDocument();
   });
 
-  it("shows and dismisses selection feedback when a shift card is clicked", () => {
+  it("opens and closes the running coach workspace when hired", () => {
     render(<App />);
 
-    const hireButton = screen.getByRole("button", {
-      name: "このたっちゃんを雇う",
-    });
-    fireEvent.click(hireButton);
+    fireEvent.click(
+      screen.getByRole("button", { name: "このたっちゃんを雇う" }),
+    );
 
-    expect(screen.getByText("シフト選択中")).toBeInTheDocument();
+    expect(
+      screen.getByText("シフト出勤中｜陸上コーチのたっちゃん"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "週間メニューを依頼する" }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
-    expect(screen.queryByText("シフト選択中")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("シフト出勤中｜陸上コーチのたっちゃん"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("submits running coach intake and renders the 7-day deliverable", async () => {
+    const plan = buildRuleBasedRunningPlan(DEFAULT_RUNNING_COACH_REQUEST);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          plan,
+          mode: "rule_based",
+          generatedAt: "2026-12-28T12:00:00.000Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(<App />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "このたっちゃんを雇う" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "週間メニューを依頼する" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("たっちゃんからの週間メニュー納品書"),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText(plan.weeklyTheme)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "メニューをコピー" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows API error message and keeps form editable on failure", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "RATE_LIMIT_EXCEEDED",
+            message: "少し時間をおいてからもう一度お試しください。",
+          },
+        }),
+        { status: 429, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(<App />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "このたっちゃんを雇う" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "週間メニューを依頼する" }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "少し時間をおいてからもう一度お試しください。",
+      );
+    });
+    expect(
+      screen.getByRole("button", { name: "週間メニューを依頼する" }),
+    ).toBeEnabled();
   });
 
   it("renders empty state and allows resetting filter when no roles exist", () => {

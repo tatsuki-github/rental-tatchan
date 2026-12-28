@@ -8,6 +8,7 @@ import {
   filterShiftRoles,
   findShiftRoleById,
 } from "../shared/shifts.ts";
+import { RunningCoachWorkspace } from "./components/RunningCoachWorkspace.tsx";
 import { ShiftCard } from "./components/ShiftCard.tsx";
 
 interface FilterOption {
@@ -101,22 +102,20 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
         </section>
 
         <div aria-live="polite">
-          {selectedRole && (
+          {selectedRole?.id === "running-coach" ? (
+            <RunningCoachWorkspace onClose={() => setSelectedRoleId(null)} />
+          ) : selectedRole ? (
             <section className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-emerald-800">
-                    {selectedRole.status === "available"
-                      ? "シフト選択中"
-                      : "近日公開予定のシフト"}
+                    近日公開予定のシフト
                   </p>
                   <h2 className="mt-1 text-base font-bold text-stone-900">
                     {selectedRole.title}
                   </h2>
                   <p className="mt-1 text-sm text-stone-700">
-                    {selectedRole.status === "available"
-                      ? "この枠の対話画面と相談チケット機能を次のフェーズで接続します。"
-                      : "現在準備中です。需要を見ながら順次オープンします。"}
+                    現在準備中です。需要を見ながら順次オープンします。
                   </p>
                 </div>
                 <button
@@ -128,7 +127,7 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
                 </button>
               </div>
             </section>
-          )}
+          ) : null}
         </div>
 
         <section aria-label="シフト一覧" className="mt-8">
