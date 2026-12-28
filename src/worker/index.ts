@@ -124,9 +124,138 @@ export function resetRateLimitStore(): void {
   eventRateLimiter.clear();
 }
 
+const CONTEXT_VERSION_RE = /^[a-z0-9.+_-]{1,64}$/i;
+
+function applyApiSecurityHeaders(c: Context<{ Bindings: WorkerEnv }>): void {
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("X-Frame-Options", "DENY");
+  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  c.header(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  );
+  c.header(
+    "Content-Security-Policy",
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  c.header("Cross-Origin-Resource-Policy", "same-origin");
+  c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  c.header("Cache-Control", "no-store");
+}
+
+const IPV4_MAPPED_RE = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/;
+
+function normalizeRateLimitKey(rawIp: string): string {
+  const ip = rawIp.trim().toLowerCase();
+  if (!ip.includes(":")) {
+    return ip;
+  }
+  const withoutZone = ip.split("%")[0] ?? ip;
+  const mappedMatch = IPV4_MAPPED_RE.exec(withoutZone);
+  if (mappedMatch?.[1]) {
+    return mappedMatch[1];
+  }
+  if (withoutZone === "::1") {
+    return "::1";
+  }
+  // Group global IPv6 addresses by /64 prefix to prevent interface-ID rotation bypasses.
+  const halves = withoutZone.split("::");
+  if (halves.length > 2) {
+    return withoutZone;
+  }
+  const left = (halves[0] ?? "").split(":").filter(Boolean);
+  const right =
+    halves.length === 2 ? (halves[1] ?? "").split(":").filter(Boolean) : [];
+  const missing = 8 - left.length - right.length;
+  if (
+    missing < 0 ||
+    (halves.length === 1 && left.length !== 8) ||
+    (halves.length === 2 && missing === 0)
+  ) {
+    return withoutZone;
+  }
+  const expanded =
+    halves.length === 2
+      ? [...left, ...Array<string>(missing).fill("0"), ...right]
+      : left;
+  const prefix = expanded.slice(0, 4).map((part) => part.padStart(4, "0"));
+  if (prefix.every((part) => part === "0000")) {
+    return withoutZone;
+  }
+  return `${prefix.join(":")}::/64`;
+}
+
 function getClientKey(c: Context<{ Bindings: WorkerEnv }>): string {
-  const forwardedFor = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-  return c.req.header("cf-connecting-ip")?.trim() || forwardedFor || "local";
+  // Trust only Cloudflare's edge-verified header; never blindly trust client-spoofable x-forwarded-for.
+  const cfIp = c.req.header("cf-connecting-ip")?.trim();
+  return cfIp ? normalizeRateLimitKey(cfIp) : "local";
+}
+
+function validatePostOriginAndContentType(
+  c: Context<{ Bindings: WorkerEnv }>,
+): Response | null {
+  const secFetchSite = c.req.header("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite === "cross-site") {
+    return c.json(
+      {
+        error: {
+          code: "FORBIDDEN",
+          message: "外部サイトからのリクエストは許可されていません。",
+        },
+      },
+      403,
+    );
+  }
+
+  const originHeader = c.req.header("origin")?.trim();
+  if (originHeader) {
+    let requestOrigin = "";
+    let headerOrigin = "";
+    try {
+      requestOrigin = new URL(c.req.url).origin;
+      headerOrigin = new URL(originHeader).origin;
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "不正な送信元ヘッダです。",
+          },
+        },
+        403,
+      );
+    }
+    if (headerOrigin !== requestOrigin) {
+      return c.json(
+        {
+          error: {
+            code: "FORBIDDEN",
+            message: "外部サイトからのリクエストは許可されていません。",
+          },
+        },
+        403,
+      );
+    }
+  }
+
+  const mediaType = c.req
+    .header("content-type")
+    ?.split(";")[0]
+    ?.trim()
+    .toLowerCase();
+  if (mediaType !== "application/json") {
+    return c.json(
+      {
+        error: {
+          code: "UNSUPPORTED_MEDIA_TYPE",
+          message: "Content-Type は application/json を指定してください。",
+        },
+      },
+      415,
+    );
+  }
+
+  return null;
 }
 
 async function checkRateLimit(
@@ -242,6 +371,12 @@ function createShiftHandler<TReq, TResult, TRes>(
   config: ShiftHandlerConfig<TReq, TResult, TRes>,
 ) {
   return async (c: Context<{ Bindings: WorkerEnv }>) => {
+    const preflightRejection = validatePostOriginAndContentType(c);
+    if (preflightRejection !== null) {
+      logShiftRejected(config.roleId, "forbidden_or_media_type");
+      return preflightRejection;
+    }
+
     const contentLengthHeader = c.req.header("content-length")?.trim();
     if (
       contentLengthHeader !== undefined &&
@@ -389,7 +524,10 @@ function createShiftHandler<TReq, TResult, TRes>(
         ...(highDistress !== undefined ? { highDistress } : {}),
         ...(contextBundle !== undefined
           ? {
-              contextVersion: contextBundle.contextVersion,
+              ...(typeof contextBundle.contextVersion === "string" &&
+              CONTEXT_VERSION_RE.test(contextBundle.contextVersion)
+                ? { contextVersion: contextBundle.contextVersion }
+                : {}),
               contextApplied: mode === "ai",
               retrievalStrategy: contextBundle.strategy,
               retrievalLatencyMs: contextBundle.retrievalLatencyMs,
@@ -416,19 +554,7 @@ const app = new Hono<{ Bindings: WorkerEnv }>();
 
 app.use("/api/*", async (c, next) => {
   await next();
-  c.header("X-Content-Type-Options", "nosniff");
-  c.header("X-Frame-Options", "DENY");
-  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
-  c.header(
-    "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
-  );
-  c.header(
-    "Content-Security-Policy",
-    "default-src 'none'; frame-ancestors 'none'",
-  );
-  c.header("Cross-Origin-Resource-Policy", "same-origin");
-  c.header("Cache-Control", "no-store");
+  applyApiSecurityHeaders(c);
 });
 
 app.get("/api/health", (c) => {
@@ -446,6 +572,11 @@ app.get("/api/shifts", (c) => {
 });
 
 app.post("/api/events", async (c) => {
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
   const contentLengthHeader = c.req.header("content-length")?.trim();
   if (
     contentLengthHeader !== undefined &&
@@ -634,6 +765,7 @@ app.post(
 );
 
 app.notFound((c) => {
+  applyApiSecurityHeaders(c);
   return c.json(
     {
       error: {
@@ -646,6 +778,7 @@ app.notFound((c) => {
 });
 
 app.onError((err, c) => {
+  applyApiSecurityHeaders(c);
   console.error(
     JSON.stringify({
       event: "worker_unhandled_error",

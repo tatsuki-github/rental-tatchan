@@ -305,4 +305,17 @@ describe("telemetry-report aggregator", () => {
     expect(parsed[1]?.retrievalLatencyMs).toBeUndefined();
     expect(parsed[1]?.droppedForBudgetCount).toBeUndefined();
   });
+
+  it("ignores __proto__ roleId safely even when buildImprovementReport is called directly", () => {
+    const report = buildImprovementReport([
+      {
+        event: "role_selected",
+        roleId: "__proto__" as never,
+      },
+    ]);
+    expect(report.totalEvents).toBe(1);
+    expect(
+      Object.prototype.hasOwnProperty.call(Object.prototype, "selected"),
+    ).toBe(false);
+  });
 });

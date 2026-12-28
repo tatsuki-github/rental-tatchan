@@ -177,32 +177,48 @@ export function isRunningCoachPlan(value: unknown): value is RunningCoachPlan {
   if (
     typeof record.weeklyTheme !== "string" ||
     record.weeklyTheme.trim().length === 0 ||
+    record.weeklyTheme.length > 500 ||
     typeof record.coachAdvice !== "string" ||
     record.coachAdvice.trim().length === 0 ||
+    record.coachAdvice.length > 2000 ||
     typeof record.caution !== "string" ||
     record.caution.trim().length === 0 ||
+    record.caution.length > 2000 ||
     !Array.isArray(record.weeklyMenu) ||
     record.weeklyMenu.length !== 7
   ) {
     return false;
   }
 
+  const seenDays = new Set<string>();
   return record.weeklyMenu.every((item) => {
     if (typeof item !== "object" || item === null) {
       return false;
     }
     const day = item as Record<string, unknown>;
-    return (
-      typeof day.day === "string" &&
-      day.day.trim().length > 0 &&
-      typeof day.title === "string" &&
-      day.title.trim().length > 0 &&
-      typeof day.detail === "string" &&
-      day.detail.trim().length > 0 &&
-      typeof day.durationHint === "string" &&
-      day.durationHint.trim().length > 0 &&
-      isOneOf(day.intensity, VALID_INTENSITIES)
-    );
+    if (
+      typeof day.day !== "string" ||
+      day.day.trim().length === 0 ||
+      day.day.length > 40 ||
+      typeof day.title !== "string" ||
+      day.title.trim().length === 0 ||
+      day.title.length > 200 ||
+      typeof day.detail !== "string" ||
+      day.detail.trim().length === 0 ||
+      day.detail.length > 1500 ||
+      typeof day.durationHint !== "string" ||
+      day.durationHint.trim().length === 0 ||
+      day.durationHint.length > 120 ||
+      !isOneOf(day.intensity, VALID_INTENSITIES)
+    ) {
+      return false;
+    }
+    const dayKey = day.day.trim();
+    if (seenDays.has(dayKey)) {
+      return false;
+    }
+    seenDays.add(dayKey);
+    return true;
   });
 }
 

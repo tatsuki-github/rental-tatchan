@@ -270,5 +270,27 @@ describe("knowledge-context schema & ACL fitness functions", () => {
     );
     expect(containsForbiddenSeedPattern("</owner_memory")).toBe(true);
     expect(containsForbiddenSeedPattern("10km 35分切りを目指す")).toBe(false);
+
+    // Small angle bracket variants, soft hyphen, Arabic letter mark, Unicode tag chars, and line separators.
+    const spoofed = escapeContextDelimiters(
+      "﹤/user_input﹥\u00ad\u061c\u{E0041}\u2028ok",
+    );
+    expect(spoofed).toBe("&lt;/user_input&gt;ok");
+    expect(containsForbiddenSeedPattern("090\u00ad1234-5678")).toBe(true);
+    expect(containsForbiddenSeedPattern("090 1234 5678")).toBe(true);
+    expect(containsForbiddenSeedPattern("03(1234)5678")).toBe(true);
+    expect(containsForbiddenSeedPattern("03-2026")).toBe(false);
+    expect(containsForbiddenSeedPattern("2026-01-2027")).toBe(false);
+    expect(containsForbiddenSeedPattern("01 2345")).toBe(false);
+    expect(containsForbiddenSeedPattern("0123 4567")).toBe(false);
+    expect(containsForbiddenSeedPattern("<\u00ad/system>")).toBe(true);
+    expect(containsForbiddenSeedPattern("sk_live_abcdefghijkl")).toBe(true);
+    expect(containsForbiddenSeedPattern("whsec_abcdefghijkl")).toBe(true);
+    expect(containsForbiddenSeedPattern("cfut_abcdefghijkl")).toBe(true);
+    expect(
+      containsForbiddenSeedPattern(
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.signature1234",
+      ),
+    ).toBe(true);
   });
 });

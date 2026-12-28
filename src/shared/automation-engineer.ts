@@ -1,7 +1,7 @@
 import {
   type CoachGenerationMode,
   type ValidationResult,
-  isNonEmptyString,
+  isBoundedNonEmptyString,
   isOneOf,
   isRecord,
 } from "./shift-common.ts";
@@ -274,10 +274,10 @@ export function isAutomationBlueprint(
   }
 
   if (
-    !isNonEmptyString(value.headline) ||
-    !isNonEmptyString(value.pitfalls) ||
-    !isNonEmptyString(value.firstStep) ||
-    !isNonEmptyString(value.engineerAdvice) ||
+    !isBoundedNonEmptyString(value.headline, 500) ||
+    !isBoundedNonEmptyString(value.pitfalls, 2000) ||
+    !isBoundedNonEmptyString(value.firstStep, 1500) ||
+    !isBoundedNonEmptyString(value.engineerAdvice, 2000) ||
     !Array.isArray(value.recommendedStack) ||
     value.recommendedStack.length < 1 ||
     value.recommendedStack.length > 5 ||
@@ -291,8 +291,8 @@ export function isAutomationBlueprint(
   const stackValid = value.recommendedStack.every((item) => {
     if (
       !isRecord(item) ||
-      !isNonEmptyString(item.tool) ||
-      !isNonEmptyString(item.role)
+      !isBoundedNonEmptyString(item.tool, 200) ||
+      !isBoundedNonEmptyString(item.role, 500)
     ) {
       return false;
     }
@@ -308,10 +308,10 @@ export function isAutomationBlueprint(
   const roadmapValid = value.roadmap.every((item) => {
     if (
       !isRecord(item) ||
-      !isNonEmptyString(item.phase) ||
-      !isNonEmptyString(item.title) ||
-      !isNonEmptyString(item.action) ||
-      !isNonEmptyString(item.estimate)
+      !isBoundedNonEmptyString(item.phase, 100) ||
+      !isBoundedNonEmptyString(item.title, 200) ||
+      !isBoundedNonEmptyString(item.action, 1500) ||
+      !isBoundedNonEmptyString(item.estimate, 120)
     ) {
       return false;
     }

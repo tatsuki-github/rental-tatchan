@@ -130,6 +130,7 @@ export const CLIENT_TELEMETRY_EVENT_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 export const VALID_SHIFT_REJECT_REASONS: readonly string[] = [
+  "forbidden_or_media_type",
   "payload_too_large",
   "rate_limited",
   "invalid_json",
@@ -140,6 +141,7 @@ export const VALID_GEMINI_FALLBACK_REASONS: readonly string[] = [
   "http_error",
   "empty_response",
   "response_too_large",
+  "finish_reason",
   "schema_mismatch",
   "timeout",
   "exception",

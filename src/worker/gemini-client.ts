@@ -10,6 +10,8 @@ const MAX_RETRY_DELAY_MS = 2_000;
 export const MAX_GEMINI_RESPONSE_BYTES = 256 * 1024;
 const RETRYABLE_HTTP_STATUSES: ReadonlySet<number> = new Set([429, 503]);
 const FINISH_REASON_RE = /^[A-Z0-9_]{1,40}$/;
+const MODEL_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const DIGITS_ONLY_RE = /^\d+$/;
 
 export interface GeminiClientOptions {
   readonly apiKey: string;
@@ -43,8 +45,34 @@ interface GeminiResponseBody {
 
 function extractJsonText(rawText: string): string {
   const trimmed = rawText.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return fenced?.[1]?.trim() ?? trimmed;
+  // Linear-time fence stripping avoids cubic regex backtracking on unclosed code fences.
+  if (!trimmed.startsWith("```") || !trimmed.endsWith("```")) {
+    return trimmed;
+  }
+  const firstNewline = trimmed.indexOf("\n");
+  if (firstNewline === -1 || trimmed.length <= firstNewline + 3) {
+    return trimmed;
+  }
+  const header = trimmed.slice(3, firstNewline).trim().toLowerCase();
+  if (header.length > 0 && header !== "json") {
+    return trimmed;
+  }
+  return trimmed.slice(firstNewline + 1, -3).trim();
+}
+
+function resolveModelName(rawModel: string | undefined): string {
+  const trimmed = rawModel?.trim();
+  return trimmed && MODEL_NAME_RE.test(trimmed)
+    ? trimmed
+    : DEFAULT_GEMINI_MODEL;
+}
+
+function parseRetryAfterMs(response: Response, fallbackMs: number): number {
+  const raw = response.headers?.get("retry-after")?.trim();
+  if (raw && DIGITS_ONLY_RE.test(raw)) {
+    return Math.min(MAX_RETRY_DELAY_MS, Number(raw) * 1000);
+  }
+  return Math.min(MAX_RETRY_DELAY_MS, fallbackMs);
 }
 
 function toNonNegativeInt(value: unknown): number | undefined {
@@ -183,7 +211,7 @@ export async function callGeminiJson<T>(
   options: GeminiClientOptions,
 ): Promise<T | null> {
   const fetchFn = options.fetchImpl ?? fetch;
-  const model = options.model?.trim() || DEFAULT_GEMINI_MODEL;
+  const model = resolveModelName(options.model);
   const timeoutMs = options.timeoutMs ?? DEFAULT_GEMINI_TIMEOUT_MS;
   const maxRetries = Math.min(
     MAX_ALLOWED_RETRIES,
@@ -240,7 +268,11 @@ export async function callGeminiJson<T>(
           RETRYABLE_HTTP_STATUSES.has(response.status) &&
           !controller.signal.aborted;
         if (canRetry) {
-          await sleepWithAbort(retryDelayMs * (attempt + 1), controller.signal);
+          const delayMs = parseRetryAfterMs(
+            response,
+            retryDelayMs * (attempt + 1),
+          );
+          await sleepWithAbort(delayMs, controller.signal);
           if (!controller.signal.aborted) {
             continue;
           }
@@ -268,6 +300,15 @@ export async function callGeminiJson<T>(
 
       const body = JSON.parse(textResult.text) as GeminiResponseBody;
       const firstCandidate = body.candidates?.[0];
+      const finishReason = sanitizeFinishReason(firstCandidate?.finishReason);
+      if (
+        firstCandidate?.finishReason !== undefined &&
+        finishReason !== "STOP"
+      ) {
+        logGeminiFallback("finish_reason", model, attempts, options.roleId);
+        return null;
+      }
+
       const rawText = firstCandidate?.content?.parts?.[0]?.text;
       if (typeof rawText !== "string" || rawText.trim().length === 0) {
         logGeminiFallback("empty_response", model, attempts, options.roleId);
@@ -290,7 +331,7 @@ export async function callGeminiJson<T>(
           body.usageMetadata?.candidatesTokenCount,
         ),
         totalTokens: toNonNegativeInt(body.usageMetadata?.totalTokenCount),
-        finishReason: sanitizeFinishReason(firstCandidate?.finishReason),
+        finishReason,
       });
       return parsed;
     }

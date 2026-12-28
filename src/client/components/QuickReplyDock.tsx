@@ -280,8 +280,8 @@ export function QuickReplyDock({
             )}
 
             <p className="text-xs text-slate-600">
-              ※
-              氏名や連絡先などの個人情報は入力しないでください（Escキーで閉じられます）。
+              ※ 入力内容は回答生成のため外部AI（Google Gemini
+              API）へ送信されます。氏名や連絡先などの個人情報は入力しないでください（Escキーで閉じられます）。
             </p>
 
             <div className="flex items-center justify-between gap-2">

@@ -34,14 +34,14 @@ describe("callGeminiJson", () => {
 
     const result = await callGeminiJson("secret-prompt-text", isSimplePayload, {
       apiKey: "secret-key",
-      model: "gemini/custom",
+      model: "gemini-2.5-pro",
       roleId: "running-coach",
       fetchImpl: mockFetch,
     });
 
     expect(result).toEqual({ ok: true });
     const [url, init] = mockFetch.mock.calls[0] ?? [];
-    expect(String(url)).toContain("models/gemini%2Fcustom:generateContent");
+    expect(String(url)).toContain("models/gemini-2.5-pro:generateContent");
     expect(String(url)).not.toContain("secret-key");
     expect((init?.headers as Record<string, string>)["x-goog-api-key"]).toBe(
       "secret-key",
@@ -196,5 +196,79 @@ describe("callGeminiJson", () => {
     ).toBeNull();
 
     expect(warnSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it("rejects non-STOP finishReason, sanitizes invalid model names, honors Retry-After, and strips fences in linear time", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    // Non-STOP finishReason (e.g. SAFETY / MAX_TOKENS) must fall back.
+    const safetyFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              finishReason: "SAFETY",
+              content: { parts: [{ text: JSON.stringify({ ok: true }) }] },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    expect(
+      await callGeminiJson("prompt", isSimplePayload, {
+        apiKey: "k",
+        model: "../invalid model!",
+        fetchImpl: safetyFetch,
+      }),
+    ).toBeNull();
+    expect(String(safetyFetch.mock.calls[0]?.[0])).toContain(
+      "models/gemini-2.5-flash:generateContent",
+    );
+    expect(warnSpy.mock.calls[0]?.[0]).toContain('"reason":"finish_reason"');
+
+    // Malformed finishReason strings (e.g. hyphenated) must also be rejected rather than bypassed.
+    const malformedFinishFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              finishReason: "SAFETY-BLOCK",
+              content: { parts: [{ text: JSON.stringify({ ok: true }) }] },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    expect(
+      await callGeminiJson("prompt", isSimplePayload, {
+        apiKey: "k",
+        fetchImpl: malformedFinishFetch,
+      }),
+    ).toBeNull();
+
+    // Unclosed code fence with thousands of spaces must fail fast without ReDoS.
+    const start = Date.now();
+    const evilFenceFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              finishReason: "STOP",
+              content: { parts: [{ text: `\`\`\`${" ".repeat(4000)}x` }] },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    expect(
+      await callGeminiJson("prompt", isSimplePayload, {
+        apiKey: "k",
+        fetchImpl: evilFenceFetch,
+      }),
+    ).toBeNull();
+    expect(Date.now() - start).toBeLessThan(500);
   });
 });

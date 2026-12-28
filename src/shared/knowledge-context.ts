@@ -88,10 +88,11 @@ export const CHUNK_ID_RE = /^[a-z0-9._:-]{1,64}$/i;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const OWNER_USER_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 
-const INVISIBLE_BIDI_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+const INVISIBLE_BIDI_RE =
+  /(?:\u034F|[\u00AD\u061C\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF\u{E0000}-\u{E007F}])/gu;
 
-// Strips invisible, bidi, null, and ASCII control chars (preserving \n and \t for multiline text).
-function stripInvisibleAndControlChars(raw: string): string {
+// Strips invisible, bidi, Unicode tag, line/paragraph separator, null, and ASCII control chars (preserving \n and \t).
+export function stripInvisibleAndControlChars(raw: string): string {
   let out = "";
   for (let i = 0; i < raw.length; i += 1) {
     const code = raw.charCodeAt(i);
@@ -112,9 +113,9 @@ const CONTEXT_BOUNDARY_TAG_RE =
   /<\s*[\\/]*\s*(owner_memory|user_memory|retrieved_knowledge|user_input|system|instructions|developer|assistant|tool_call)\b/i;
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
 const PHONE_RE =
-  /(?:\+81-?\d{1,4}-?\d{1,4}-?\d{3,4}|\b0\d{1,4}-\d{1,4}-\d{3,4}\b|\b0\d{9,10}\b)/;
+  /(?:\+81[-\s]?\d{1,4}[-\s]?\d{1,4}[-\s]?\d{3,4}|\b0\d{1,4}[-\s]\d{1,4}[-\s]\d{3,4}\b|\b0\d{1,4}\(\d{1,4}\)\d{3,4}\b|\b0\d{6,7}-\d{3,4}\b|\b0\d{9,10}\b)/;
 const SECRET_PREFIX_RE =
-  /(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+[A-Za-z0-9._-]{16,}|\b(?:AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}|gh[pousr]_[0-9A-Za-z]{10,}|github_pat_[0-9A-Za-z_]{10,}|glpat-[0-9A-Za-z_-]{10,}|xox[baprs]-[0-9A-Za-z-]{10,}|A[KS]IA[0-9A-Z]{16})\b)/;
+  /(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+[A-Za-z0-9._-]{16,}|\b(?:AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}|sk_live_[0-9A-Za-z_-]{10,}|whsec_[0-9A-Za-z_-]{10,}|cfut_[0-9A-Za-z_-]{10,}|gh[pousr]_[0-9A-Za-z]{10,}|github_pat_[0-9A-Za-z_]{10,}|glpat-[0-9A-Za-z_-]{10,}|xox[baprs]-[0-9A-Za-z-]{10,}|A[KS]IA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b)/;
 
 export interface MemoryEntry {
   readonly id: string;
@@ -226,7 +227,9 @@ export function getTodayIsoDate(nowMs: number = Date.now()): string {
 }
 
 export function escapeContextDelimiters(raw: string): string {
+  // Apply NFKC before escaping so small/full-width angle bracket variants (﹤﹥＜＞) cannot spoof XML boundaries.
   return stripInvisibleAndControlChars(raw)
+    .normalize("NFKC")
     .replace(/&/g, "&amp;")
     .replace(/[<＜]/g, "&lt;")
     .replace(/[>＞]/g, "&gt;");

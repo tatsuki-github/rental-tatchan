@@ -1,7 +1,7 @@
 import {
   type CoachGenerationMode,
   type ValidationResult,
-  isNonEmptyString,
+  isBoundedNonEmptyString,
   isOneOf,
   isRecord,
 } from "./shift-common.ts";
@@ -334,10 +334,10 @@ export function isWhylyTutorPlan(value: unknown): value is WhylyTutorPlan {
   }
 
   if (
-    !isNonEmptyString(value.rootCause) ||
-    !isNonEmptyString(value.corePrinciple) ||
-    !isNonEmptyString(value.nextStep) ||
-    !isNonEmptyString(value.tutorAdvice) ||
+    !isBoundedNonEmptyString(value.rootCause, 1000) ||
+    !isBoundedNonEmptyString(value.corePrinciple, 1000) ||
+    !isBoundedNonEmptyString(value.nextStep, 1000) ||
+    !isBoundedNonEmptyString(value.tutorAdvice, 2000) ||
     !Array.isArray(value.steps) ||
     value.steps.length !== 3 ||
     !isRecord(value.miniQuiz)
@@ -349,17 +349,17 @@ export function isWhylyTutorPlan(value: unknown): value is WhylyTutorPlan {
     (item, index) =>
       isRecord(item) &&
       item.stepNumber === index + 1 &&
-      isNonEmptyString(item.heading) &&
-      isNonEmptyString(item.body) &&
-      isNonEmptyString(item.guidingQuestion),
+      isBoundedNonEmptyString(item.heading, 200) &&
+      isBoundedNonEmptyString(item.body, 1500) &&
+      isBoundedNonEmptyString(item.guidingQuestion, 500),
   );
 
   const quiz = value.miniQuiz;
   const quizValid =
-    isNonEmptyString(quiz.question) &&
-    isNonEmptyString(quiz.hint) &&
-    isNonEmptyString(quiz.answer) &&
-    isNonEmptyString(quiz.explanation);
+    isBoundedNonEmptyString(quiz.question, 1000) &&
+    isBoundedNonEmptyString(quiz.hint, 1000) &&
+    isBoundedNonEmptyString(quiz.answer, 500) &&
+    isBoundedNonEmptyString(quiz.explanation, 1500);
 
   return stepsValid && quizValid;
 }

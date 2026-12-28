@@ -647,4 +647,124 @@ describe("Worker API", () => {
       warnSpy.mock.calls.some((call) => String(call[0]).includes("203.0.113")),
     ).toBe(false);
   });
+
+  it("blocks cross-site POSTs (403) and non-JSON Content-Type (415) on shift and telemetry endpoints", async () => {
+    const plainShift = await app.request("/api/shifts/running-coach", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+    });
+    expect(plainShift.status).toBe(415);
+
+    const crossSiteEvent = await app.request("/api/events", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Sec-Fetch-Site": "cross-site",
+      },
+      body: JSON.stringify({
+        schemaVersion: 1,
+        event: "role_selected",
+        sessionId: "11111111-1111-4111-8111-111111111111",
+        roleId: "running-coach",
+      }),
+    });
+    expect(crossSiteEvent.status).toBe(403);
+
+    const evilOriginShift = await app.request("/api/shifts/running-coach", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+      },
+      body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+    });
+    expect(evilOriginShift.status).toBe(403);
+
+    const nonApiNotFound = await app.request("/nonexistent");
+    expect(nonApiNotFound.status).toBe(404);
+    expect(nonApiNotFound.headers.get("X-Content-Type-Options")).toBe(
+      "nosniff",
+    );
+    expect(nonApiNotFound.headers.get("Strict-Transport-Security")).toBe(
+      "max-age=31536000; includeSubDomains",
+    );
+  });
+
+  it("groups IPv6 addresses by /64 prefix and ignores spoofed x-forwarded-for", async () => {
+    const shiftLimit = vi.fn().mockResolvedValue({ success: true });
+    await app.request(
+      "/api/shifts/running-coach",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "2001:db8:abcd:12::1",
+        },
+        body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+      },
+      { SHIFT_RATE_LIMITER: { limit: shiftLimit } },
+    );
+    await app.request(
+      "/api/shifts/running-coach",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "2001:db8:abcd:12::9999",
+        },
+        body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+      },
+      { SHIFT_RATE_LIMITER: { limit: shiftLimit } },
+    );
+    expect(shiftLimit).toHaveBeenNthCalledWith(1, {
+      key: "2001:0db8:abcd:0012::/64",
+    });
+    expect(shiftLimit).toHaveBeenNthCalledWith(2, {
+      key: "2001:0db8:abcd:0012::/64",
+    });
+
+    const spoofedLimit = vi.fn().mockResolvedValue({ success: true });
+    await app.request(
+      "/api/shifts/running-coach",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.1",
+        },
+        body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+      },
+      { SHIFT_RATE_LIMITER: { limit: spoofedLimit } },
+    );
+    expect(spoofedLimit).toHaveBeenCalledWith({ key: "local" });
+
+    const mappedLimit = vi.fn().mockResolvedValue({ success: true });
+    await app.request(
+      "/api/shifts/running-coach",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "::ffff:203.0.113.10",
+        },
+        body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+      },
+      { SHIFT_RATE_LIMITER: { limit: mappedLimit } },
+    );
+    await app.request(
+      "/api/shifts/running-coach",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "::ffff:203.0.113.11",
+        },
+        body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+      },
+      { SHIFT_RATE_LIMITER: { limit: mappedLimit } },
+    );
+    expect(mappedLimit).toHaveBeenNthCalledWith(1, { key: "203.0.113.10" });
+    expect(mappedLimit).toHaveBeenNthCalledWith(2, { key: "203.0.113.11" });
+  });
 });

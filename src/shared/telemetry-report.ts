@@ -462,8 +462,9 @@ export function buildImprovementReport(
   };
 
   for (const record of records) {
-    const roleBucket =
-      record.roleId && record.roleId !== null ? buckets[record.roleId] : null;
+    const roleBucket = isOneOf(record.roleId, VALID_ROLE_IDS)
+      ? buckets[record.roleId]
+      : null;
     const safeStep = isOneOf(record.step, VALID_STEPS)
       ? record.step
       : undefined;

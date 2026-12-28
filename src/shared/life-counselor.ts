@@ -1,7 +1,8 @@
+import { stripInvisibleAndControlChars } from "./knowledge-context.ts";
 import {
   type CoachGenerationMode,
   type ValidationResult,
-  isNonEmptyString,
+  isBoundedNonEmptyString,
   isOneOf,
   isRecord,
 } from "./shift-common.ts";
@@ -185,21 +186,35 @@ const WORRY_PRESET_MAP: Readonly<Record<LifeTopic, readonly string[]>> = {
 
 const HIGH_DISTRESS_KEYWORDS: readonly string[] = [
   "死にたい",
+  "しにたい",
   "消えたい",
+  "きえたい",
   "自傷",
+  "じしょう",
   "自殺",
+  "じさつ",
+  "生きていたくない",
+  "いきていたくない",
   "生きているのがつらい",
   "生きてるのがつらい",
+  "オーバードーズ",
   "虐待",
-  "dv",
   "暴力",
   "眠れない",
   "限界",
   "パニック",
 ];
 
+const HIGH_DISTRESS_ASCII_PATTERNS: readonly RegExp[] = [
+  /(?<![a-z])dv(?![a-z])/,
+  /(?<![a-z])od(?![a-z])/,
+];
+
 function normalizeForMatch(text: string): string {
-  return text.normalize("NFKC").toLowerCase();
+  return stripInvisibleAndControlChars(text)
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s\-_・.,、。]/g, "");
 }
 
 export const STANDARD_SAFETY_NOTICE =
@@ -227,8 +242,20 @@ export function isHighDistressContext(input: DistressCheckContext): boolean {
     return true;
   }
   const combined = normalizeForMatch(`${input.currentWorry} ${input.note}`);
-  return HIGH_DISTRESS_KEYWORDS.some((keyword) =>
-    combined.includes(normalizeForMatch(keyword)),
+  if (
+    HIGH_DISTRESS_KEYWORDS.some((keyword) =>
+      combined.includes(normalizeForMatch(keyword)),
+    )
+  ) {
+    return true;
+  }
+  const wordSafeText = stripInvisibleAndControlChars(
+    `${input.currentWorry} ${input.note}`,
+  )
+    .normalize("NFKC")
+    .toLowerCase();
+  return HIGH_DISTRESS_ASCII_PATTERNS.some((pattern) =>
+    pattern.test(wordSafeText),
   );
 }
 
@@ -340,12 +367,12 @@ export function isLifeCounselorNote(
   }
 
   if (
-    !isNonEmptyString(value.acknowledgment) ||
-    !isNonEmptyString(value.coreValueAxis) ||
-    !isNonEmptyString(value.tinyStep) ||
-    !isNonEmptyString(value.letGoBelief) ||
-    !isNonEmptyString(value.counselorAdvice) ||
-    !isNonEmptyString(value.safetyNotice) ||
+    !isBoundedNonEmptyString(value.acknowledgment, 2000) ||
+    !isBoundedNonEmptyString(value.coreValueAxis, 2000) ||
+    !isBoundedNonEmptyString(value.tinyStep, 2000) ||
+    !isBoundedNonEmptyString(value.letGoBelief, 2000) ||
+    !isBoundedNonEmptyString(value.counselorAdvice, 2000) ||
+    !isBoundedNonEmptyString(value.safetyNotice, 2000) ||
     !Array.isArray(value.options) ||
     value.options.length < 2 ||
     value.options.length > 3
@@ -357,9 +384,9 @@ export function isLifeCounselorNote(
   return value.options.every((item) => {
     if (
       !isRecord(item) ||
-      !isNonEmptyString(item.label) ||
-      !isNonEmptyString(item.merit) ||
-      !isNonEmptyString(item.caution)
+      !isBoundedNonEmptyString(item.label, 120) ||
+      !isBoundedNonEmptyString(item.merit, 1000) ||
+      !isBoundedNonEmptyString(item.caution, 1000)
     ) {
       return false;
     }

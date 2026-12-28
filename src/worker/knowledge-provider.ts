@@ -12,6 +12,7 @@ import {
   MEMORY_ID_RE,
   type MemoryEntry,
   SHIFT_USER_MEMORY_POLICY,
+  containsForbiddenSeedPattern,
   getTodayIsoDate,
   isMemoryAccessibleForScope,
   validateMemoryEntry,
@@ -80,13 +81,18 @@ function sanitizeChunk(chunk: KnowledgeChunk): KnowledgeChunk | null {
   ) {
     return null;
   }
-  const sourceLabel = chunk.sourceLabel
-    .trim()
-    .slice(0, MAX_CHUNK_SOURCE_LABEL_LENGTH);
-  const content = chunk.content.trim().slice(0, MAX_CHUNK_CONTENT_LENGTH);
-  if (sourceLabel.length === 0 || content.length === 0) {
+  const rawSourceLabel = chunk.sourceLabel.trim();
+  const rawContent = chunk.content.trim();
+  if (
+    rawSourceLabel.length === 0 ||
+    rawContent.length === 0 ||
+    containsForbiddenSeedPattern(rawSourceLabel) ||
+    containsForbiddenSeedPattern(rawContent)
+  ) {
     return null;
   }
+  const sourceLabel = rawSourceLabel.slice(0, MAX_CHUNK_SOURCE_LABEL_LENGTH);
+  const content = rawContent.slice(0, MAX_CHUNK_CONTENT_LENGTH);
   return {
     ...chunk,
     sourceLabel,
@@ -287,10 +293,14 @@ export function createCompositeKnowledgeProvider(
         upstreamDropped += sanitizeDroppedCount(bundle.droppedForBudgetCount);
 
         // Post-merge zero-trust ACL re-enforcement: never trust child adapters blindly.
-        for (const rawEntry of bundle.ownerMemories) {
+        const ownerCandidates = Array.isArray(bundle.ownerMemories)
+          ? bundle.ownerMemories
+          : [];
+        for (const rawEntry of ownerCandidates) {
           const validated = validateMemoryEntry(rawEntry);
           if (
             validated.ok &&
+            !containsForbiddenSeedPattern(validated.data.content) &&
             isMemoryAccessibleForScope(
               validated.data,
               { namespace: "owner", roleId: query.roleId },
@@ -302,10 +312,14 @@ export function createCompositeKnowledgeProvider(
         }
 
         if (userMemoryAllowed && authUserId !== null) {
-          for (const rawEntry of bundle.userMemories) {
+          const userCandidates = Array.isArray(bundle.userMemories)
+            ? bundle.userMemories
+            : [];
+          for (const rawEntry of userCandidates) {
             const validated = validateMemoryEntry(rawEntry);
             if (
               validated.ok &&
+              !containsForbiddenSeedPattern(validated.data.content) &&
               isMemoryAccessibleForScope(
                 validated.data,
                 {
@@ -321,7 +335,10 @@ export function createCompositeKnowledgeProvider(
           }
         }
 
-        for (const rawChunk of bundle.retrievedChunks) {
+        const chunkCandidates = Array.isArray(bundle.retrievedChunks)
+          ? bundle.retrievedChunks
+          : [];
+        for (const rawChunk of chunkCandidates) {
           const sanitized = sanitizeChunk(rawChunk);
           if (sanitized !== null) {
             mergedChunks.push(sanitized);

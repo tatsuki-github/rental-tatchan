@@ -157,6 +157,44 @@ describe("life-counselor domain", () => {
     expect(isHighDistressContext(halfWidthPanic)).toBe(true);
     expect(isHighDistressContext(burnoutHeavy)).toBe(true);
     expect(isHighDistressContext(normal)).toBe(false);
+    // Invisible chars, whitespace separators, and kana variants must not bypass distress detection.
+    expect(
+      isHighDistressContext({
+        ...normal,
+        currentWorry: "死\u200bにたい気持ちがある",
+      }),
+    ).toBe(true);
+    expect(
+      isHighDistressContext({
+        ...normal,
+        currentWorry: "死\u00ad にたい",
+      }),
+    ).toBe(true);
+    expect(
+      isHighDistressContext({
+        ...normal,
+        currentWorry: "しにたいです",
+      }),
+    ).toBe(true);
+    expect(
+      isHighDistressContext({
+        ...normal,
+        note: "きえたいと感じる",
+      }),
+    ).toBe(true);
+    // ASCII word-boundary matching avoids false positives like "advice" or "dvd".
+    expect(
+      isHighDistressContext({
+        ...normal,
+        currentWorry: "adviceください",
+      }),
+    ).toBe(false);
+    expect(
+      isHighDistressContext({
+        ...normal,
+        currentWorry: "dvdを整理したい",
+      }),
+    ).toBe(false);
 
     const restNote = buildRuleBasedLifeCounselorNote({
       ...exhausted,
