@@ -268,4 +268,41 @@ describe("telemetry-report aggregator", () => {
       customInputSubmitted: 1,
     });
   });
+
+  it("parses valid retrieval diagnostic fields and strips invalid strategy or non-integer dropped counts", () => {
+    const raw = [
+      JSON.stringify({
+        event: "shift_generation_completed",
+        roleId: "running-coach",
+        mode: "ai",
+        latencyMs: 300,
+        contextVersion: "mem-v1",
+        retrievalStrategy: "static_memory",
+        retrievalLatencyMs: 1,
+        droppedForBudgetCount: 2,
+      }),
+      JSON.stringify({
+        event: "shift_generation_completed",
+        roleId: "running-coach",
+        mode: "ai",
+        latencyMs: 310,
+        contextVersion: "bad version!",
+        retrievalStrategy: "unknown_strategy",
+        retrievalLatencyMs: -1,
+        droppedForBudgetCount: 1.5,
+      }),
+    ].join("\n");
+
+    const parsed = parseTelemetryLogs(raw);
+    expect(parsed[0]).toMatchObject({
+      contextVersion: "mem-v1",
+      retrievalStrategy: "static_memory",
+      retrievalLatencyMs: 1,
+      droppedForBudgetCount: 2,
+    });
+    expect(parsed[1]?.contextVersion).toBeUndefined();
+    expect(parsed[1]?.retrievalStrategy).toBeUndefined();
+    expect(parsed[1]?.retrievalLatencyMs).toBeUndefined();
+    expect(parsed[1]?.droppedForBudgetCount).toBeUndefined();
+  });
 });

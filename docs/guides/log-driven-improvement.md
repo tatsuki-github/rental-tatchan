@@ -59,7 +59,7 @@ Node.js `22.19+` / `24` のネイティブ TypeScript 実行を使い、`src/sha
 | :--- | :--- | :--- |
 | `worker_unhandled_error` が 1 件以上 | `src/worker/index.ts`・各 `*-ai.ts` | 最優先で例外原因を特定し回帰テストを追加 |
 | `gemini_fallback` 率が 20% 以上 | `src/worker/gemini-client.ts`・各 `*-ai.ts` | `http_error` / `timeout` / `schema_mismatch` を切り分け、プロンプトや出力スキーマを修正 |
-| `helpfulRate` が 70% 未満 | 各 `src/shared/*.ts`・`src/worker/*-ai.ts`・`src/shared/tatchan-persona.ts` | `topReasons`（`too_long`, `off_target`, `too_hard`, `tone_mismatch`, `missing_option`）に沿って文量・難易度・口調を調整 |
+| `helpfulRate` が 70% 未満 | 各 `src/shared/*.ts`・`src/worker/*-ai.ts`・`src/shared/tatchan-persona.ts`・`src/shared/owner-memory.ts` | `topReasons`（`too_long`, `off_target`, `too_hard`, `tone_mismatch`, `missing_option`）に沿って文量・難易度・口調・経験メモリを調整 |
 | `adjusted / generations` が 40% 以上 | 各シフトの初期ルール・プロンプト | 「もう少し軽め／やさしく／シンプル」に寄せた初回出力へ調整 |
 | 特定 `step` の `customInputOpened` が多い | `src/shared/shift-chat.ts`・各シフトのプリセット定義 | 自由入力の代わりにワンタップで選べる選択肢を追加 |
 | 特定 `step` の `stepBack` が多い | `src/shared/shift-chat.ts` | 質問文やチップラベルの誤解しやすい表現を整理 |

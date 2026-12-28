@@ -1,3 +1,7 @@
+import {
+  type RetrievalStrategy,
+  VALID_RETRIEVAL_STRATEGIES,
+} from "./knowledge-context.ts";
 import { isOneOf, isRecord } from "./shift-common.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 import {
@@ -20,6 +24,10 @@ export interface TelemetryLogRecord {
   readonly rating?: "helpful" | "needs_work";
   readonly latencyMs?: number;
   readonly highDistress?: boolean;
+  readonly contextVersion?: string;
+  readonly retrievalStrategy?: RetrievalStrategy;
+  readonly retrievalLatencyMs?: number;
+  readonly droppedForBudgetCount?: number;
 }
 
 export interface ReasonCount {
@@ -74,6 +82,7 @@ const SERVER_EVENTS: ReadonlySet<string> = new Set([
   "worker_unhandled_error",
 ]);
 
+const CONTEXT_VERSION_RE = /^[a-z0-9.+_-]{1,64}$/i;
 const MAX_PARSE_DEPTH = 12;
 
 function escapeMarkdownText(raw: string): string {
@@ -184,6 +193,23 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
       : {}),
     ...(typeof value.highDistress === "boolean"
       ? { highDistress: value.highDistress }
+      : {}),
+    ...(typeof value.contextVersion === "string" &&
+    CONTEXT_VERSION_RE.test(value.contextVersion)
+      ? { contextVersion: value.contextVersion }
+      : {}),
+    ...(isOneOf(value.retrievalStrategy, VALID_RETRIEVAL_STRATEGIES)
+      ? { retrievalStrategy: value.retrievalStrategy }
+      : {}),
+    ...(typeof value.retrievalLatencyMs === "number" &&
+    Number.isFinite(value.retrievalLatencyMs) &&
+    value.retrievalLatencyMs >= 0
+      ? { retrievalLatencyMs: value.retrievalLatencyMs }
+      : {}),
+    ...(typeof value.droppedForBudgetCount === "number" &&
+    Number.isInteger(value.droppedForBudgetCount) &&
+    value.droppedForBudgetCount >= 0
+      ? { droppedForBudgetCount: value.droppedForBudgetCount }
       : {}),
   };
 }

@@ -41,10 +41,17 @@ describe("generateLifeCounselorNoteWithGemini", () => {
 
     const requestBody = JSON.parse(
       String(mockFetch.mock.calls[0]?.[1]?.body),
-    ) as { contents: Array<{ parts: Array<{ text: string }> }> };
+    ) as {
+      system_instruction?: { parts: Array<{ text: string }> };
+      contents: Array<{ parts: Array<{ text: string }> }>;
+    };
     const promptText = requestBody.contents[0]?.parts[0]?.text ?? "";
     expect(promptText).not.toContain("少し背中を押してほしい");
     expect(promptText).toContain("<user_input>");
+    expect(requestBody.system_instruction?.parts[0]?.text).toContain("ルール:");
+    expect(requestBody.system_instruction?.parts[0]?.text).toContain(
+      "<owner_memory>",
+    );
   });
 
   it("returns null on HTTP error or invalid schema", async () => {

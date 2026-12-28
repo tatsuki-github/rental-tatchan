@@ -1,3 +1,4 @@
+import type { KnowledgeContextBundle } from "../shared/knowledge-context.ts";
 import type { ShiftRoleId } from "../shared/shifts.ts";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
@@ -7,6 +8,8 @@ export interface GeminiClientOptions {
   readonly apiKey: string;
   readonly model?: string;
   readonly roleId?: ShiftRoleId;
+  readonly contextBundle?: KnowledgeContextBundle;
+  readonly systemInstruction?: string;
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
 }
@@ -64,6 +67,13 @@ export async function callGeminiJson<T>(
         "x-goog-api-key": options.apiKey,
       },
       body: JSON.stringify({
+        ...(options.systemInstruction
+          ? {
+              system_instruction: {
+                parts: [{ text: options.systemInstruction }],
+              },
+            }
+          : {}),
         contents: [
           {
             role: "user",

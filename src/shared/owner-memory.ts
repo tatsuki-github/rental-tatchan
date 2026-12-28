@@ -1,0 +1,262 @@
+import type { MemoryEntry } from "./knowledge-context.ts";
+import type { ShiftRoleId } from "./shifts.ts";
+
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v1";
+
+/**
+ * Single source of truth for publicly safe owner memories (principles & first-hand experience).
+ * Strictly exclude employer names, resignation dates, job-search details, birthdates, or third-party real names.
+ */
+export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
+  {
+    id: "mem-core-001",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "principle",
+    priority: 1,
+    content:
+      "人が向き合うこと自体に価値がある領域（教育・スポーツ・地域）を大切にする。",
+    tags: ["values", "human", "community", "education", "sports"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-core-002",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "principle",
+    priority: 1,
+    content:
+      "AIや仕組み化は『人が本来のことに集中するための余白をつくる道具』として使う。",
+    tags: ["values", "ai", "automation", "philosophy"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-core-003",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "principle",
+    priority: 1,
+    content:
+      "完璧な計画を最初から作るより、話しながら小さく作って試し、現場の感覚で調整する。",
+    tags: ["values", "iteration", "mvp", "pragmatic"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-rc-001",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "experience",
+    priority: 1,
+    content:
+      "自身も10km 35分切りを目指して400mトラックやGarminログで日々走っており、地域クラブで中学生の長距離指導も行っている。",
+    tags: ["running", "citizen", "middle_school", "garmin", "track"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-rc-002",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "中学段階で厳しく追い込むより、走る楽しさと長く続けられることを最優先に考える。",
+    tags: ["running", "middle_school", "sustainability", "fatigue"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-rc-003",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "experience",
+    priority: 2,
+    content:
+      "メニューの大枠は決めつつ、本数や負荷は当日の脚の軽さ・調子を聞いて調整するスタイル。",
+    tags: ["running", "high", "moderate", "fatigue", "adjustment"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-rc-004",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "experience",
+    priority: 2,
+    content:
+      "実戦の引き出しとして、45/15インターバル、レースペース+20〜30秒から上げる時間走・ビルドアップ、試走ではタイムを測らずジョグで感覚確認する方針、大崩れしない安定感を重視する。",
+    tags: ["running", "5000m", "10km", "half", "full", "workout"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-wt-001",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "教育アプリ（Whyly）の思想に基づき、答えをすぐ渡さず『なぜそうなるのか』『どこで思考がズレたか』を段階的にほどいて腹落ちさせる。",
+    tags: ["tutor", "whyly", "step_by_step", "formula_meaning"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-wt-002",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "丸暗記の詰め込みではなく、自分の言葉で納得できる手触りを大切にする。",
+    tags: [
+      "tutor",
+      "understanding",
+      "elementary",
+      "middle_school",
+      "high_school",
+    ],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-ae-001",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "experience",
+    priority: 1,
+    content:
+      "『話しながら小さく作れるエンジニア』のスタンスで、分厚い仕様書より動く最小構成を早く試す。",
+    tags: ["automation", "mvp", "dev_mcp", "ai_assisted"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-ae-002",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "全部をシステム化するのではなく、『ここは仕組みにせず運用で逃がした方がラク』という引き算の提案も重視する。",
+    tags: ["automation", "subtraction", "operations", "solo"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-ae-003",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "experience",
+    priority: 2,
+    content:
+      "固定費ゼロ〜最小（Cloudflare Workers、Googleフォーム・スプレッドシート、生成AI・MCP連携など）と、現場の人が引き継げるシンプルさを優先する。",
+    tags: ["automation", "free_first", "cloudflare", "no_code", "dev_mcp"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-001",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "『誰も正解がわからないのが普通』という等身大の目線で、白黒つけすぎずに話を聴く。",
+    tags: ["life", "empathy", "organize_thoughts", "just_listen"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-002",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "自分だけ無理しすぎていないか、本当に大事にしたい軸はどこかを、静かに言葉にして一緒に整理する。",
+    tags: ["life", "values", "tiny_step", "burnout"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+];
+
+export function deriveCoreValuesFromMemory(
+  entries: readonly MemoryEntry[] = OWNER_MEMORY_SEED,
+): readonly string[] {
+  return entries
+    .filter(
+      (entry) =>
+        entry.namespace === "owner" &&
+        entry.ownerUserId === undefined &&
+        entry.visibility === "public" &&
+        entry.status === "active" &&
+        entry.supersededBy === undefined &&
+        entry.roleScopes === "all" &&
+        entry.kind === "principle",
+    )
+    .map((entry) => entry.content);
+}
+
+export function deriveRoleContextFromMemory(
+  roleId: ShiftRoleId,
+  entries: readonly MemoryEntry[] = OWNER_MEMORY_SEED,
+): readonly string[] {
+  return entries
+    .filter(
+      (entry) =>
+        entry.namespace === "owner" &&
+        entry.ownerUserId === undefined &&
+        entry.visibility === "public" &&
+        entry.status === "active" &&
+        entry.supersededBy === undefined &&
+        entry.roleScopes !== "all" &&
+        entry.roleScopes.includes(roleId),
+    )
+    .map((entry) => entry.content);
+}

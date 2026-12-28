@@ -6,6 +6,12 @@ import {
   validateAutomationEngineerRequest,
 } from "../shared/automation-engineer.ts";
 import {
+  CHUNK_ID_RE,
+  type KnowledgeContextBundle,
+  type KnowledgeContextProvider,
+  MEMORY_ID_RE,
+} from "../shared/knowledge-context.ts";
+import {
   type LifeCounselorNote,
   type LifeCounselorResponse,
   buildRuleBasedLifeCounselorNote,
@@ -36,6 +42,7 @@ import {
 } from "../shared/whyly-tutor.ts";
 import { generateAutomationBlueprintWithGemini } from "./automation-engineer-ai.ts";
 import type { GeminiClientOptions } from "./gemini-client.ts";
+import { defaultKnowledgeProvider } from "./knowledge-provider.ts";
 import { generateLifeCounselorNoteWithGemini } from "./life-counselor-ai.ts";
 import { generateRunningPlanWithGemini } from "./running-coach-ai.ts";
 import { generateWhylyTutorPlanWithGemini } from "./whyly-tutor-ai.ts";
@@ -145,6 +152,8 @@ interface ShiftHandlerConfig<TReq, TResult, TRes> {
     generatedAt: string,
   ) => TRes;
   readonly isHighDistress?: (input: TReq) => boolean;
+  readonly extractQueryTerms: (input: TReq) => readonly string[];
+  readonly knowledgeProvider?: KnowledgeContextProvider;
 }
 
 const CONTENT_LENGTH_RE = /^\d+$/;
@@ -298,12 +307,29 @@ function createShiftHandler<TReq, TResult, TRes>(
     const apiKey = c.env?.GEMINI_API_KEY?.trim();
     let mode: CoachGenerationMode = "rule_based";
     let aiResult: TResult | null = null;
+    let contextBundle: KnowledgeContextBundle | undefined;
 
     if (apiKey) {
+      const provider = config.knowledgeProvider ?? defaultKnowledgeProvider;
+      try {
+        contextBundle = await provider.retrieve({
+          roleId: config.roleId,
+          queryTerms: config.extractQueryTerms(validation.data),
+        });
+      } catch (err: unknown) {
+        console.warn(
+          JSON.stringify({
+            event: "knowledge_provider_degraded",
+            roleId: config.roleId,
+            errorName: err instanceof Error ? err.name : "UnknownError",
+          }),
+        );
+      }
       aiResult = await config.generateWithAi(validation.data, {
         apiKey,
         model: c.env?.GEMINI_MODEL,
         roleId: config.roleId,
+        contextBundle,
       });
       if (aiResult !== null) {
         mode = "ai";
@@ -323,6 +349,21 @@ function createShiftHandler<TReq, TResult, TRes>(
         latencyMs,
         ...(sessionId !== undefined ? { sessionId } : {}),
         ...(highDistress !== undefined ? { highDistress } : {}),
+        ...(contextBundle !== undefined
+          ? {
+              contextVersion: contextBundle.contextVersion,
+              contextApplied: mode === "ai",
+              retrievalStrategy: contextBundle.strategy,
+              retrievalLatencyMs: contextBundle.retrievalLatencyMs,
+              memoryIds: contextBundle.diagnostics.memoryIds.filter((id) =>
+                MEMORY_ID_RE.test(id),
+              ),
+              chunkIds: contextBundle.diagnostics.chunkIds.filter((id) =>
+                CHUNK_ID_RE.test(id),
+              ),
+              droppedForBudgetCount: contextBundle.droppedForBudgetCount,
+            }
+          : {}),
       }),
     );
 
@@ -457,6 +498,11 @@ app.post(
       mode,
       generatedAt,
     ): RunningCoachResponse => ({ plan, mode, generatedAt }),
+    extractQueryTerms: (input) => [
+      input.runnerCategory,
+      input.targetDistance,
+      input.fatigueLevel,
+    ],
   }),
 );
 
@@ -472,6 +518,12 @@ app.post(
       mode,
       generatedAt,
     ): WhylyTutorResponse => ({ plan, mode, generatedAt }),
+    extractQueryTerms: (input) => [
+      input.grade,
+      input.subject,
+      input.stuckPattern,
+      input.explanationStyle,
+    ],
   }),
 );
 
@@ -487,6 +539,13 @@ app.post(
       mode,
       generatedAt,
     ): AutomationEngineerResponse => ({ blueprint, mode, generatedAt }),
+    extractQueryTerms: (input) => [
+      input.domain,
+      input.teamScale,
+      input.currentTool,
+      input.techComfort,
+      input.budgetPolicy,
+    ],
   }),
 );
 
@@ -503,6 +562,12 @@ app.post(
       generatedAt,
     ): LifeCounselorResponse => ({ note, mode, generatedAt }),
     isHighDistress: isHighDistressContext,
+    extractQueryTerms: (input) => [
+      input.topic,
+      input.emotionalLoad,
+      input.goal,
+      input.tone,
+    ],
   }),
 );
 
