@@ -426,18 +426,18 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
   };
 
   return (
-    <div className="flex h-dvh flex-col bg-stone-50 text-stone-900">
-      <header className="shrink-0 border-b border-stone-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
+    <div className="flex h-dvh flex-col overflow-x-clip bg-stone-50 text-stone-900">
+      <header className="shrink-0 border-b border-stone-200 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 py-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:py-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <span
               aria-hidden="true"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white sm:h-9 sm:w-9 sm:text-sm"
             >
               た
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-base font-bold text-stone-900">
+              <h1 className="truncate text-sm font-bold text-stone-900 sm:text-base">
                 レンタルたっちゃん
               </h1>
               <p className="truncate text-xs font-medium text-emerald-700">
@@ -451,7 +451,7 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
               <button
                 type="button"
                 onClick={handleReset}
-                className="inline-flex min-h-11 items-center rounded-full border border-stone-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:px-3.5"
               >
                 最初から
               </button>

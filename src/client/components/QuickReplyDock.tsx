@@ -68,16 +68,53 @@ function getOptionKey(option: QuickReplyOption): string {
   }
 }
 
-function getOptionButtonClass(option: QuickReplyOption): string {
-  const base =
-    "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 py-2 text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700";
+const GRID_LAYOUT_STEPS: ReadonlySet<ChatStep> = new Set([
+  "select_role",
+  "ask_level",
+  "ask_note",
+  "ask_tutor_topic",
+  "ask_tutor_stuck",
+  "ask_tutor_style",
+  "ask_tutor_note",
+  "ask_auto_domain",
+  "ask_auto_scale",
+  "ask_auto_tool",
+  "ask_auto_pain",
+  "ask_auto_comfort",
+  "ask_auto_budget",
+  "ask_auto_note",
+  "ask_life_topic",
+  "ask_life_load",
+  "ask_life_worry",
+  "ask_life_goal",
+  "ask_life_tone",
+  "ask_life_note",
+]);
+
+function shouldUseGridLayout(
+  step: ChatStep,
+  options: readonly QuickReplyOption[],
+): boolean {
+  return options.length > 0 && GRID_LAYOUT_STEPS.has(step);
+}
+
+function getOptionButtonClass(
+  option: QuickReplyOption,
+  isGridItem: boolean,
+): string {
+  const shape = isGridItem
+    ? "w-full justify-between rounded-2xl px-3.5 py-2.5 leading-snug last:odd:sm:col-span-2"
+    : "rounded-full px-3.5 py-2 sm:px-4";
+  const base = `inline-flex min-h-11 items-center gap-2 border text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${shape}`;
 
   if (option.kind === "copy_deliverable" || option.kind === "retry") {
     return `${base} border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800`;
   }
 
-  if (option.kind === "select_role" && option.tone === "primary") {
-    return `${base} border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800`;
+  if (option.kind === "select_role") {
+    return option.tone === "primary"
+      ? `${base} border-emerald-400 bg-white text-stone-900 shadow-xs hover:border-emerald-600 hover:bg-emerald-50/70`
+      : `${base} border-stone-300 bg-stone-50 text-stone-700 hover:border-stone-400 hover:bg-stone-100`;
   }
 
   if (option.kind === "open_custom_input") {
@@ -132,26 +169,38 @@ export function QuickReplyDock({
     }
   }, [isCustomInputOpen, step, hasCustomConfig, isMultiline]);
 
+  const customInputOption = options.find(
+    (option) => option.kind === "open_custom_input",
+  );
+  const mainOptions = customInputOption
+    ? options.filter((option) => option.kind !== "open_custom_input")
+    : options;
+  const useGrid = shouldUseGridLayout(step, mainOptions);
+
   return (
     <section
       aria-label="回答の選択肢"
-      className="shrink-0 border-t border-stone-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-6"
+      className="shrink-0 border-t border-stone-200 bg-white/95 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] shadow-[0_-4px_16px_-10px_rgba(0,0,0,0.12)] backdrop-blur sm:pt-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]"
     >
-      <div className="mx-auto w-full max-w-3xl">
+      <div className="mx-auto w-full max-w-4xl">
         {step === "generating" ? (
           <div className="flex items-center justify-center py-2.5 text-sm font-medium text-stone-600">
             作成中です。そのまま少しだけお待ちください...
           </div>
         ) : isCustomInputOpen && customInputConfig ? (
-          <form onSubmit={onCustomInputSubmit} className="space-y-3" noValidate>
+          <form
+            onSubmit={onCustomInputSubmit}
+            className="space-y-2.5"
+            noValidate
+          >
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="chat-custom-input"
-                className="text-sm font-bold text-stone-900"
+                className="min-w-0 break-words text-sm font-bold text-stone-900"
               >
                 {customInputConfig.label}
               </label>
-              <span className="shrink-0 text-xs font-medium text-stone-500">
+              <span className="shrink-0 text-xs font-medium text-stone-600">
                 {customInputValue.length}/{customInputConfig.maxLength}
               </span>
             </div>
@@ -169,7 +218,7 @@ export function QuickReplyDock({
                 }
                 onChange={(event) => onCustomInputChange(event.target.value)}
                 placeholder={customInputConfig.placeholder}
-                className="block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 sm:text-sm"
+                className="block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-500 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 [@media(pointer:fine)]:text-sm"
               />
             ) : (
               <input
@@ -184,7 +233,7 @@ export function QuickReplyDock({
                 }
                 onChange={(event) => onCustomInputChange(event.target.value)}
                 placeholder={customInputConfig.placeholder}
-                className="block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 sm:text-sm"
+                className="block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-500 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 [@media(pointer:fine)]:text-sm"
               />
             )}
 
@@ -202,17 +251,17 @@ export function QuickReplyDock({
               ※ 氏名や連絡先などの個人情報は入力しないでください。
             </p>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={onCloseCustomInput}
-                className="inline-flex min-h-11 items-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:flex-none"
               >
                 選択肢に戻る
               </button>
               <button
                 type="submit"
-                className="inline-flex min-h-11 items-center rounded-full bg-emerald-700 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full bg-emerald-700 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:flex-none"
               >
                 送信する
               </button>
@@ -223,7 +272,7 @@ export function QuickReplyDock({
             現在選べるシフトがありません。
           </p>
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {intakeProgress !== null && (
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -235,7 +284,7 @@ export function QuickReplyDock({
                     className="h-1.5 w-full max-w-40 overflow-hidden rounded-full bg-stone-200"
                   >
                     <div
-                      className="h-full rounded-full bg-emerald-600 transition-all"
+                      className="h-full rounded-full bg-emerald-700 transition-all"
                       style={{
                         width: `${Math.round((intakeProgress.current / intakeProgress.total) * 100)}%`,
                       }}
@@ -247,7 +296,7 @@ export function QuickReplyDock({
                   <button
                     type="button"
                     onClick={onGoBack}
-                    className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                    className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
                   >
                     ← 1つ戻る
                   </button>
@@ -255,26 +304,27 @@ export function QuickReplyDock({
               </div>
             )}
 
-            <div className="flex max-h-48 flex-wrap gap-2 overflow-y-auto py-0.5">
-              {options.map((option) => (
+            <div
+              className={`-mx-1 max-h-[min(40dvh,15rem)] overflow-y-auto p-1 ${
+                useGrid
+                  ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
+                  : "flex flex-wrap gap-2"
+              }`}
+            >
+              {mainOptions.map((option) => (
                 <button
                   key={getOptionKey(option)}
-                  ref={
-                    option.kind === "open_custom_input"
-                      ? customTriggerRef
-                      : undefined
-                  }
                   type="button"
                   onClick={() => onSelectOption(option)}
-                  className={getOptionButtonClass(option)}
+                  className={getOptionButtonClass(option, useGrid)}
                 >
-                  <span>{option.label}</span>
+                  <span className="min-w-0 break-words">{option.label}</span>
                   {option.kind === "select_role" && option.badge && (
                     <span
-                      className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${
                         option.tone === "primary"
-                          ? "bg-emerald-800 text-emerald-50"
-                          : "border border-amber-200 bg-amber-50 text-amber-800"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          : "border-amber-200 bg-amber-50 text-amber-800"
                       }`}
                     >
                       {option.badge}
@@ -283,6 +333,19 @@ export function QuickReplyDock({
                 </button>
               ))}
             </div>
+
+            {customInputOption && (
+              <div className="pt-0.5">
+                <button
+                  ref={customTriggerRef}
+                  type="button"
+                  onClick={() => onSelectOption(customInputOption)}
+                  className="inline-flex min-h-11 w-full items-center justify-center break-words rounded-full border border-dashed border-stone-400 bg-stone-50 px-4 py-2 text-sm font-semibold text-stone-700 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:w-auto"
+                >
+                  {customInputOption.label}
+                </button>
+              </div>
+            )}
 
             {copyStatus === "copied" && step === "delivered" && (
               <p aria-live="polite" className="sr-only">

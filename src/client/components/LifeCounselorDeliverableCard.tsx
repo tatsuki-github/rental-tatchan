@@ -17,10 +17,10 @@ export function LifeCounselorDeliverableCard({
   const highDistress = isHighDistressContext(request);
 
   return (
-    <article className="w-full space-y-4 rounded-2xl rounded-tl-sm border border-teal-200 bg-white p-4 shadow-xs sm:p-5">
-      <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3.5">
+    <article className="w-full space-y-3.5 rounded-2xl border border-teal-200 bg-white p-3.5 shadow-xs sm:space-y-4 sm:rounded-tl-sm sm:p-5">
+      <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3 sm:p-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-sm font-bold text-teal-900">
+          <h2 className="min-w-0 break-words text-sm font-bold text-teal-900">
             人生相談たっちゃんの整理ノート
           </h2>
           <span className="shrink-0 whitespace-nowrap rounded-full border border-teal-300 bg-white px-2.5 py-0.5 text-xs font-medium text-teal-900">
@@ -29,32 +29,34 @@ export function LifeCounselorDeliverableCard({
               : "たっちゃん基準エンジン"}
           </span>
         </div>
-        <p className="mt-2 text-sm leading-relaxed text-stone-800">
+        <p className="mt-2 break-words text-sm leading-relaxed text-stone-800">
           {note.acknowledgment}
         </p>
       </div>
 
-      <section className="rounded-xl border border-stone-200 bg-stone-50/80 p-3.5">
+      <section className="rounded-xl border border-stone-200 bg-stone-50/80 p-3 sm:p-3.5">
         <h3 className="text-xs font-bold text-stone-700">いま大事にしたい軸</h3>
-        <p className="mt-1.5 text-sm font-medium leading-relaxed text-stone-900">
+        <p className="mt-1.5 break-words text-sm font-medium leading-relaxed text-stone-900">
           {note.coreValueAxis}
         </p>
       </section>
 
       <section>
         <h3 className="text-xs font-bold text-stone-700">見えている選択肢</h3>
-        <ul className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <ul className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
           {note.options.map((opt) => (
             <li
               key={opt.label.trim()}
-              className="flex h-full flex-col rounded-xl border border-stone-200 bg-white p-3.5 last:odd:sm:col-span-2"
+              className="flex h-full flex-col rounded-xl border border-stone-200 bg-white p-3 last:odd:sm:col-span-2 sm:p-3.5"
             >
-              <h4 className="text-sm font-bold text-teal-900">{opt.label}</h4>
-              <p className="mt-2 text-xs leading-relaxed text-stone-700">
+              <h4 className="break-words text-sm font-bold text-teal-900">
+                {opt.label}
+              </h4>
+              <p className="mt-2 break-words text-xs leading-relaxed text-stone-700">
                 <span className="font-semibold text-emerald-800">良い点: </span>
                 {opt.merit}
               </p>
-              <p className="mt-1 text-xs leading-relaxed text-stone-700">
+              <p className="mt-1 break-words text-xs leading-relaxed text-stone-700">
                 <span className="font-semibold text-amber-800">注意点: </span>
                 {opt.caution}
               </p>
@@ -63,90 +65,102 @@ export function LifeCounselorDeliverableCard({
         </ul>
       </section>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3.5">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+        <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-3 sm:p-3.5">
           <h3 className="text-xs font-bold text-teal-900">
             無理なく試せる小さな一歩
           </h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-800">
+          <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
             {note.tinyStep}
           </p>
         </div>
-        <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+        <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3 sm:p-3.5">
           <h3 className="text-xs font-bold text-stone-700">
             いったん手放していい思い込み
           </h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-800">
+          <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
             {note.letGoBelief}
           </p>
         </div>
       </div>
 
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-3.5">
         <h3 className="text-xs font-bold text-emerald-900">
           たっちゃんからの一言
         </h3>
-        <p className="mt-1.5 text-sm leading-relaxed text-stone-800">
+        <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
           {note.counselorAdvice}
         </p>
       </div>
 
       {highDistress ? (
-        <aside className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm leading-relaxed text-amber-950">
+        <aside
+          aria-label="相談窓口と注意事項"
+          className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm leading-relaxed text-amber-950 sm:p-3.5"
+        >
           <p className="font-semibold">
             いまはかなり消耗している状態かもしれません。無理に答えを出さず、まずは休むこと・身近な人や専門窓口を頼ることを最優先にしてください。
           </p>
           <p className="mt-1 text-xs text-amber-900">
             ※ 医療・心理診断・法律・金融の専門助言ではありません。
           </p>
-          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-xs leading-relaxed">
-            <li>
-              よりそいホットライン（24時間・無料）:{" "}
-              <a
-                href="tel:0120279338"
-                className="font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
-              >
-                0120-279-338
-              </a>
-              （岩手・宮城・福島からは{" "}
-              <a
-                href="tel:0120279226"
-                className="font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
-              >
-                0120-279-226
-              </a>
-              ）
+          <ul className="mt-2.5 space-y-2 text-sm leading-relaxed">
+            <li className="rounded-lg border border-amber-200 bg-white/80 p-2.5">
+              <p className="font-medium">
+                よりそいホットライン（24時間・無料）
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                <a
+                  href="tel:0120279338"
+                  className="inline-flex min-h-11 items-center rounded-lg border border-amber-300 bg-white px-3 py-1 font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
+                >
+                  0120-279-338
+                </a>
+                <a
+                  href="tel:0120279226"
+                  className="inline-flex min-h-11 items-center rounded-lg border border-amber-300 bg-white px-3 py-1 font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
+                >
+                  0120-279-226
+                </a>
+              </div>
+              <p className="mt-1 text-xs text-amber-900">
+                ※ 岩手・宮城・福島からは 0120-279-226
+              </p>
             </li>
-            <li>
-              こころの健康相談統一ダイヤル:{" "}
-              <a
-                href="tel:0570064556"
-                className="font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
-              >
-                0570-064-556
-              </a>
+            <li className="rounded-lg border border-amber-200 bg-white/80 p-2.5">
+              <p className="font-medium">こころの健康相談統一ダイヤル</p>
+              <div className="mt-1.5">
+                <a
+                  href="tel:0570064556"
+                  className="inline-flex min-h-11 items-center rounded-lg border border-amber-300 bg-white px-3 py-1 font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
+                >
+                  0570-064-556
+                </a>
+              </div>
             </li>
-            <li>
-              危険や緊急性を感じる場合は、迷わず{" "}
-              <a
-                href="tel:110"
-                className="font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
-              >
-                110
-              </a>{" "}
-              ・{" "}
-              <a
-                href="tel:119"
-                className="font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
-              >
-                119
-              </a>{" "}
-              または最寄りの医療機関へ連絡してください。
+            <li className="rounded-lg border border-amber-200 bg-white/80 p-2.5">
+              <p className="font-medium">
+                危険や緊急性を感じる場合（最寄りの医療機関も）
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                <a
+                  href="tel:110"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-amber-300 bg-white px-3 py-1 font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
+                >
+                  110
+                </a>
+                <a
+                  href="tel:119"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-amber-300 bg-white px-3 py-1 font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
+                >
+                  119
+                </a>
+              </div>
             </li>
           </ul>
         </aside>
       ) : (
-        <p className="rounded-xl border border-stone-200 bg-stone-50 p-3.5 text-xs leading-relaxed text-stone-600">
+        <p className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs leading-relaxed text-stone-600 sm:p-3.5">
           {note.safetyNotice}
         </p>
       )}
