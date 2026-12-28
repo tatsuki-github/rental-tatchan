@@ -25,6 +25,7 @@ import {
   type EmotionalLoad,
   LIFE_GOAL_LABELS,
   LIFE_LOAD_LABELS,
+  LIFE_TONE_LABELS,
   LIFE_TOPIC_LABELS,
   type LifeCounselorRequest,
   type LifeCounselorResponse,
@@ -111,6 +112,11 @@ export interface SelectChoice<T> {
 export interface IntakeProgress {
   readonly current: number;
   readonly total: number;
+}
+
+export interface IntakeSummaryChip {
+  readonly step: ChatStep;
+  readonly label: string;
 }
 
 export interface CustomInputConfig {
@@ -749,7 +755,7 @@ function getRolePromptText(roles: readonly ShiftRole[]): string {
   if (roles.length === 0) {
     return "こんにちは、たっちゃんです。今は出勤できるシフトがないみたいです。少し時間をおいてまた覗いてみてください。";
   }
-  return "こんにちは、たっちゃんです。今日はどの枠で話しましょうか？下のボタンから選んでもらえれば、そのまま始められます。";
+  return "こんにちは、たっちゃんです。今日はどの枠で話しましょうか？下のカードから選んでもらえれば、そのまま始められます。";
 }
 
 function getRoleEntry(roleId: ShiftRoleId): {
@@ -961,6 +967,131 @@ export function getCustomInputConfig(step: ChatStep): CustomInputConfig | null {
   }
 }
 
+function truncateChipLabel(raw: string, maxLength = 14): string {
+  const normalized = raw.trim().replace(/\s+/g, " ");
+  const chars = Array.from(normalized);
+  if (chars.length <= maxLength) {
+    return normalized;
+  }
+  return `${chars.slice(0, maxLength).join("")}…`;
+}
+
+function findChoiceLabel<T>(
+  choices: readonly SelectChoice<T>[],
+  value: T,
+): string | null {
+  return choices.find((choice) => choice.value === value)?.label ?? null;
+}
+
+function getSummaryChipLabelForStep(
+  state: ChatState,
+  step: ChatStep,
+): string | null {
+  switch (step) {
+    case "ask_category":
+      return findChoiceLabel(
+        RUNNING_CATEGORY_CHOICES,
+        state.runningDraft.runnerCategory,
+      );
+    case "ask_distance":
+      return findChoiceLabel(
+        RUNNING_DISTANCE_CHOICES,
+        state.runningDraft.targetDistance,
+      );
+    case "ask_level":
+      return state.runningDraft.currentLevel.trim()
+        ? truncateChipLabel(state.runningDraft.currentLevel)
+        : null;
+    case "ask_sessions":
+      return `週${state.runningDraft.weeklySessions}回`;
+    case "ask_fatigue":
+      return findChoiceLabel(
+        RUNNING_FATIGUE_CHOICES,
+        state.runningDraft.fatigueLevel,
+      );
+    case "ask_note":
+      return state.runningDraft.note.trim()
+        ? truncateChipLabel(state.runningDraft.note)
+        : "おまかせ";
+    case "ask_tutor_grade":
+      return TUTOR_GRADE_LABELS[state.tutorDraft.grade];
+    case "ask_tutor_subject":
+      return TUTOR_SUBJECT_LABELS[state.tutorDraft.subject];
+    case "ask_tutor_topic":
+      return state.tutorDraft.topic.trim()
+        ? truncateChipLabel(state.tutorDraft.topic)
+        : null;
+    case "ask_tutor_stuck":
+      return TUTOR_STUCK_LABELS[state.tutorDraft.stuckPattern];
+    case "ask_tutor_style":
+      return TUTOR_STYLE_LABELS[state.tutorDraft.explanationStyle];
+    case "ask_tutor_note":
+      return state.tutorDraft.note.trim()
+        ? truncateChipLabel(state.tutorDraft.note)
+        : "おまかせ";
+    case "ask_auto_domain":
+      return AUTOMATION_DOMAIN_LABELS[state.automationDraft.domain];
+    case "ask_auto_scale":
+      return AUTOMATION_SCALE_LABELS[state.automationDraft.teamScale];
+    case "ask_auto_tool":
+      return AUTOMATION_TOOL_LABELS[state.automationDraft.currentTool];
+    case "ask_auto_pain":
+      return state.automationDraft.painPoint.trim()
+        ? truncateChipLabel(state.automationDraft.painPoint)
+        : null;
+    case "ask_auto_comfort":
+      return AUTOMATION_COMFORT_LABELS[state.automationDraft.techComfort];
+    case "ask_auto_budget":
+      return AUTOMATION_BUDGET_LABELS[state.automationDraft.budgetPolicy];
+    case "ask_auto_note":
+      return state.automationDraft.note.trim()
+        ? truncateChipLabel(state.automationDraft.note)
+        : "おまかせ";
+    case "ask_life_topic":
+      return LIFE_TOPIC_LABELS[state.lifeDraft.topic];
+    case "ask_life_load":
+      return LIFE_LOAD_LABELS[state.lifeDraft.emotionalLoad];
+    case "ask_life_worry":
+      return state.lifeDraft.currentWorry.trim()
+        ? truncateChipLabel(state.lifeDraft.currentWorry)
+        : null;
+    case "ask_life_goal":
+      return LIFE_GOAL_LABELS[state.lifeDraft.goal];
+    case "ask_life_tone":
+      return LIFE_TONE_LABELS[state.lifeDraft.tone];
+    case "ask_life_note":
+      return state.lifeDraft.note.trim()
+        ? truncateChipLabel(state.lifeDraft.note)
+        : "おまかせ";
+    default:
+      return null;
+  }
+}
+
+export function getIntakeSummaryChips(
+  state: ChatState,
+): readonly IntakeSummaryChip[] {
+  for (const group of STEP_GROUPS) {
+    const index = group.indexOf(state.step);
+    if (index === -1) {
+      continue;
+    }
+    const chips: IntakeSummaryChip[] = [];
+    for (let i = 0; i < index; i += 1) {
+      const answeredStep = group[i];
+      if (!answeredStep) {
+        continue;
+      }
+      const label = getSummaryChipLabelForStep(state, answeredStep);
+      if (label !== null) {
+        chips.push({ step: answeredStep, label });
+      }
+    }
+    return chips;
+  }
+  return [];
+}
+
 export function getGeneratingStatusText(roleId: ShiftRoleId | null): string {
   switch (roleId) {
     case "whyly-tutor":
@@ -972,6 +1103,16 @@ export function getGeneratingStatusText(roleId: ShiftRoleId | null): string {
     default:
       return "たっちゃんが週間メニューを組み立てています...";
   }
+}
+
+export function getGeneratingStatusPhases(
+  roleId: ShiftRoleId | null,
+): readonly string[] {
+  return [
+    getGeneratingStatusText(roleId),
+    "選んだ条件に合わせて、無理なく使える形に整えています...",
+    "仕上げています。もう少しかかります...",
+  ];
 }
 
 export function getLatestDeliverable(

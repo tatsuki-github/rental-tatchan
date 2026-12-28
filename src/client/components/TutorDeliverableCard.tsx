@@ -1,98 +1,111 @@
 import type { WhylyTutorResponse } from "../../shared/whyly-tutor.ts";
+import { getShiftTheme } from "../shift-theme.ts";
+import { DeliverableCardShell } from "./DeliverableCardShell.tsx";
+import { ChevronDownIcon } from "./Icons.tsx";
 
 interface TutorDeliverableCardProps {
   readonly response: WhylyTutorResponse;
+  readonly isCopied?: boolean;
+  readonly copyFailed?: boolean;
+  readonly onCopy?: () => void;
 }
 
-export function TutorDeliverableCard({ response }: TutorDeliverableCardProps) {
+export function TutorDeliverableCard({
+  response,
+  isCopied,
+  copyFailed,
+  onCopy,
+}: TutorDeliverableCardProps) {
   const { plan } = response;
+  const theme = getShiftTheme("whyly-tutor");
 
   return (
-    <article className="w-full space-y-3.5 rounded-2xl border border-sky-200 bg-white p-3.5 shadow-xs sm:space-y-4 sm:rounded-tl-sm sm:p-5">
-      <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 sm:p-3.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="min-w-0 break-words text-sm font-bold text-sky-900">
-            家庭教師たっちゃんのステップ解説シート
-          </h2>
-          <span className="shrink-0 whitespace-nowrap rounded-full border border-sky-300 bg-white px-2.5 py-0.5 text-xs font-medium text-sky-900">
-            {response.mode === "ai"
-              ? "AI生成（たっちゃん監修）"
-              : "たっちゃん基準エンジン"}
-          </span>
-        </div>
-        <p className="mt-2 break-words text-base font-bold text-stone-900">
+    <DeliverableCardShell
+      roleId="whyly-tutor"
+      title="家庭教師たっちゃんのステップ解説シート"
+      mode={response.mode}
+      isCopied={isCopied}
+      copyFailed={copyFailed}
+      onCopy={onCopy}
+      headline={
+        <p className="heading-tight text-base font-bold text-slate-900">
           {plan.corePrinciple}
         </p>
-      </div>
-
-      <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-3 sm:p-3.5">
-        <h3 className="text-xs font-bold text-stone-700">つまずきの正体</h3>
-        <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
+      }
+    >
+      <div className="rounded-xl bg-slate-50/90 p-3.5">
+        <h3 className="text-xs font-bold text-slate-700">つまずきの正体</h3>
+        <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-800">
           {plan.rootCause}
         </p>
       </div>
 
-      <ol className="space-y-2.5 sm:space-y-3">
-        {plan.steps.map((step) => (
-          <li
-            key={step.stepNumber}
-            className="rounded-xl border border-stone-200 bg-white p-3 sm:p-3.5"
-          >
-            <div className="flex items-start gap-2">
-              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-700 text-xs font-bold text-white">
-                {step.stepNumber}
-              </span>
-              <h3 className="min-w-0 break-words text-sm font-bold text-stone-900">
-                {step.heading}
-              </h3>
-            </div>
-            <p className="mt-2 break-words text-sm leading-relaxed text-stone-700">
-              {step.body}
-            </p>
-            <p className="mt-2 break-words rounded-lg bg-sky-50 px-3 py-2 text-xs font-medium leading-relaxed text-sky-900">
-              問いかけ: {step.guidingQuestion}
-            </p>
-          </li>
-        ))}
+      <ol className="space-y-0">
+        {plan.steps.map((step, index) => {
+          const isLast = index === plan.steps.length - 1;
+          return (
+            <li
+              key={step.stepNumber}
+              className="relative flex items-stretch gap-3"
+            >
+              <div className="flex shrink-0 flex-col items-center">
+                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-700 text-xs font-bold tabular-nums text-white">
+                  {step.stepNumber}
+                </span>
+                {!isLast && (
+                  <span
+                    aria-hidden="true"
+                    className={`my-1 w-0.5 flex-1 rounded-full ${theme.connectorLine}`}
+                  />
+                )}
+              </div>
+              <div
+                className={`min-w-0 flex-1 rounded-xl bg-slate-50/70 p-3.5 ${
+                  isLast ? "" : "mb-3"
+                }`}
+              >
+                <h3 className="break-words text-sm font-bold text-slate-900">
+                  {step.heading}
+                </h3>
+                <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-700">
+                  {step.body}
+                </p>
+                <p className="mt-2.5 break-words rounded-lg bg-sky-50 px-3 py-2 text-xs font-medium leading-relaxed text-sky-900">
+                  問いかけ: {step.guidingQuestion}
+                </p>
+              </div>
+            </li>
+          );
+        })}
       </ol>
 
-      <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:p-3.5">
+      <section className="rounded-xl bg-amber-50/70 p-3.5 sm:p-4">
         <h3 className="text-xs font-bold text-amber-900">
           納得チェック（確認ミニ問題）
         </h3>
-        <p className="mt-1.5 break-words text-sm font-semibold leading-relaxed text-stone-900">
+        <p className="mt-1.5 break-words text-sm font-semibold leading-relaxed text-slate-900">
           {plan.miniQuiz.question}
         </p>
         <div className="mt-3 space-y-2">
-          <details className="group rounded-lg border border-amber-200 bg-white">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-amber-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 [&::-webkit-details-marker]:hidden">
+          <details className="group rounded-xl bg-white shadow-xs">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-50/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 [&::-webkit-details-marker]:hidden">
               <span>ヒントを見る</span>
-              <span
-                aria-hidden="true"
-                className="shrink-0 transition-transform group-open:rotate-180"
-              >
-                ▾
-              </span>
+              <ChevronDownIcon className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" />
             </summary>
-            <p className="break-words px-3 pb-3 text-sm leading-relaxed text-stone-700">
+            <p className="break-words px-3.5 pb-3.5 text-sm leading-relaxed text-slate-700">
               {plan.miniQuiz.hint}
             </p>
           </details>
-          <details className="group rounded-lg border border-emerald-200 bg-white">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 [&::-webkit-details-marker]:hidden">
+          <details className="group rounded-xl bg-white shadow-xs">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-50/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 [&::-webkit-details-marker]:hidden">
               <span>答えと解説を見る</span>
-              <span
-                aria-hidden="true"
-                className="shrink-0 transition-transform group-open:rotate-180"
-              >
-                ▾
-              </span>
+              <ChevronDownIcon className="h-4 w-4 shrink-0 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" />
             </summary>
-            <div className="px-3 pb-3">
-              <p className="break-words text-sm font-bold text-stone-900">
+            <div className="px-3.5 pb-3.5">
+              <p className="break-words text-sm font-bold text-slate-900">
                 答え: {plan.miniQuiz.answer}
               </p>
-              <p className="mt-1 break-words text-sm leading-relaxed text-stone-700">
+              <p className="mt-1 break-words text-sm leading-relaxed text-slate-700">
                 {plan.miniQuiz.explanation}
               </p>
             </div>
@@ -101,23 +114,23 @@ export function TutorDeliverableCard({ response }: TutorDeliverableCardProps) {
       </section>
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-3.5">
+        <div className="rounded-xl bg-emerald-50/70 p-3.5">
           <h3 className="text-xs font-bold text-emerald-900">
             たっちゃんからの一言
           </h3>
-          <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
+          <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-800">
             {plan.tutorAdvice}
           </p>
         </div>
-        <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-3 sm:p-3.5">
+        <div className="rounded-xl bg-sky-50/70 p-3.5">
           <h3 className="text-xs font-bold text-sky-900">
             次の1問・復習のコツ
           </h3>
-          <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
+          <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-800">
             {plan.nextStep}
           </p>
         </div>
       </div>
-    </article>
+    </DeliverableCardShell>
   );
 }

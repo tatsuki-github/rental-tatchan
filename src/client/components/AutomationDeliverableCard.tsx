@@ -1,44 +1,49 @@
 import type { AutomationEngineerResponse } from "../../shared/automation-engineer.ts";
+import { getShiftTheme } from "../shift-theme.ts";
+import { DeliverableCardShell } from "./DeliverableCardShell.tsx";
 
 interface AutomationDeliverableCardProps {
   readonly response: AutomationEngineerResponse;
+  readonly isCopied?: boolean;
+  readonly copyFailed?: boolean;
+  readonly onCopy?: () => void;
 }
 
 export function AutomationDeliverableCard({
   response,
+  isCopied,
+  copyFailed,
+  onCopy,
 }: AutomationDeliverableCardProps) {
   const { blueprint } = response;
+  const theme = getShiftTheme("automation-engineer");
 
   return (
-    <article className="w-full space-y-3.5 rounded-2xl border border-indigo-200 bg-white p-3.5 shadow-xs sm:space-y-4 sm:rounded-tl-sm sm:p-5">
-      <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 sm:p-3.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="min-w-0 break-words text-sm font-bold text-indigo-900">
-            仕組み化担当たっちゃんの最小構成設計メモ
-          </h2>
-          <span className="shrink-0 whitespace-nowrap rounded-full border border-indigo-300 bg-white px-2.5 py-0.5 text-xs font-medium text-indigo-900">
-            {response.mode === "ai"
-              ? "AI生成（たっちゃん監修）"
-              : "たっちゃん基準エンジン"}
-          </span>
-        </div>
-        <p className="mt-2 break-words text-base font-bold text-stone-900">
+    <DeliverableCardShell
+      roleId="automation-engineer"
+      title="仕組み化担当たっちゃんの最小構成設計メモ"
+      mode={response.mode}
+      isCopied={isCopied}
+      copyFailed={copyFailed}
+      onCopy={onCopy}
+      headline={
+        <p className="heading-tight text-base font-bold text-slate-900">
           {blueprint.headline}
         </p>
-      </div>
-
+      }
+    >
       <section>
-        <h3 className="text-xs font-bold text-stone-700">推奨最小構成</h3>
+        <h3 className="text-xs font-bold text-slate-700">推奨最小構成</h3>
         <ul className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
           {blueprint.recommendedStack.map((item) => (
             <li
               key={item.tool}
-              className="flex h-full flex-col rounded-xl border border-stone-200 bg-stone-50/70 p-3 last:odd:sm:col-span-2 sm:p-3.5"
+              className="flex h-full flex-col rounded-xl bg-slate-50/90 p-3.5 last:odd:sm:col-span-2"
             >
               <h4 className="break-words text-sm font-bold text-indigo-900">
                 {item.tool}
               </h4>
-              <p className="mt-1 break-words text-xs leading-relaxed text-stone-700">
+              <p className="mt-1 break-words text-xs leading-relaxed text-slate-700">
                 {item.role}
               </p>
             </li>
@@ -47,63 +52,83 @@ export function AutomationDeliverableCard({
       </section>
 
       <section>
-        <h3 className="text-xs font-bold text-stone-700">
+        <h3 className="text-xs font-bold text-slate-700">
           3ステップ導入ロードマップ
         </h3>
-        <ol className="mt-2 space-y-2.5">
-          {blueprint.roadmap.map((step) => (
-            <li
-              key={step.phase}
-              className="rounded-xl border border-stone-200 bg-white p-3 sm:p-3.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="shrink-0 whitespace-nowrap rounded-full bg-indigo-700 px-2.5 py-0.5 text-xs font-bold text-white">
-                    {step.phase}
+        <ol className="mt-2 space-y-0">
+          {blueprint.roadmap.map((step, index) => {
+            const isLast = index === blueprint.roadmap.length - 1;
+            return (
+              <li
+                key={step.phase}
+                className="relative flex items-stretch gap-3"
+              >
+                <div className="flex shrink-0 flex-col items-center">
+                  <span className="inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-indigo-700 px-2 text-xs font-bold text-white">
+                    {index + 1}
                   </span>
-                  <h4 className="min-w-0 break-words text-sm font-bold text-stone-900">
-                    {step.title}
-                  </h4>
+                  {!isLast && (
+                    <span
+                      aria-hidden="true"
+                      className={`my-1 w-0.5 flex-1 rounded-full ${theme.connectorLine}`}
+                    />
+                  )}
                 </div>
-                <span className="min-w-0 break-words text-xs font-medium text-stone-600">
-                  {step.estimate}
-                </span>
-              </div>
-              <p className="mt-2 break-words text-xs leading-relaxed text-stone-700">
-                {step.action}
-              </p>
-            </li>
-          ))}
+                <div
+                  className={`min-w-0 flex-1 rounded-xl bg-slate-50/70 p-3.5 ${
+                    isLast ? "" : "mb-3"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-900">
+                        {step.phase}
+                      </span>
+                      <h4 className="min-w-0 break-words text-sm font-bold text-slate-900">
+                        {step.title}
+                      </h4>
+                    </div>
+                    <span className="min-w-0 break-words rounded-full bg-white px-2.5 py-0.5 text-xs font-medium tabular-nums text-slate-600 shadow-xs">
+                      {step.estimate}
+                    </span>
+                  </div>
+                  <p className="mt-2 break-words text-xs leading-relaxed text-slate-700">
+                    {step.action}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
         </ol>
       </section>
 
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 sm:p-3.5">
+      <div className="rounded-xl bg-emerald-50/80 p-3.5">
         <h3 className="text-xs font-bold text-emerald-900">
           今日15分で試せる最初の一歩
         </h3>
-        <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
+        <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-800">
           {blueprint.firstStep}
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
-        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:p-3.5">
+        <div className="rounded-xl bg-amber-50/80 p-3.5">
           <h3 className="text-xs font-bold text-amber-900">
             現場でつまずきやすい注意点
           </h3>
-          <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
+          <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-800">
             {blueprint.pitfalls}
           </p>
         </div>
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 sm:p-3.5">
+        <div className="rounded-xl bg-indigo-50/70 p-3.5">
           <h3 className="text-xs font-bold text-indigo-900">
             たっちゃんからの一言
           </h3>
-          <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
+          <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-800">
             {blueprint.engineerAdvice}
           </p>
         </div>
       </div>
-    </article>
+    </DeliverableCardShell>
   );
 }

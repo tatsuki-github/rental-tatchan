@@ -27,8 +27,8 @@ import {
   failGeneration,
   formatDeliverableAsText,
   getCustomInputConfig,
-  getGeneratingStatusText,
   getIntakeProgress,
+  getIntakeSummaryChips,
   getLatestDeliverable,
   getQuickReplies,
   goBackOneStep,
@@ -56,7 +56,9 @@ import {
 } from "../shared/whyly-tutor.ts";
 import { ChatMessageList } from "./components/ChatMessageList.tsx";
 import type { FeedbackUiState } from "./components/FeedbackBar.tsx";
+import { RotateCcwIcon } from "./components/Icons.tsx";
 import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
+import { getShiftTheme } from "./shift-theme.ts";
 import { createSessionId, sendTelemetryEvent } from "./telemetry.ts";
 
 const DEFAULT_API_ERROR_MESSAGE =
@@ -235,7 +237,11 @@ export function App({
   );
   const [customInput, setCustomInput] = useState("");
   const [customError, setCustomError] = useState<string | null>(null);
-  const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [copyFailedTarget, setCopyFailedTarget] = useState<{
+    readonly id: string;
+    readonly source: "card" | "dock";
+  } | null>(null);
   const [feedbackByMessageId, setFeedbackByMessageId] = useState<
     Readonly<Record<string, FeedbackUiState>>
   >({});
@@ -269,11 +275,22 @@ export function App({
   }, []);
 
   const selectedRole = findShiftRoleById(roles, chatState.selectedRoleId);
+  const theme = getShiftTheme(chatState.selectedRoleId);
   const intakeProgress = getIntakeProgress(chatState.step);
+  const summaryChips = getIntakeSummaryChips(chatState);
   const canGoBack = canGoBackOneStep(chatState.step);
   const customInputConfig = getCustomInputConfig(chatState.step);
-  const quickReplies = getQuickReplies(chatState, roles, copyStatus);
-  const generatingText = getGeneratingStatusText(chatState.selectedRoleId);
+  const latestDeliverable = getLatestDeliverable(chatState.messages);
+  const latestDeliverableId = latestDeliverable?.id ?? null;
+  const dockCopyStatus: CopyStatus =
+    latestDeliverableId !== null && copiedMessageId === latestDeliverableId
+      ? "copied"
+      : latestDeliverableId !== null &&
+          copyFailedTarget?.id === latestDeliverableId &&
+          copyFailedTarget.source === "dock"
+        ? "failed"
+        : "idle";
+  const quickReplies = getQuickReplies(chatState, roles, dockCopyStatus);
   const showResetButton =
     chatState.step !== "select_role" || chatState.messages.length > 1;
 
@@ -356,9 +373,12 @@ export function App({
     }
   };
 
-  const handleCopyLatestDeliverable = async () => {
-    const latest = getLatestDeliverable(stateRef.current.messages);
-    if (!latest) {
+  const handleCopyDeliverable = async (
+    target?: DeliverableChatMessage,
+    source: "card" | "dock" = "dock",
+  ) => {
+    const resolved = target ?? getLatestDeliverable(stateRef.current.messages);
+    if (!resolved) {
       return;
     }
 
@@ -366,22 +386,24 @@ export function App({
     const token = copyTokenRef.current;
 
     try {
-      const text = formatDeliverableAsText(latest.deliverable);
+      const text = formatDeliverableAsText(resolved.deliverable);
       await navigator.clipboard.writeText(text);
       if (isMountedRef.current && copyTokenRef.current === token) {
-        setCopyStatus("copied");
+        setCopiedMessageId(resolved.id);
+        setCopyFailedTarget(null);
         onTrackEvent({
           schemaVersion: 1,
           event: "deliverable_copied",
           sessionId: getSessionId(),
-          roleId: latest.deliverable.roleId,
-          mode: latest.deliverable.response.mode,
-          responseId: latest.id,
+          roleId: resolved.deliverable.roleId,
+          mode: resolved.deliverable.response.mode,
+          responseId: resolved.id,
         });
       }
     } catch {
       if (isMountedRef.current && copyTokenRef.current === token) {
-        setCopyStatus("failed");
+        setCopiedMessageId(null);
+        setCopyFailedTarget({ id: resolved.id, source });
       }
     }
   };
@@ -394,7 +416,8 @@ export function App({
 
     if (option.kind !== "copy_deliverable") {
       copyTokenRef.current += 1;
-      setCopyStatus("idle");
+      setCopiedMessageId(null);
+      setCopyFailedTarget(null);
     }
 
     const transition = applyQuickReply(current, option, roles);
@@ -452,8 +475,16 @@ export function App({
     if (transition.effect.kind === "generate") {
       void requestDeliverable(transition.effect.payload);
     } else if (transition.effect.kind === "copy_deliverable") {
-      void handleCopyLatestDeliverable();
+      void handleCopyDeliverable();
     }
+  };
+
+  const handleSelectRoleFromWelcome = (roleId: ShiftRoleId, title: string) => {
+    handleSelectOption({
+      kind: "select_role",
+      roleId,
+      label: title,
+    });
   };
 
   const handleGoBack = () => {
@@ -464,7 +495,8 @@ export function App({
     setCustomInput("");
     setCustomError(null);
     copyTokenRef.current += 1;
-    setCopyStatus("idle");
+    setCopiedMessageId(null);
+    setCopyFailedTarget(null);
 
     if (next !== prev && prev.selectedRoleId !== null) {
       onTrackEvent({
@@ -492,7 +524,8 @@ export function App({
     setCustomInput("");
     setCustomError(null);
     copyTokenRef.current += 1;
-    setCopyStatus("idle");
+    setCopiedMessageId(null);
+    setCopyFailedTarget(null);
 
     if (prev.selectedRoleId !== null) {
       onTrackEvent({
@@ -609,27 +642,34 @@ export function App({
     setChatState(initial);
     setCustomInput("");
     setCustomError(null);
-    setCopyStatus("idle");
+    setCopiedMessageId(null);
+    setCopyFailedTarget(null);
     feedbackRef.current = {};
     setFeedbackByMessageId({});
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-x-clip bg-stone-50 text-stone-900">
-      <header className="shrink-0 border-b border-stone-200 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+    <div className="app-backdrop flex h-dvh flex-col overflow-x-clip text-slate-900">
+      <header className="shrink-0 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 py-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:py-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <span
               aria-hidden="true"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white sm:h-9 sm:w-9 sm:text-sm"
+              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs transition-colors sm:h-9 sm:w-9 sm:text-sm ${theme.avatarBg}`}
             >
               た
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-sm font-bold text-stone-900 sm:text-base">
+              <h1 className="heading-tight truncate text-sm font-bold text-slate-900 sm:text-base">
                 レンタルたっちゃん
               </h1>
-              <p className="truncate text-xs font-medium text-emerald-700">
+              <p
+                className={`truncate text-xs font-medium ${
+                  selectedRole?.status === "coming_soon"
+                    ? "text-amber-800"
+                    : theme.accentBadgeText
+                }`}
+              >
                 {statusBadgeText}
               </p>
             </div>
@@ -640,9 +680,10 @@ export function App({
               <button
                 type="button"
                 onClick={handleReset}
-                className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:px-3.5"
+                className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:px-3.5`}
               >
-                最初から
+                <RotateCcwIcon className="h-3.5 w-3.5" />
+                <span>最初から</span>
               </button>
             )}
           </div>
@@ -651,8 +692,18 @@ export function App({
 
       <ChatMessageList
         messages={chatState.messages}
+        step={chatState.step}
+        roles={roles}
+        selectedRoleId={chatState.selectedRoleId}
         isGenerating={chatState.step === "generating"}
-        generatingText={generatingText}
+        copiedMessageId={copiedMessageId}
+        copyFailedMessageId={
+          copyFailedTarget?.source === "card" ? copyFailedTarget.id : null
+        }
+        onSelectRole={handleSelectRoleFromWelcome}
+        onCopyDeliverable={(message) => {
+          void handleCopyDeliverable(message, "card");
+        }}
         feedbackByMessageId={feedbackByMessageId}
         onRateHelpful={handleRateHelpful}
         onOpenFeedbackReasons={handleOpenFeedbackReasons}
@@ -668,14 +719,17 @@ export function App({
 
       <QuickReplyDock
         step={chatState.step}
+        selectedRoleId={chatState.selectedRoleId}
         options={quickReplies}
         intakeProgress={intakeProgress}
+        summaryChips={summaryChips}
+        hasWelcomeGrid={roles.length > 0}
         canGoBack={canGoBack}
         customInputConfig={customInputConfig}
         isCustomInputOpen={chatState.isCustomInputOpen}
         customInputValue={customInput}
         customInputError={customError}
-        copyStatus={copyStatus}
+        copyStatus={dockCopyStatus}
         onSelectOption={handleSelectOption}
         onGoBack={handleGoBack}
         onCustomInputChange={(value) => {

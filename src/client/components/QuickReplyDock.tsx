@@ -1,16 +1,23 @@
-import { type FormEvent, useEffect, useRef } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef } from "react";
 import type {
   ChatStep,
   CopyStatus,
   CustomInputConfig,
   IntakeProgress,
+  IntakeSummaryChip,
   QuickReplyOption,
 } from "../../shared/shift-chat.ts";
+import type { ShiftRoleId } from "../../shared/shifts.ts";
+import { getShiftTheme } from "../shift-theme.ts";
+import { ArrowLeftIcon, CheckIcon, CopyIcon, RotateCcwIcon } from "./Icons.tsx";
 
 interface QuickReplyDockProps {
   readonly step: ChatStep;
+  readonly selectedRoleId: ShiftRoleId | null;
   readonly options: readonly QuickReplyOption[];
   readonly intakeProgress: IntakeProgress | null;
+  readonly summaryChips?: readonly IntakeSummaryChip[];
+  readonly hasWelcomeGrid?: boolean;
   readonly canGoBack: boolean;
   readonly customInputConfig: CustomInputConfig | null;
   readonly isCustomInputOpen: boolean;
@@ -69,7 +76,6 @@ function getOptionKey(option: QuickReplyOption): string {
 }
 
 const GRID_LAYOUT_STEPS: ReadonlySet<ChatStep> = new Set([
-  "select_role",
   "ask_level",
   "ask_note",
   "ask_tutor_topic",
@@ -101,33 +107,39 @@ function shouldUseGridLayout(
 function getOptionButtonClass(
   option: QuickReplyOption,
   isGridItem: boolean,
+  roleId: ShiftRoleId | null,
 ): string {
+  const activeRoleId = option.kind === "select_role" ? option.roleId : roleId;
+  const theme = getShiftTheme(activeRoleId);
   const shape = isGridItem
     ? "w-full justify-between rounded-2xl px-3.5 py-2.5 leading-snug last:odd:sm:col-span-2"
     : "rounded-full px-3.5 py-2 sm:px-4";
-  const base = `inline-flex min-h-11 items-center gap-2 border text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${shape}`;
+  const base = `inline-flex min-h-11 items-center gap-2 border text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} ${shape}`;
 
   if (option.kind === "copy_deliverable" || option.kind === "retry") {
-    return `${base} border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800`;
+    return `${base} ${theme.primaryBorder} ${theme.primaryBg} text-white ${theme.primaryHoverBg}`;
   }
 
   if (option.kind === "select_role") {
     return option.tone === "primary"
-      ? `${base} border-emerald-400 bg-white text-stone-900 shadow-xs hover:border-emerald-600 hover:bg-emerald-50/70`
-      : `${base} border-stone-300 bg-stone-50 text-stone-700 hover:border-stone-400 hover:bg-stone-100`;
+      ? `${base} border-slate-200 bg-white text-slate-900 shadow-xs ${theme.accentHoverBorder} ${theme.accentHoverBg}`
+      : `${base} border-slate-300 bg-slate-50 text-slate-700 hover:border-slate-400 hover:bg-slate-100`;
   }
 
   if (option.kind === "open_custom_input") {
-    return `${base} border-dashed border-stone-400 bg-stone-50 text-stone-700 hover:bg-stone-100`;
+    return `${base} border-dashed border-slate-400 bg-slate-50 text-slate-700 hover:bg-slate-100`;
   }
 
-  return `${base} border-stone-300 bg-white text-stone-800 hover:border-emerald-400 hover:bg-emerald-50`;
+  return `${base} border-slate-200 bg-white text-slate-800 ${theme.accentHoverBorder} ${theme.accentHoverBg}`;
 }
 
 export function QuickReplyDock({
   step,
+  selectedRoleId,
   options,
   intakeProgress,
+  summaryChips = [],
+  hasWelcomeGrid = false,
   canGoBack,
   customInputConfig,
   isCustomInputOpen,
@@ -146,6 +158,7 @@ export function QuickReplyDock({
   const prevCustomOpenRef = useRef(false);
   const prevStepRef = useRef<ChatStep>(step);
 
+  const theme = getShiftTheme(selectedRoleId);
   const hasCustomConfig = customInputConfig !== null;
   const isMultiline = customInputConfig?.multiline ?? false;
 
@@ -169,6 +182,17 @@ export function QuickReplyDock({
     }
   }, [isCustomInputOpen, step, hasCustomConfig, isMultiline]);
 
+  const handleFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (
+      event.key === "Escape" &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229
+    ) {
+      event.preventDefault();
+      onCloseCustomInput();
+    }
+  };
+
   const customInputOption = options.find(
     (option) => option.kind === "open_custom_input",
   );
@@ -177,30 +201,38 @@ export function QuickReplyDock({
     : options;
   const useGrid = shouldUseGridLayout(step, mainOptions);
 
+  const showRoleSelectionHint =
+    step === "select_role" && hasWelcomeGrid && options.length > 0;
+
   return (
     <section
       aria-label="回答の選択肢"
-      className="shrink-0 border-t border-stone-200 bg-white/95 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] shadow-[0_-4px_16px_-10px_rgba(0,0,0,0.12)] backdrop-blur sm:pt-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]"
+      className="shrink-0 border-t border-slate-200/80 bg-white/95 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] shadow-[0_-6px_20px_-14px_rgba(15,23,42,0.16)] backdrop-blur sm:pt-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]"
     >
       <div className="mx-auto w-full max-w-4xl">
         {step === "generating" ? (
-          <div className="flex items-center justify-center py-2.5 text-sm font-medium text-stone-600">
+          <div className="flex items-center justify-center py-2.5 text-sm font-medium text-slate-600">
             作成中です。そのまま少しだけお待ちください...
           </div>
+        ) : showRoleSelectionHint ? (
+          <p className="py-1.5 text-center text-xs font-medium text-slate-600 sm:text-sm">
+            上のカードから、いま相談したい役割を選んでください。入力はほぼタップだけで終わります。
+          </p>
         ) : isCustomInputOpen && customInputConfig ? (
           <form
             onSubmit={onCustomInputSubmit}
+            onKeyDown={handleFormKeyDown}
             className="space-y-2.5"
             noValidate
           >
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="chat-custom-input"
-                className="min-w-0 break-words text-sm font-bold text-stone-900"
+                className="min-w-0 break-words text-sm font-bold text-slate-900"
               >
                 {customInputConfig.label}
               </label>
-              <span className="shrink-0 text-xs font-medium text-stone-600">
+              <span className="shrink-0 text-xs font-medium tabular-nums text-slate-600">
                 {customInputValue.length}/{customInputConfig.maxLength}
               </span>
             </div>
@@ -218,7 +250,7 @@ export function QuickReplyDock({
                 }
                 onChange={(event) => onCustomInputChange(event.target.value)}
                 placeholder={customInputConfig.placeholder}
-                className="block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-500 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 [@media(pointer:fine)]:text-sm"
+                className={`block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-0 ${theme.focusOutline} [@media(pointer:fine)]:text-sm`}
               />
             ) : (
               <input
@@ -233,7 +265,7 @@ export function QuickReplyDock({
                 }
                 onChange={(event) => onCustomInputChange(event.target.value)}
                 placeholder={customInputConfig.placeholder}
-                className="block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-500 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 [@media(pointer:fine)]:text-sm"
+                className={`block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-0 ${theme.focusOutline} [@media(pointer:fine)]:text-sm`}
               />
             )}
 
@@ -247,91 +279,131 @@ export function QuickReplyDock({
               </p>
             )}
 
-            <p className="text-xs text-stone-600">
-              ※ 氏名や連絡先などの個人情報は入力しないでください。
+            <p className="text-xs text-slate-600">
+              ※
+              氏名や連絡先などの個人情報は入力しないでください（Escキーで閉じられます）。
             </p>
 
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={onCloseCustomInput}
-                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:flex-none"
+                className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:flex-none`}
               >
                 選択肢に戻る
               </button>
               <button
                 type="submit"
-                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-full bg-emerald-700 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:flex-none"
+                className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-full px-5 py-2 text-sm font-semibold text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.primaryBg} ${theme.primaryHoverBg} ${theme.focusOutline} sm:flex-none`}
               >
                 送信する
               </button>
             </div>
           </form>
         ) : options.length === 0 ? (
-          <p className="py-2 text-center text-sm text-stone-600">
+          <p className="py-2 text-center text-sm text-slate-600">
             現在選べるシフトがありません。
           </p>
         ) : (
           <div className="space-y-2">
             {intakeProgress !== null && (
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-stone-600">
-                    質問 {intakeProgress.current} / {intakeProgress.total}
-                  </span>
-                  <div
-                    aria-hidden="true"
-                    className="h-1.5 w-full max-w-40 overflow-hidden rounded-full bg-stone-200"
-                  >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span className="shrink-0 whitespace-nowrap text-xs font-semibold tabular-nums text-slate-600">
+                      質問 {intakeProgress.current} / {intakeProgress.total}
+                    </span>
                     <div
-                      className="h-full rounded-full bg-emerald-700 transition-all"
-                      style={{
-                        width: `${Math.round((intakeProgress.current / intakeProgress.total) * 100)}%`,
-                      }}
-                    />
+                      aria-hidden="true"
+                      className="h-1.5 w-full max-w-44 overflow-hidden rounded-full bg-slate-200"
+                    >
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ease-out motion-reduce:transition-none ${theme.progressFill}`}
+                        style={{
+                          width: `${Math.round((intakeProgress.current / intakeProgress.total) * 100)}%`,
+                        }}
+                      />
+                    </div>
                   </div>
+
+                  {canGoBack && (
+                    <button
+                      type="button"
+                      onClick={onGoBack}
+                      className={`inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
+                    >
+                      <ArrowLeftIcon className="h-3.5 w-3.5" />
+                      <span>1つ戻る</span>
+                    </button>
+                  )}
                 </div>
 
-                {canGoBack && (
-                  <button
-                    type="button"
-                    onClick={onGoBack}
-                    className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                {summaryChips.length > 0 && (
+                  <ul
+                    aria-label="ここまでの選択内容"
+                    className="dock-summary-chips flex items-center gap-1.5 overflow-x-auto pr-4 pb-0.5"
                   >
-                    ← 1つ戻る
-                  </button>
+                    {summaryChips.map((chip) => (
+                      <li
+                        key={chip.step}
+                        className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${theme.iconBg} ${theme.accentBadgeText}`}
+                      >
+                        {chip.label}
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
             )}
 
             <div
-              className={`-mx-1 max-h-[min(40dvh,15rem)] overflow-y-auto p-1 ${
+              className={`dock-options-scroll -mx-1 overflow-y-auto p-1 ${
                 useGrid
                   ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
                   : "flex flex-wrap gap-2"
               }`}
             >
-              {mainOptions.map((option) => (
-                <button
-                  key={getOptionKey(option)}
-                  type="button"
-                  onClick={() => onSelectOption(option)}
-                  className={getOptionButtonClass(option, useGrid)}
-                >
-                  <span className="min-w-0 break-words">{option.label}</span>
-                  {option.kind === "select_role" && option.badge && (
-                    <span
-                      className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${
-                        option.tone === "primary"
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                          : "border-amber-200 bg-amber-50 text-amber-800"
-                      }`}
-                    >
-                      {option.badge}
-                    </span>
-                  )}
-                </button>
-              ))}
+              {mainOptions.map((option) => {
+                const badgeTheme =
+                  option.kind === "select_role"
+                    ? getShiftTheme(option.roleId)
+                    : theme;
+                return (
+                  <button
+                    key={getOptionKey(option)}
+                    type="button"
+                    onClick={() => onSelectOption(option)}
+                    className={getOptionButtonClass(
+                      option,
+                      useGrid,
+                      selectedRoleId,
+                    )}
+                  >
+                    {option.kind === "copy_deliverable" &&
+                      (copyStatus === "copied" ? (
+                        <CheckIcon className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <CopyIcon className="h-4 w-4 shrink-0" />
+                      ))}
+                    {(option.kind === "retry" ||
+                      option.kind === "restart_role") && (
+                      <RotateCcwIcon className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span className="min-w-0 break-words">{option.label}</span>
+                    {option.kind === "select_role" && option.badge && (
+                      <span
+                        className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${
+                          option.tone === "primary"
+                            ? `${badgeTheme.accentBadgeBorder} ${badgeTheme.iconBg} ${badgeTheme.accentBadgeText}`
+                            : "border-amber-200 bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        {option.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             {customInputOption && (
@@ -340,7 +412,7 @@ export function QuickReplyDock({
                   ref={customTriggerRef}
                   type="button"
                   onClick={() => onSelectOption(customInputOption)}
-                  className="inline-flex min-h-11 w-full items-center justify-center break-words rounded-full border border-dashed border-stone-400 bg-stone-50 px-4 py-2 text-sm font-semibold text-stone-700 transition-colors hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:w-auto"
+                  className={`inline-flex min-h-11 w-full items-center justify-center break-words rounded-full border border-dashed border-slate-400 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:w-auto`}
                 >
                   {customInputOption.label}
                 </button>

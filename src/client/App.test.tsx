@@ -474,7 +474,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
-    fireEvent.click(screen.getByRole("button", { name: "← 1つ戻る" }));
+    fireEvent.click(screen.getByRole("button", { name: "1つ戻る" }));
     expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
@@ -749,5 +749,194 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       .reverse()
       .find((item) => item.event === "role_selected");
     expect(afterResetSelect?.sessionId).not.toBe(beforeResetSessionId);
+  });
+
+  it("renders welcome shift cards, intake summary chips, Escape close on custom input, and card-header copy", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const tracked: ClientTelemetryEvent[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
+      return createRunningResponse(body, "ai");
+    });
+
+    render(<App onTrackEvent={(event) => tracked.push(event)} />);
+
+    expect(
+      screen.getByText("必要なときだけ、たっちゃんを少し借りてみませんか。"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "追い込みすぎず、長く楽しく伸ばす方針で練習メニューやレース調整を一緒に組み立てます。",
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
+    fireEvent.click(screen.getByRole("button", { name: "10km" }));
+
+    const recap = screen.getByRole("list", { name: "ここまでの選択内容" });
+    expect(recap).toHaveTextContent("市民ランナー");
+    expect(recap).toHaveTextContent("10km");
+
+    fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
+    fireEvent.keyDown(
+      screen.getByLabelText("現在の走力（タイムや普段のペース）"),
+      {
+        key: "Escape",
+        isComposing: true,
+      },
+    );
+    expect(
+      screen.getByLabelText("現在の走力（タイムや普段のペース）"),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(
+      screen.getByLabelText("現在の走力（タイムや普段のペース）"),
+      {
+        key: "Escape",
+      },
+    );
+    expect(
+      screen.getByRole("button", { name: "自分で入力する" }),
+    ).toHaveFocus();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "10km 42〜48分（キロ4分15秒〜4分50秒）",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "週4回" }));
+    fireEvent.click(screen.getByRole("button", { name: "余裕あり" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    const cardCopyLabel = "たっちゃんからの週間メニュー納品書をコピー";
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: cardCopyLabel }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: cardCopyLabel }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: `${cardCopyLabel}済み` }),
+      ).toBeInTheDocument();
+    });
+    expect(writeText.mock.calls[0]?.[0]).toContain(
+      "【レンタルたっちゃん｜陸上コーチ週間メニュー】",
+    );
+    expect(tracked.some((item) => item.event === "deliverable_copied")).toBe(
+      true,
+    );
+  });
+
+  it("keeps dock copy status scoped to latest deliverable when copying an older card", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
+      return createRunningResponse(body, "rule_based");
+    });
+
+    render(<App onTrackEvent={vi.fn()} />);
+    advanceRunningToNoteStep();
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    const cardCopyLabel = "たっちゃんからの週間メニュー納品書をコピー";
+    await waitFor(() => {
+      expect(
+        screen.getAllByRole("button", { name: cardCopyLabel }),
+      ).toHaveLength(1);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "もう少し軽めにする" }));
+    await waitFor(() => {
+      expect(
+        screen.getAllByRole("button", { name: cardCopyLabel }),
+      ).toHaveLength(2);
+    });
+
+    const [olderCardCopy] = screen.getAllByRole("button", {
+      name: cardCopyLabel,
+    });
+    if (!olderCardCopy) {
+      throw new Error("expected older card copy button");
+    }
+    fireEvent.click(olderCardCopy);
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: `${cardCopyLabel}済み` }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("button", { name: "メニューをコピー" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "コピーしました" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("scrolls to appended welcome grid on back_to_roles and to top on reset", async () => {
+    const scrollToSpy = vi.fn();
+    const scrollIntoViewSpy = vi.fn();
+    const origScrollTo = Element.prototype.scrollTo;
+    const origScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollTo = scrollToSpy;
+    Element.prototype.scrollIntoView = scrollIntoViewSpy;
+
+    try {
+      vi.spyOn(globalThis, "fetch").mockImplementationOnce(
+        async (_url, init) => {
+          const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
+          return createRunningResponse(body, "rule_based");
+        },
+      );
+
+      render(<App onTrackEvent={vi.fn()} />);
+      advanceRunningToNoteStep();
+      fireEvent.click(
+        screen.getByRole("button", { name: "特になし（おまかせ）" }),
+      );
+      await waitFor(() => {
+        expect(
+          screen.getByText("たっちゃんからの週間メニュー納品書"),
+        ).toBeInTheDocument();
+      });
+
+      scrollToSpy.mockClear();
+      scrollIntoViewSpy.mockClear();
+      fireEvent.click(
+        screen.getByRole("button", { name: "別のたっちゃんを選ぶ" }),
+      );
+      expect(scrollToSpy).not.toHaveBeenCalled();
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ block: "start" }),
+      );
+
+      scrollToSpy.mockClear();
+      scrollIntoViewSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "最初から" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ top: 0 }),
+      );
+    } finally {
+      Element.prototype.scrollTo = origScrollTo;
+      Element.prototype.scrollIntoView = origScrollIntoView;
+    }
   });
 });

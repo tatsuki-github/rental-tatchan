@@ -2,52 +2,92 @@ import type {
   RunningCoachResponse,
   WorkoutIntensity,
 } from "../../shared/running-coach.ts";
+import { DeliverableCardShell } from "./DeliverableCardShell.tsx";
 
 const INTENSITY_STYLES: Readonly<
   Record<
     WorkoutIntensity,
-    { readonly label: string; readonly badgeClass: string }
+    {
+      readonly label: string;
+      readonly badgeClass: string;
+      readonly dayBgClass: string;
+      readonly barClass: string;
+    }
   >
 > = {
   rest: {
     label: "休養",
-    badgeClass: "border-stone-200 bg-stone-100 text-stone-700",
+    badgeClass: "bg-slate-200/80 text-slate-700",
+    dayBgClass: "bg-slate-500",
+    barClass: "bg-slate-300 h-1.5",
   },
   easy: {
     label: "ジョグ",
-    badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    badgeClass: "bg-emerald-100/80 text-emerald-800",
+    dayBgClass: "bg-emerald-700",
+    barClass: "bg-emerald-500 h-2.5",
   },
   steady: {
     label: "ビルドアップ",
-    badgeClass: "border-sky-200 bg-sky-50 text-sky-800",
+    badgeClass: "bg-sky-100/80 text-sky-900",
+    dayBgClass: "bg-sky-700",
+    barClass: "bg-sky-500 h-3.5",
   },
   quality: {
     label: "ポイント",
-    badgeClass: "border-amber-200 bg-amber-50 text-amber-900",
+    badgeClass: "bg-amber-100/90 text-amber-900",
+    dayBgClass: "bg-amber-700",
+    barClass: "bg-amber-500 h-4.5",
   },
 };
 
 interface PlanDeliverableCardProps {
   readonly response: RunningCoachResponse;
+  readonly isCopied?: boolean;
+  readonly copyFailed?: boolean;
+  readonly onCopy?: () => void;
 }
 
-export function PlanDeliverableCard({ response }: PlanDeliverableCardProps) {
+export function PlanDeliverableCard({
+  response,
+  isCopied,
+  copyFailed,
+  onCopy,
+}: PlanDeliverableCardProps) {
   return (
-    <article className="w-full space-y-3.5 rounded-2xl border border-emerald-200 bg-white p-3.5 shadow-xs sm:space-y-4 sm:rounded-tl-sm sm:p-5">
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 sm:p-3.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="min-w-0 break-words text-sm font-bold text-emerald-900">
-            たっちゃんからの週間メニュー納品書
-          </h2>
-          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 text-xs font-medium text-emerald-800">
-            {response.mode === "ai"
-              ? "AI生成（たっちゃん監修）"
-              : "たっちゃん基準エンジン"}
-          </span>
-        </div>
-        <p className="mt-2 break-words text-base font-bold text-stone-900">
+    <DeliverableCardShell
+      roleId="running-coach"
+      title="たっちゃんからの週間メニュー納品書"
+      mode={response.mode}
+      isCopied={isCopied}
+      copyFailed={copyFailed}
+      onCopy={onCopy}
+      headline={
+        <p className="heading-tight text-base font-bold text-slate-900">
           {response.plan.weeklyTheme}
         </p>
+      }
+    >
+      <div
+        aria-hidden="true"
+        className="flex items-end gap-1.5 rounded-xl bg-slate-50 px-3 py-2.5"
+      >
+        {response.plan.weeklyMenu.map((item) => {
+          const style = INTENSITY_STYLES[item.intensity];
+          return (
+            <div
+              key={`bar-${item.day}`}
+              className="flex min-w-0 flex-1 flex-col items-center gap-1"
+            >
+              <div className="flex h-5 w-full items-end">
+                <div className={`w-full rounded-full ${style.barClass}`} />
+              </div>
+              <span className="truncate text-[11px] font-semibold text-slate-600">
+                {item.day}
+              </span>
+            </div>
+          );
+        })}
       </div>
 
       <ol className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
@@ -56,27 +96,29 @@ export function PlanDeliverableCard({ response }: PlanDeliverableCardProps) {
           return (
             <li
               key={item.day}
-              className="flex h-full flex-col rounded-xl border border-stone-200 bg-stone-50/70 p-3 last:odd:sm:col-span-2 sm:p-3.5"
+              className="flex h-full flex-col rounded-xl bg-slate-50/90 p-3.5 last:odd:sm:col-span-2"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-900 text-xs font-bold text-white">
+                  <span
+                    className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${style.dayBgClass}`}
+                  >
                     {item.day}
                   </span>
                   <span
-                    className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${style.badgeClass}`}
+                    className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.badgeClass}`}
                   >
                     {style.label}
                   </span>
                 </div>
-                <span className="min-w-0 break-words text-xs font-medium text-stone-600">
+                <span className="min-w-0 break-words text-xs font-medium tabular-nums text-slate-600">
                   {item.durationHint}
                 </span>
               </div>
-              <h3 className="mt-2.5 break-words text-sm font-bold text-stone-900">
+              <h3 className="mt-2.5 break-words text-sm font-bold text-slate-900">
                 {item.title}
               </h3>
-              <p className="mt-1 break-words text-xs leading-relaxed text-stone-700">
+              <p className="mt-1 break-words text-xs leading-relaxed text-slate-700">
                 {item.detail}
               </p>
             </li>
@@ -85,27 +127,27 @@ export function PlanDeliverableCard({ response }: PlanDeliverableCardProps) {
       </ol>
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-3.5">
+        <div className="rounded-xl bg-emerald-50/70 p-3.5">
           <h3 className="text-xs font-bold text-emerald-900">
             たっちゃんからの一言アドバイス
           </h3>
-          <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
+          <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-800">
             {response.plan.coachAdvice}
           </p>
         </div>
-        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:p-3.5">
+        <div className="rounded-xl bg-amber-50/80 p-3.5">
           <h3 className="text-xs font-bold text-amber-900">
             ケガ・疲労を防ぐ注意点
           </h3>
-          <p className="mt-1.5 break-words text-sm leading-relaxed text-stone-800">
+          <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-800">
             {response.plan.caution}
           </p>
         </div>
       </div>
 
-      <p className="text-xs leading-relaxed text-stone-600">
+      <p className="text-xs leading-relaxed text-slate-600">
         ※ 医療診断ではありません。痛みがある場合は休養・受診を優先してください。
       </p>
-    </article>
+    </DeliverableCardShell>
   );
 }

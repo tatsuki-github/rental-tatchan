@@ -16,7 +16,10 @@ import {
   createInitialChatState,
   failGeneration,
   getCustomInputConfig,
+  getGeneratingStatusPhases,
+  getGeneratingStatusText,
   getIntakeProgress,
+  getIntakeSummaryChips,
   getLatestDeliverable,
   getQuickReplies,
   goBackOneStep,
@@ -625,6 +628,72 @@ describe("shift-chat unified state machine", () => {
       if (greeting?.kind === "text") {
         expect(greeting.text).not.toContain("了解！");
         expect(greeting.text).not.toContain("やあ");
+      }
+    }
+  });
+
+  it("derives concise intake summary chips only for answered steps prior to current step", () => {
+    const initial = createInitialChatState(SHIFT_ROLES);
+    expect(getIntakeSummaryChips(initial)).toEqual([]);
+
+    let state = applyQuickReply(
+      initial,
+      {
+        kind: "select_role",
+        label: "陸上コーチのたっちゃん",
+        roleId: "running-coach",
+      },
+      SHIFT_ROLES,
+    ).state;
+    expect(getIntakeSummaryChips(state)).toEqual([]);
+
+    state = applyQuickReply(
+      state,
+      { kind: "set_category", label: "市民ランナー", value: "citizen" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      { kind: "set_distance", label: "10km", value: "10km" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_level",
+        label: "とても長い走力メモをここにテストとして入力するケース",
+        value: "とても長い走力メモをここにテストとして入力するケース",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      { kind: "set_sessions", label: "週4回", value: 4 },
+      SHIFT_ROLES,
+    ).state;
+
+    const chips = getIntakeSummaryChips(state);
+    expect(chips.map((c) => c.step)).toEqual([
+      "ask_category",
+      "ask_distance",
+      "ask_level",
+      "ask_sessions",
+    ]);
+    expect(chips[0]?.label).toBe("市民ランナー");
+    expect(chips[1]?.label).toBe("10km");
+    expect(chips[2]?.label.length).toBeLessThanOrEqual(15);
+    expect(chips[2]?.label.endsWith("…")).toBe(true);
+    expect(chips[3]?.label).toBe("週4回");
+  });
+
+  it("returns 3 calm staged status phrases starting with getGeneratingStatusText", () => {
+    for (const role of SHIFT_ROLES) {
+      const phases = getGeneratingStatusPhases(role.id);
+      expect(phases).toHaveLength(3);
+      expect(phases[0]).toBe(getGeneratingStatusText(role.id));
+      for (const line of phases) {
+        expect(line).not.toContain("！");
+        expect(line).not.toContain("%");
       }
     }
   });
