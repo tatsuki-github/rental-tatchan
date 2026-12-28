@@ -17,9 +17,9 @@
    - 両ワークフローとも `permissions: { contents: read }` に最小化する。
    - `.node-version`（`22.19.0`）と `package.json` の `packageManager`（`pnpm@12.26.0`）を単一情報源とし、`pnpm install --frozen-lockfile` でローカルと CI の環境差異を排除する。
    - サードパーティのデプロイ専用 Action を増やさず、`pnpm-lock.yaml` にピン留め済みの `wrangler` を `pnpm exec wrangler deploy` で直接実行する。
-3. **初回デプロイ成功率とスモーク検証・切り戻し**
-   - `wrangler.jsonc` は未取得の仮カスタムドメイン指定を外し、`workers_dev: true` で初回から `*.workers.dev` へ確実にデプロイできる状態とする（独自ドメインは取得後に `routes` を追加）。
-   - GitHub Repository Variables に `APP_BASE_URL` を設定すると、デプロイ直後に `GET /api/health` のスモークチェックを自動実行する。
+3. **カスタムドメイン運用・スモーク検証・切り戻し**
+   - `tatchan.app` 取得済みのため、`wrangler.jsonc` の `routes` に `rental.tatchan.app`（`custom_domain: true`）を設定し、CI デプロイ時もカスタムドメインの紐づけを維持する（`workers_dev: true` も併用）。
+   - GitHub Repository Variables に `APP_BASE_URL`（`https://rental.tatchan.app`）を設定し、デプロイ直後に `GET /api/health` のスモークチェックを自動実行する。
    - 問題発生時は `pnpm exec wrangler rollback` で 1 コマンド切り戻し可能とする。
 
 ## 今後の強化候補

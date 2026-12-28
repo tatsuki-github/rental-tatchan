@@ -473,7 +473,8 @@ export function RunningCoachWorkspace({ onClose }: RunningCoachWorkspaceProps) {
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-4">
             <p className="text-xs text-stone-500">
-              ※ 医療診断ではありません。痛みがある場合は休養・受診を優先してください。
+              ※
+              医療診断ではありません。痛みがある場合は休養・受診を優先してください。
             </p>
             <button
               type="submit"

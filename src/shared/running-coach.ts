@@ -365,7 +365,8 @@ export function formatPlanAsText(
     "",
     "■ 1週間のメニュー",
     ...plan.weeklyMenu.map(
-      (item) => `- ${item.day}: ${item.title}（${item.durationHint}）\n  ${item.detail}`,
+      (item) =>
+        `- ${item.day}: ${item.title}（${item.durationHint}）\n  ${item.detail}`,
     ),
     "",
     "■ たっちゃんの一言",

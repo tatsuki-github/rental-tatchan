@@ -54,7 +54,7 @@ GitHub の **Settings → Secrets and variables → Actions** で以下を登録
    - `CLOUDFLARE_API_TOKEN`: Cloudflare ダッシュボードで「Edit Cloudflare Workers」テンプレートから作成した API トークン
    - `CLOUDFLARE_ACCOUNT_ID`: Cloudflare ダッシュボード右サイドバーに表示される Account ID
 2. **Repository variables（任意・推奨）**
-   - `APP_BASE_URL`: 初回デプロイ後に発行された URL（例: `https://rental-tatchan.<subdomain>.workers.dev`）。設定するとデプロイ直後に `/api/health` のスモークチェックを自動実行します。
+   - `APP_BASE_URL`: 本番 URL（現在: `https://rental.tatchan.app`）。設定するとデプロイ直後に `/api/health` のスモークチェックを自動実行します。
 
 ### ロールバック手順
 

@@ -58,7 +58,9 @@ describe("generateRunningPlanWithGemini", () => {
           candidates: [
             {
               content: {
-                parts: [{ text: JSON.stringify({ weeklyTheme: "incomplete" }) }],
+                parts: [
+                  { text: JSON.stringify({ weeklyTheme: "incomplete" }) },
+                ],
               },
             },
           ],
