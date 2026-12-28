@@ -1,163 +1,359 @@
-import { useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type CopyStatus,
+  type QuickReplyOption,
+  applyQuickReply,
+  canGoBackOneStep,
+  closeCustomInput,
+  completeGeneration,
+  createInitialChatState,
+  failGeneration,
+  getIntakeProgress,
+  getLatestDeliveredPlan,
+  getQuickReplies,
+  goBackOneStep,
+  submitCustomInput,
+} from "../shared/running-coach-chat.ts";
+import {
+  type RunningCoachRequest,
+  type RunningCoachResponse,
+  formatPlanAsText,
+  isRunningCoachPlan,
+} from "../shared/running-coach.ts";
 import {
   SHIFT_ROLES,
-  type ShiftFilter,
   type ShiftRole,
-  type ShiftRoleId,
-  countShiftsByStatus,
-  filterShiftRoles,
   findShiftRoleById,
 } from "../shared/shifts.ts";
-import { RunningCoachWorkspace } from "./components/RunningCoachWorkspace.tsx";
-import { ShiftCard } from "./components/ShiftCard.tsx";
+import { ChatMessageList } from "./components/ChatMessageList.tsx";
+import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
 
-interface FilterOption {
-  readonly value: ShiftFilter;
-  readonly label: string;
+const DEFAULT_API_ERROR_MESSAGE =
+  "メニューの作成に失敗しました。少し時間をおいてお試しください。";
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
 }
 
-const FILTER_OPTIONS: readonly FilterOption[] = [
-  { value: "all", label: "すべて" },
-  { value: "available", label: "出勤可能" },
-  { value: "coming_soon", label: "準備中" },
-] as const;
+function extractApiErrorMessages(rawErr: unknown): readonly string[] {
+  if (typeof rawErr !== "object" || rawErr === null) {
+    return [DEFAULT_API_ERROR_MESSAGE];
+  }
+  const errorField = (rawErr as { readonly error?: unknown }).error;
+  if (typeof errorField !== "object" || errorField === null) {
+    return [DEFAULT_API_ERROR_MESSAGE];
+  }
+  const errObj = errorField as Record<string, unknown>;
+  if (Array.isArray(errObj.details)) {
+    const validDetails = Array.from(
+      new Set(
+        errObj.details.filter(isNonEmptyString).map((item) => item.trim()),
+      ),
+    );
+    if (validDetails.length > 0) {
+      return validDetails;
+    }
+  }
+  if (isNonEmptyString(errObj.message)) {
+    return [errObj.message.trim()];
+  }
+  return [DEFAULT_API_ERROR_MESSAGE];
+}
+
+function isRunningCoachResponse(value: unknown): value is RunningCoachResponse {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  if (
+    (record.mode !== "ai" && record.mode !== "rule_based") ||
+    typeof record.generatedAt !== "string" ||
+    !isRunningCoachPlan(record.plan)
+  ) {
+    return false;
+  }
+  const uniqueDays = new Set(record.plan.weeklyMenu.map((item) => item.day));
+  return uniqueDays.size === record.plan.weeklyMenu.length;
+}
 
 interface AppProps {
   readonly roles?: readonly ShiftRole[];
 }
 
 export function App({ roles = SHIFT_ROLES }: AppProps) {
-  const [filter, setFilter] = useState<ShiftFilter>("all");
-  const [selectedRoleId, setSelectedRoleId] = useState<ShiftRoleId | null>(
-    null,
+  const [chatState, setChatState] = useState(() =>
+    createInitialChatState(roles),
   );
+  const [customInput, setCustomInput] = useState("");
+  const [customError, setCustomError] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
 
-  const counts = countShiftsByStatus(roles);
-  const visibleRoles = filterShiftRoles(roles, filter);
-  const selectedRole = findShiftRoleById(roles, selectedRoleId);
+  const stateRef = useRef(chatState);
+  stateRef.current = chatState;
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const inFlightRef = useRef(false);
+  const copyTokenRef = useRef(0);
+  const isMountedRef = useRef(true);
 
-  const handleSelectRole = (roleId: ShiftRoleId) => {
-    setSelectedRoleId((current) => (current === roleId ? null : roleId));
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      copyTokenRef.current += 1;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      inFlightRef.current = false;
+    };
+  }, []);
+
+  const selectedRole = findShiftRoleById(roles, chatState.selectedRoleId);
+  const intakeProgress = getIntakeProgress(chatState.step);
+  const canGoBack = canGoBackOneStep(chatState.step);
+  const quickReplies = getQuickReplies(chatState, roles, copyStatus);
+  const showResetButton =
+    chatState.step !== "select_role" || chatState.messages.length > 1;
+
+  const statusBadgeText =
+    selectedRole?.status === "available"
+      ? `出勤中: ${selectedRole.title}`
+      : selectedRole?.status === "coming_soon"
+        ? `準備中: ${selectedRole.title}`
+        : "待機中";
+
+  const requestPlan = async (request: RunningCoachRequest) => {
+    if (inFlightRef.current) {
+      return;
+    }
+
+    const controller = new AbortController();
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = controller;
+    inFlightRef.current = true;
+
+    try {
+      const res = await fetch("/api/shifts/running-coach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+        signal: controller.signal,
+      });
+
+      if (abortControllerRef.current !== controller) {
+        return;
+      }
+
+      if (!res.ok) {
+        const rawErr: unknown = await res.json().catch(() => null);
+        if (abortControllerRef.current !== controller) {
+          return;
+        }
+        setChatState((prev) =>
+          failGeneration(prev, extractApiErrorMessages(rawErr)),
+        );
+        return;
+      }
+
+      const rawData: unknown = await res.json().catch(() => null);
+      if (abortControllerRef.current !== controller) {
+        return;
+      }
+
+      if (!isRunningCoachResponse(rawData)) {
+        setChatState((prev) =>
+          failGeneration(prev, [
+            "メニューデータの受け取りに失敗しました。少し時間をおいてお試しください。",
+          ]),
+        );
+        return;
+      }
+
+      setChatState((prev) => completeGeneration(prev, rawData));
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      if (abortControllerRef.current !== controller) {
+        return;
+      }
+      setChatState((prev) =>
+        failGeneration(prev, [
+          "通信エラーが発生しました。ネットワーク状態を確認して再度お試しください。",
+        ]),
+      );
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        inFlightRef.current = false;
+      }
+    }
+  };
+
+  const handleCopyLatestPlan = async () => {
+    const latestPlan = getLatestDeliveredPlan(stateRef.current.messages);
+    if (!latestPlan) {
+      return;
+    }
+
+    copyTokenRef.current += 1;
+    const token = copyTokenRef.current;
+
+    try {
+      const text = formatPlanAsText(
+        latestPlan.request,
+        latestPlan.response.plan,
+      );
+      await navigator.clipboard.writeText(text);
+      if (isMountedRef.current && copyTokenRef.current === token) {
+        setCopyStatus("copied");
+      }
+    } catch {
+      if (isMountedRef.current && copyTokenRef.current === token) {
+        setCopyStatus("failed");
+      }
+    }
+  };
+
+  const handleSelectOption = (option: QuickReplyOption) => {
+    const current = stateRef.current;
+    if (current.step === "generating") {
+      return;
+    }
+
+    if (option.kind !== "copy_plan") {
+      copyTokenRef.current += 1;
+      setCopyStatus("idle");
+    }
+
+    const transition = applyQuickReply(current, option, roles);
+    stateRef.current = transition.state;
+    setChatState(transition.state);
+    setCustomInput("");
+    setCustomError(null);
+
+    if (transition.effect.kind === "generate") {
+      void requestPlan(transition.effect.request);
+    } else if (transition.effect.kind === "copy_plan") {
+      void handleCopyLatestPlan();
+    }
+  };
+
+  const handleGoBack = () => {
+    const next = goBackOneStep(stateRef.current);
+    stateRef.current = next;
+    setChatState(next);
+    setCustomInput("");
+    setCustomError(null);
+    copyTokenRef.current += 1;
+    setCopyStatus("idle");
+  };
+
+  const handleCustomInputSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const submission = submitCustomInput(stateRef.current, customInput);
+    if (!submission.ok) {
+      setCustomError(submission.error);
+      return;
+    }
+
+    stateRef.current = submission.transition.state;
+    setChatState(submission.transition.state);
+    setCustomInput("");
+    setCustomError(null);
+    copyTokenRef.current += 1;
+    setCopyStatus("idle");
+
+    if (submission.transition.effect.kind === "generate") {
+      void requestPlan(submission.transition.effect.request);
+    }
+  };
+
+  const handleCloseCustomInput = () => {
+    const next = closeCustomInput(stateRef.current);
+    stateRef.current = next;
+    setChatState(next);
+    setCustomInput("");
+    setCustomError(null);
+  };
+
+  const handleReset = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    inFlightRef.current = false;
+    copyTokenRef.current += 1;
+    const initial = createInitialChatState(roles);
+    stateRef.current = initial;
+    setChatState(initial);
+    setCustomInput("");
+    setCustomError(null);
+    setCopyStatus("idle");
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
-      <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold tracking-wider text-emerald-700 uppercase">
-              Rental Tatchan
-            </p>
-            <p className="text-base font-bold text-stone-900">
-              レンタルたっちゃん
-            </p>
+    <div className="flex h-dvh flex-col bg-stone-50 text-stone-900">
+      <header className="shrink-0 border-b border-stone-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white"
+            >
+              た
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-bold text-stone-900">
+                レンタルたっちゃん
+              </h1>
+              <p className="truncate text-xs font-medium text-emerald-700">
+                {statusBadgeText}
+              </p>
+            </div>
           </div>
-          <span className="shrink-0 rounded-full border border-stone-200 bg-stone-100 px-3 py-1 text-xs font-medium text-stone-700">
-            Preview v0.1
-          </span>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {showResetButton && (
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex min-h-11 items-center rounded-full border border-stone-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              >
+                最初から
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
-        <section className="max-w-2xl">
-          <h1 className="text-3xl font-extrabold tracking-tight text-stone-900 sm:text-4xl">
-            必要なときだけ、「たっちゃん」を雇えるアプリ。
-          </h1>
-          <p className="mt-4 text-base leading-relaxed text-stone-600">
-            陸上指導・教育・仕組み化の経験と判断基準を、役割ごとのシフトとして必要な分だけ借りられるパーソナルAIサービスです。
-          </p>
-        </section>
+      <ChatMessageList
+        messages={chatState.messages}
+        isGenerating={chatState.step === "generating"}
+      />
 
-        <section
-          aria-label="シフトの絞り込み"
-          className="mt-8 flex flex-wrap items-center gap-2"
-        >
-          {FILTER_OPTIONS.map((option) => {
-            const isActive = filter === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={isActive}
-                onClick={() => setFilter(option.value)}
-                className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-                  isActive
-                    ? "border-emerald-700 bg-emerald-700 text-white"
-                    : "border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
-                }`}
-              >
-                <span>{option.label}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs ${
-                    isActive
-                      ? "bg-emerald-800 text-emerald-50"
-                      : "bg-stone-100 text-stone-600"
-                  }`}
-                >
-                  {counts[option.value]}
-                </span>
-              </button>
-            );
-          })}
-        </section>
-
-        <div aria-live="polite">
-          {selectedRole?.id === "running-coach" ? (
-            <RunningCoachWorkspace onClose={() => setSelectedRoleId(null)} />
-          ) : selectedRole ? (
-            <section className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-emerald-800">
-                    近日公開予定のシフト
-                  </p>
-                  <h2 className="mt-1 text-base font-bold text-stone-900">
-                    {selectedRole.title}
-                  </h2>
-                  <p className="mt-1 text-sm text-stone-700">
-                    現在準備中です。需要を見ながら順次オープンします。
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedRoleId(null)}
-                  className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                >
-                  閉じる
-                </button>
-              </div>
-            </section>
-          ) : null}
+      {chatState.step === "error" && chatState.lastError.length > 0 && (
+        <div role="alert" className="sr-only">
+          {chatState.lastError.join(" ")}
         </div>
+      )}
 
-        <section aria-label="シフト一覧" className="mt-8">
-          {visibleRoles.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center">
-              <p className="text-sm font-medium text-stone-700">
-                条件に一致するシフトがまだありません。
-              </p>
-              <button
-                type="button"
-                onClick={() => setFilter("all")}
-                className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
-              >
-                すべてのシフトを表示
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-              {visibleRoles.map((role) => (
-                <ShiftCard
-                  key={role.id}
-                  role={role}
-                  isSelected={selectedRoleId === role.id}
-                  onSelect={handleSelectRole}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-      </main>
+      <QuickReplyDock
+        step={chatState.step}
+        options={quickReplies}
+        intakeProgress={intakeProgress}
+        canGoBack={canGoBack}
+        isCustomInputOpen={chatState.isCustomInputOpen}
+        customInputValue={customInput}
+        customInputError={customError}
+        copyStatus={copyStatus}
+        onSelectOption={handleSelectOption}
+        onGoBack={handleGoBack}
+        onCustomInputChange={(value) => {
+          setCustomInput(value);
+          if (customError !== null) {
+            setCustomError(null);
+          }
+        }}
+        onCustomInputSubmit={handleCustomInputSubmit}
+        onCloseCustomInput={handleCloseCustomInput}
+      />
     </div>
   );
 }

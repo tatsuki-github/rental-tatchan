@@ -1,0 +1,178 @@
+import { useEffect, useRef } from "react";
+import type { ChatMessage } from "../../shared/running-coach-chat.ts";
+import { PlanDeliverableCard } from "./PlanDeliverableCard.tsx";
+
+interface ChatMessageListProps {
+  readonly messages: readonly ChatMessage[];
+  readonly isGenerating: boolean;
+}
+
+function CoachAvatar() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white shadow-xs"
+    >
+      た
+    </span>
+  );
+}
+
+export function ChatMessageList({
+  messages,
+  isGenerating,
+}: ChatMessageListProps) {
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const latestPlanRef = useRef<HTMLDivElement | null>(null);
+  const hasMountedRef = useRef(false);
+  const lastMessage = messages.at(-1);
+  const lastMessageId = lastMessage?.id;
+  const isLatestPlan = lastMessage?.kind === "plan" && !isGenerating;
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+
+    if (lastMessageId === undefined && !isGenerating) {
+      return;
+    }
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    const behavior = prefersReducedMotion ? "auto" : "smooth";
+
+    if (isLatestPlan && latestPlanRef.current) {
+      latestPlanRef.current.scrollIntoView?.({ behavior, block: "start" });
+      return;
+    }
+
+    endRef.current?.scrollIntoView?.({ behavior, block: "end" });
+  }, [lastMessageId, isGenerating, isLatestPlan]);
+
+  return (
+    <div
+      role="log"
+      aria-live="polite"
+      aria-busy={isGenerating}
+      aria-label="たっちゃんとのチャット履歴"
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+    >
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+        {messages.map((message) => {
+          if (message.sender === "user") {
+            return (
+              <div key={message.id} className="flex justify-end">
+                <p className="max-w-[85%] break-words rounded-2xl rounded-tr-sm bg-emerald-700 px-4 py-2.5 text-sm leading-relaxed text-white shadow-xs sm:max-w-[75%]">
+                  {message.text}
+                </p>
+              </div>
+            );
+          }
+
+          if (message.kind === "text") {
+            return (
+              <div key={message.id} className="flex items-start gap-2.5">
+                <CoachAvatar />
+                <div className="min-w-0 max-w-[88%] break-words rounded-2xl rounded-tl-sm border border-stone-200 bg-white px-4 py-3 text-sm leading-relaxed text-stone-800 shadow-xs sm:max-w-[78%]">
+                  <p>{message.text}</p>
+                </div>
+              </div>
+            );
+          }
+
+          if (message.kind === "coming_soon") {
+            return (
+              <div key={message.id} className="flex items-start gap-2.5">
+                <CoachAvatar />
+                <article className="min-w-0 max-w-[92%] rounded-2xl rounded-tl-sm border border-amber-200 bg-amber-50/70 p-4 shadow-xs sm:max-w-[80%]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="shrink-0 whitespace-nowrap rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                      準備中
+                    </span>
+                    <span className="text-xs font-medium text-stone-600">
+                      {message.role.department}
+                    </span>
+                  </div>
+                  <h2 className="mt-2 text-base font-bold text-stone-900">
+                    {message.role.title}
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
+                    現在準備中です。オープンしたら、こんな相談ができる予定だよ。
+                  </p>
+                  <ul className="mt-3 space-y-1.5 text-sm text-stone-800">
+                    {message.role.highlights.map((item) => (
+                      <li key={item} className="flex items-start gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-600"
+                        />
+                        <span className="min-w-0">{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-3 text-xs font-medium text-stone-600">
+                    想定プラン: {message.role.pricingHint}
+                  </p>
+                </article>
+              </div>
+            );
+          }
+
+          if (message.kind === "error") {
+            return (
+              <div key={message.id} className="flex items-start gap-2.5">
+                <CoachAvatar />
+                <div className="min-w-0 max-w-[88%] break-words rounded-2xl rounded-tl-sm border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900 shadow-xs sm:max-w-[78%]">
+                  <p className="font-bold">
+                    ごめん、うまくメニューを作れなかったよ。
+                  </p>
+                  <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-rose-800">
+                    {message.messages.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            );
+          }
+
+          const isLastPlan = message.id === lastMessageId;
+          return (
+            <div
+              key={message.id}
+              ref={isLastPlan ? latestPlanRef : undefined}
+              className="flex scroll-mt-4 items-start gap-2.5"
+            >
+              <CoachAvatar />
+              <div className="min-w-0 flex-1">
+                <PlanDeliverableCard response={message.response} />
+              </div>
+            </div>
+          );
+        })}
+
+        {isGenerating && (
+          <div className="flex items-start gap-2.5">
+            <CoachAvatar />
+            <div className="flex items-center gap-3 rounded-2xl rounded-tl-sm border border-stone-200 bg-white px-4 py-3 text-sm text-stone-700 shadow-xs">
+              <span
+                className="inline-flex items-center gap-1"
+                aria-hidden="true"
+              >
+                <span className="h-2 w-2 rounded-full bg-emerald-600 motion-safe:animate-bounce" />
+                <span className="h-2 w-2 rounded-full bg-emerald-600 motion-safe:animate-bounce [animation-delay:120ms]" />
+                <span className="h-2 w-2 rounded-full bg-emerald-600 motion-safe:animate-bounce [animation-delay:240ms]" />
+              </span>
+              <span>たっちゃんが週間メニューを組み立てています...</span>
+            </div>
+          </div>
+        )}
+
+        <div ref={endRef} aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
