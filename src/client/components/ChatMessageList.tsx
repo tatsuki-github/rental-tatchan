@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { ChatDeliverable, ChatMessage } from "../../shared/shift-chat.ts";
 import { AutomationDeliverableCard } from "./AutomationDeliverableCard.tsx";
+import { LifeCounselorDeliverableCard } from "./LifeCounselorDeliverableCard.tsx";
 import { PlanDeliverableCard } from "./PlanDeliverableCard.tsx";
 import { TutorDeliverableCard } from "./TutorDeliverableCard.tsx";
 
@@ -29,6 +30,13 @@ function renderDeliverable(deliverable: ChatDeliverable) {
       return <TutorDeliverableCard response={deliverable.response} />;
     case "automation-engineer":
       return <AutomationDeliverableCard response={deliverable.response} />;
+    case "life-counselor":
+      return (
+        <LifeCounselorDeliverableCard
+          request={deliverable.request}
+          response={deliverable.response}
+        />
+      );
     default: {
       const exhaustiveCheck: never = deliverable;
       return exhaustiveCheck;

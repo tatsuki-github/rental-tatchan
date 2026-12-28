@@ -1,0 +1,532 @@
+import {
+  type CoachGenerationMode,
+  type ValidationResult,
+  isNonEmptyString,
+  isOneOf,
+  isRecord,
+} from "./shift-common.ts";
+
+export type LifeTopic =
+  | "career"
+  | "relationships"
+  | "family"
+  | "future_money"
+  | "purpose"
+  | "burnout";
+
+export type EmotionalLoad = "curious" | "stuck" | "heavy" | "exhausted";
+
+export type CounselingGoal =
+  | "organize_thoughts"
+  | "compare_options"
+  | "just_listen"
+  | "tiny_step";
+
+export type CounselingTone =
+  | "gentle_empathy"
+  | "balanced_organize"
+  | "encouraging_push";
+
+export interface LifeCounselorRequest {
+  readonly topic: LifeTopic;
+  readonly emotionalLoad: EmotionalLoad;
+  readonly currentWorry: string;
+  readonly goal: CounselingGoal;
+  readonly tone: CounselingTone;
+  readonly note: string;
+}
+
+export interface LifeOption {
+  readonly label: string;
+  readonly merit: string;
+  readonly caution: string;
+}
+
+export interface LifeCounselorNote {
+  readonly acknowledgment: string;
+  readonly coreValueAxis: string;
+  readonly options: readonly LifeOption[];
+  readonly tinyStep: string;
+  readonly letGoBelief: string;
+  readonly counselorAdvice: string;
+  readonly safetyNotice: string;
+}
+
+export interface LifeCounselorResponse {
+  readonly note: LifeCounselorNote;
+  readonly mode: CoachGenerationMode;
+  readonly generatedAt: string;
+}
+
+export interface LifeAdjustment {
+  readonly nextRequest: LifeCounselorRequest;
+  readonly userLabel: string;
+  readonly coachIntro: string;
+}
+
+export interface WorryPreset {
+  readonly value: string;
+  readonly label: string;
+}
+
+export interface LifeToneChoice {
+  readonly value: CounselingTone;
+  readonly label: string;
+}
+
+const VALID_TOPICS: readonly LifeTopic[] = [
+  "career",
+  "relationships",
+  "family",
+  "future_money",
+  "purpose",
+  "burnout",
+];
+
+const VALID_EMOTIONAL_LOADS: readonly EmotionalLoad[] = [
+  "curious",
+  "stuck",
+  "heavy",
+  "exhausted",
+];
+
+const VALID_GOALS: readonly CounselingGoal[] = [
+  "organize_thoughts",
+  "compare_options",
+  "just_listen",
+  "tiny_step",
+];
+
+const VALID_TONES: readonly CounselingTone[] = [
+  "gentle_empathy",
+  "balanced_organize",
+  "encouraging_push",
+];
+
+export const MAX_LIFE_WORRY_LENGTH = 120;
+export const MAX_LIFE_NOTE_LENGTH = 300;
+
+export const DEFAULT_LIFE_COUNSELOR_REQUEST: LifeCounselorRequest = {
+  topic: "career",
+  emotionalLoad: "stuck",
+  currentWorry: "今の仕事を続けるか、新しい環境に移るか迷っている",
+  goal: "organize_thoughts",
+  tone: "balanced_organize",
+  note: "",
+};
+
+export const LIFE_TOPIC_LABELS: Readonly<Record<LifeTopic, string>> = {
+  career: "仕事・キャリア",
+  relationships: "人間関係・職場",
+  family: "家族・子育て",
+  future_money: "将来・お金の不安",
+  purpose: "やりたいこと・生き方",
+  burnout: "疲れ・燃え尽き",
+};
+
+export const LIFE_LOAD_LABELS: Readonly<Record<EmotionalLoad, string>> = {
+  curious: "モヤっと考えたい・壁打ちしたい",
+  stuck: "迷っていて決断できない",
+  heavy: "気持ちが重く、少ししんどい",
+  exhausted: "かなり疲れていて、限界に近い",
+};
+
+export const LIFE_GOAL_LABELS: Readonly<Record<CounselingGoal, string>> = {
+  organize_thoughts: "頭の中を整理したい",
+  compare_options: "選択肢を比べたい",
+  just_listen: "まずは話を聞いてほしい",
+  tiny_step: "無理ない小さな一歩だけ決めたい",
+};
+
+export const LIFE_TONE_LABELS: Readonly<Record<CounselingTone, string>> = {
+  balanced_organize: "温かく整理してほしい",
+  gentle_empathy: "もっと優しく受け止めてほしい",
+  encouraging_push: "少し背中を押してほしい",
+};
+
+const WORRY_PRESET_MAP: Readonly<Record<LifeTopic, readonly string[]>> = {
+  career: [
+    "今の仕事を続けるか、新しい環境に移るか迷っている",
+    "頑張っているのにやりがいや成長実感が見えにくい",
+    "管理や責任が増えて、この先どう働くか悩んでいる",
+    "自分に合う役割が分からなくなっている",
+  ],
+  relationships: [
+    "職場や周囲の人に気を使いすぎて疲れてしまう",
+    "意見が合わない相手との距離感がわからない",
+    "断りたいのに引き受けてしまい、あとで苦しくなる",
+    "本音を話せる相手が少なくて孤独感がある",
+  ],
+  family: [
+    "家族との時間と自分の仕事・やりたいことの両立が難しい",
+    "子どもや家族への接し方がこれでいいのか不安になる",
+    "家事や役割の負担が偏っている気がしてモヤモヤする",
+    "身近な人ほど素直に話し合えずすれ違ってしまう",
+  ],
+  future_money: [
+    "この先の収入や生活が漠然と不安で落ち着かない",
+    "新しい挑戦をしたいけど、リスクが怖くて動けない",
+    "周りと比べて焦ってしまい、自分のペースが乱れる",
+    "何から優先して備えればいいのか分からない",
+  ],
+  purpose: [
+    "本当にやりたいことが何か分からなくなってきた",
+    "やりたい気持ちはあるのに、毎日が流れて一歩が出ない",
+    "得意なことをどう人の役に立てるか整理したい",
+    "今の延長線上にいたいのか一度立ち止まりたい",
+  ],
+  burnout: [
+    "気力が湧かず、好きだったことにも手が伸びない",
+    "いつも頭にタスクが残っていて休んだ気がしない",
+    "「もっと頑張らないと」と自分を責めてしまう",
+    "小さなことでも気持ちが揺れやすくなっている",
+  ],
+};
+
+const HIGH_DISTRESS_KEYWORDS: readonly string[] = [
+  "死にたい",
+  "消えたい",
+  "自傷",
+  "自殺",
+  "生きているのがつらい",
+  "生きてるのがつらい",
+  "虐待",
+  "dv",
+  "暴力",
+  "眠れない",
+  "限界",
+  "パニック",
+];
+
+function normalizeForMatch(text: string): string {
+  return text.normalize("NFKC").toLowerCase();
+}
+
+export const STANDARD_SAFETY_NOTICE =
+  "※ この回答は考えを整理するための対話サポートであり、医療・心理診断・法律・金融の専門助言ではありません。体調や深刻なお悩みがある場合は、医師や各専門窓口へのご相談を優先してください。";
+
+export const HIGH_DISTRESS_SAFETY_NOTICE =
+  "※ いまはかなり消耗している状態かもしれません。無理に答えを出さず、まずは休むこと・身近な人や専門窓口を頼ることを最優先にしてください。医療・心理診断・法律・金融の専門助言ではありません。\n・よりそいホットライン（24時間・無料）: 0120-279-338（岩手・宮城・福島からは 0120-279-226）\n・こころの健康相談統一ダイヤル: 0570-064-556\n・危険や緊急性を感じる場合は、迷わず 110・119 または最寄りの医療機関へ連絡してください。";
+
+export type DistressCheckContext = Pick<
+  LifeCounselorRequest,
+  "topic" | "emotionalLoad" | "currentWorry" | "note"
+>;
+
+export function buildLifeWorryPresets(
+  topic: LifeTopic,
+): readonly WorryPreset[] {
+  return WORRY_PRESET_MAP[topic].map((text) => ({ value: text, label: text }));
+}
+
+export function isHighDistressContext(input: DistressCheckContext): boolean {
+  if (input.emotionalLoad === "exhausted") {
+    return true;
+  }
+  if (input.topic === "burnout" && input.emotionalLoad === "heavy") {
+    return true;
+  }
+  const combined = normalizeForMatch(`${input.currentWorry} ${input.note}`);
+  return HIGH_DISTRESS_KEYWORDS.some((keyword) =>
+    combined.includes(normalizeForMatch(keyword)),
+  );
+}
+
+export function getLifeToneChoices(
+  context: DistressCheckContext,
+): readonly LifeToneChoice[] {
+  const all: readonly LifeToneChoice[] = [
+    { value: "balanced_organize", label: LIFE_TONE_LABELS.balanced_organize },
+    { value: "gentle_empathy", label: LIFE_TONE_LABELS.gentle_empathy },
+    { value: "encouraging_push", label: LIFE_TONE_LABELS.encouraging_push },
+  ];
+  if (isHighDistressContext(context)) {
+    return all.filter((choice) => choice.value !== "encouraging_push");
+  }
+  return all;
+}
+
+export function enforceSafetyNotice(
+  note: LifeCounselorNote,
+  input: DistressCheckContext,
+): LifeCounselorNote {
+  const safetyNotice = isHighDistressContext(input)
+    ? HIGH_DISTRESS_SAFETY_NOTICE
+    : STANDARD_SAFETY_NOTICE;
+  return { ...note, safetyNotice };
+}
+
+export function validateLifeCounselorRequest(
+  raw: unknown,
+): ValidationResult<LifeCounselorRequest> {
+  if (!isRecord(raw)) {
+    return { ok: false, errors: ["リクエスト形式が正しくありません。"] };
+  }
+
+  const errors: string[] = [];
+
+  if (!isOneOf(raw.topic, VALID_TOPICS)) {
+    errors.push("相談テーマを正しく選択してください。");
+  }
+  if (!isOneOf(raw.emotionalLoad, VALID_EMOTIONAL_LOADS)) {
+    errors.push("今の気持ちの重さを正しく選択してください。");
+  }
+
+  const currentWorry =
+    typeof raw.currentWorry === "string" ? raw.currentWorry.trim() : "";
+  if (currentWorry.length === 0) {
+    errors.push("いまひっかかっていることを入力してください。");
+  } else if (currentWorry.length > MAX_LIFE_WORRY_LENGTH) {
+    errors.push(
+      `相談内容は${MAX_LIFE_WORRY_LENGTH}文字以内で入力してください。`,
+    );
+  }
+
+  if (!isOneOf(raw.goal, VALID_GOALS)) {
+    errors.push("今日のゴールを正しく選択してください。");
+  }
+  if (!isOneOf(raw.tone, VALID_TONES)) {
+    errors.push("返し方のトーンを正しく選択してください。");
+  }
+
+  let note = "";
+  if (raw.note !== undefined) {
+    if (typeof raw.note !== "string") {
+      errors.push("補足は文字列で入力してください。");
+    } else {
+      note = raw.note.trim();
+      if (note.length > MAX_LIFE_NOTE_LENGTH) {
+        errors.push(
+          `補足は${MAX_LIFE_NOTE_LENGTH}文字以内で入力してください。`,
+        );
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
+
+  const topic = raw.topic as LifeTopic;
+  const emotionalLoad = raw.emotionalLoad as EmotionalLoad;
+  const rawTone = raw.tone as CounselingTone;
+  const highDistress = isHighDistressContext({
+    topic,
+    emotionalLoad,
+    currentWorry,
+    note,
+  });
+  const tone: CounselingTone =
+    highDistress && rawTone === "encouraging_push" ? "gentle_empathy" : rawTone;
+
+  return {
+    ok: true,
+    data: {
+      topic,
+      emotionalLoad,
+      currentWorry,
+      goal: raw.goal as CounselingGoal,
+      tone,
+      note,
+    },
+  };
+}
+
+export function isLifeCounselorNote(
+  value: unknown,
+): value is LifeCounselorNote {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  if (
+    !isNonEmptyString(value.acknowledgment) ||
+    !isNonEmptyString(value.coreValueAxis) ||
+    !isNonEmptyString(value.tinyStep) ||
+    !isNonEmptyString(value.letGoBelief) ||
+    !isNonEmptyString(value.counselorAdvice) ||
+    !isNonEmptyString(value.safetyNotice) ||
+    !Array.isArray(value.options) ||
+    value.options.length < 2 ||
+    value.options.length > 3
+  ) {
+    return false;
+  }
+
+  const seenLabels = new Set<string>();
+  return value.options.every((item) => {
+    if (
+      !isRecord(item) ||
+      !isNonEmptyString(item.label) ||
+      !isNonEmptyString(item.merit) ||
+      !isNonEmptyString(item.caution)
+    ) {
+      return false;
+    }
+    const normalized = item.label.trim();
+    if (seenLabels.has(normalized)) {
+      return false;
+    }
+    seenLabels.add(normalized);
+    return true;
+  });
+}
+
+function getCoreValueAxisByTopic(topic: LifeTopic): string {
+  switch (topic) {
+    case "career":
+      return "「肩書きや他人の正解」より、『自分が納得して力を出せる時間と、生活の安心のバランス』が軸になりやすいテーマです。";
+    case "relationships":
+      return "「全員に好かれること」より、『自分の気力がすり減らない心地よい距離感』を守ることが大事になります。";
+    case "family":
+      return "「完璧な役割を果たすこと」より、『お互いに機嫌よく続けられる余白と、正直な共有』が土台になります。";
+    case "future_money":
+      return "「ゼロリスクで正解を当てること」より、『最悪のケースでも生活が崩れない小さな安心策を先に持つこと』が心を軽くします。";
+    case "purpose":
+      return "「一生の天職を今決めること」より、『ちょっと面白そう・少し気が楽になる方へ小さく試すこと』から輪郭が見えてきます。";
+    case "burnout":
+      return "今は『前に進むこと』より、『エネルギーの漏れを止めて、回復できるリズムを取り戻すこと』が最優先の軸です。";
+  }
+}
+
+export function buildRuleBasedLifeCounselorNote(
+  input: LifeCounselorRequest,
+): LifeCounselorNote {
+  const highDistress = isHighDistressContext(input);
+  const topicLabel = LIFE_TOPIC_LABELS[input.topic];
+  const noteLine =
+    input.note.length > 0
+      ? `「${input.note}」という背景もちゃんと受け止めたよ。`
+      : "言葉にしきれない部分があっても大丈夫。";
+
+  const acknowledgment = highDistress
+    ? `${topicLabel}のことで「${input.currentWorry}」と抱えているんだね。ここまでずっと頑張ってきたぶん、かなり疲れていて当然だよ。今は答えを出さなくて大丈夫。${noteLine}`
+    : `${topicLabel}で「${input.currentWorry}」と悩んでいるんだね。それだけ真剣に考えているからこそ、頭の中がいっぱいになるのは自然なことだよ。${noteLine}`;
+
+  const options: readonly LifeOption[] = highDistress
+    ? [
+        {
+          label: "大きな決断をいったん先送りにして休む",
+          merit: "消耗した状態での後悔リスクを減らし、頭が戻るのを待てる",
+          caution: "「逃げた」と自分を責めず、回復の予定として扱うこと",
+        },
+        {
+          label: "安心できる人や専門窓口に少しだけ話す",
+          merit: "1人で抱え込む重さが半分になり、視野がふっと開けやすい",
+          caution: "きれいにまとめて話そうとしなくてOK",
+        },
+      ]
+    : [
+        {
+          label: "現状を保ちつつ、負荷の大きい1つだけ減らす",
+          merit: "生活の土台を守りながら、すぐ余白と冷静さを確保できる",
+          caution: "根本のモヤモヤは少し残るため、期限を決めて見直す",
+        },
+        {
+          label: "小さく試せる別ルートを1つだけ検証する",
+          merit: "大きく賭けずに「自分に合うか」を事実で確かめられる",
+          caution: "最初から完璧な準備をしようとすると動けなくなりがち",
+        },
+        {
+          label: "いまは「保留」と決めて情報を寝かせる",
+          merit: "焦りから来る選択ミスを防ぎ、本音が見えやすくなる",
+          caution: "次に振り返る日（例: 2週間後）だけ軽く決めておく",
+        },
+      ];
+
+  const tinyStep = highDistress
+    ? "今日は結論を出さず、①スマホを置いて深呼吸を3回する、②少しでも楽に眠れる時間を優先する。それだけで今日は十分です。"
+    : input.goal === "just_listen"
+      ? "今日は無理に解決しなくてOK。いま一番重く感じていることを、1行だけメモに吐き出してそのまま閉じてみてね。"
+      : input.goal === "tiny_step"
+        ? "今日5分だけ、『これだけは今はやらない』を1つ紙に書いてみましょう。増やすより先に1つ手放すだけでぐっと軽くなります。"
+        : "紙かメモに「変えたいこと」と「守りたいこと」を各2行だけ書き出してみてね。頭の外に出すだけで迷いの半分が静まります。";
+
+  const letGoBelief = highDistress
+    ? "「ちゃんとしなきゃ」「今のうちに決めなきゃ」という思い込みは、いったん横に置いて大丈夫です。"
+    : "「今ここで100点の正解を選ばないと取り返しがつかない」という思い込み。あとから軌道修正できる選択肢の方がずっと多いよ。";
+
+  const counselorAdvice = highDistress
+    ? "しんどいときに一人で抱えなくていいからね。たっちゃんの整理ノートはいつでも開けるけど、まずは体と心を休めること、頼れる人や窓口を頼ることを一番にしてほしいな。"
+    : input.tone === "gentle_empathy"
+      ? "ここまでよく頑張ってるよ。焦らなくていいし、迷う時間もちゃんと意味があるから、今日は少しだけ肩の力を抜いて過ごそうね。"
+      : input.tone === "encouraging_push"
+        ? "完璧な準備なんて一生来ないから、小さく試せる方から一歩だけ踏み出してみない？合わなければ戻せばいい。まずは1週間実験する気持ちでいこう！"
+        : "人生の選択は「正解を選ぶ」より「選んだあとで調整する」の方が大事だと思ってるよ。今の自分にとって少し呼吸しやすい方から一緒に整えていこう。";
+
+  return enforceSafetyNotice(
+    {
+      acknowledgment,
+      coreValueAxis: getCoreValueAxisByTopic(input.topic),
+      options,
+      tinyStep,
+      letGoBelief,
+      counselorAdvice,
+      safetyNotice: STANDARD_SAFETY_NOTICE,
+    },
+    input,
+  );
+}
+
+export function buildSimplerLifeRequest(
+  request: LifeCounselorRequest,
+): LifeAdjustment | null {
+  if (request.tone !== "gentle_empathy") {
+    return {
+      nextRequest: { ...request, tone: "gentle_empathy" },
+      userLabel: "もっと優しく受け止める",
+      coachIntro:
+        "了解！アドバイスより先に、気持ちをゆっくり受け止めるトーンで整理し直したよ。",
+    };
+  }
+
+  if (isHighDistressContext(request)) {
+    return null;
+  }
+
+  if (request.goal !== "tiny_step" && request.goal !== "just_listen") {
+    return {
+      nextRequest: { ...request, goal: "tiny_step" },
+      userLabel: "もっと小さな一歩にする",
+      coachIntro:
+        "了解！負担をぐっと減らして、今日すぐ試せる小さな一歩に絞ってみたよ。",
+    };
+  }
+
+  return null;
+}
+
+export function formatLifeCounselorNoteAsText(
+  input: LifeCounselorRequest,
+  note: LifeCounselorNote,
+): string {
+  const lines = [
+    "【レンタルたっちゃん｜人生相談の整理ノート】",
+    `テーマ: ${LIFE_TOPIC_LABELS[input.topic]} / ${LIFE_LOAD_LABELS[input.emotionalLoad]}`,
+    `相談: ${input.currentWorry}`,
+    "",
+    "■ まずは受け止め",
+    note.acknowledgment,
+    "",
+    "■ いま大事にしたい軸",
+    note.coreValueAxis,
+    "",
+    "■ 見えている選択肢",
+    ...note.options.map(
+      (opt) =>
+        `- ${opt.label}\n  良い点: ${opt.merit}\n  注意点: ${opt.caution}`,
+    ),
+    "",
+    "■ 無理なく試せる小さな一歩",
+    note.tinyStep,
+    "",
+    "■ いったん手放していい思い込み",
+    note.letGoBelief,
+    "",
+    "■ たっちゃんからの一言",
+    note.counselorAdvice,
+    "",
+    note.safetyNotice,
+  ];
+  return lines.join("\n");
+}

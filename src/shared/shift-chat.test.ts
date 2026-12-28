@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildRuleBasedAutomationBlueprint } from "./automation-engineer.ts";
+import { buildRuleBasedLifeCounselorNote } from "./life-counselor.ts";
 import {
   DEFAULT_RUNNING_COACH_REQUEST,
   MAX_CURRENT_LEVEL_LENGTH,
@@ -41,12 +42,12 @@ const ALL_DISTANCES: readonly TargetDistance[] = [
 ];
 
 describe("shift-chat unified state machine", () => {
-  it("lists all three available roles on initial greeting and handles empty roles", () => {
+  it("lists all four available roles on initial greeting and handles empty roles", () => {
     const state = createInitialChatState(SHIFT_ROLES);
     const replies = getQuickReplies(state, SHIFT_ROLES, "idle");
 
     expect(state.step).toBe("select_role");
-    expect(replies).toHaveLength(3);
+    expect(replies).toHaveLength(4);
     expect(
       replies.every((r) => r.kind === "select_role" && r.badge === "出勤可能"),
     ).toBe(true);
@@ -368,6 +369,125 @@ describe("shift-chat unified state machine", () => {
       simpler.effect.payload.kind === "automation-engineer"
     ) {
       expect(simpler.effect.payload.request.techComfort).toBe("ai_assisted");
+    }
+  });
+
+  it("completes life-counselor 6-step flow, hides push tone when exhausted, and adjusts safely", () => {
+    let state = createInitialChatState(SHIFT_ROLES);
+    state = applyQuickReply(
+      state,
+      {
+        kind: "select_role",
+        label: "人生相談のたっちゃん",
+        roleId: "life-counselor",
+      },
+      SHIFT_ROLES,
+    ).state;
+    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 6 });
+
+    state = applyQuickReply(
+      state,
+      { kind: "set_life_topic", label: "疲れ・燃え尽き", value: "burnout" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_life_load",
+        label: "かなり疲れていて、限界に近い",
+        value: "exhausted",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_life_worry",
+        label: "気力が湧かない",
+        value: "気力が湧かず、好きだったことにも手が伸びない",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_life_goal",
+        label: "頭の中を整理したい",
+        value: "organize_thoughts",
+      },
+      SHIFT_ROLES,
+    ).state;
+
+    const toneReplies = getQuickReplies(state, SHIFT_ROLES, "idle");
+    expect(
+      toneReplies.some(
+        (r) => r.kind === "set_life_tone" && r.value === "encouraging_push",
+      ),
+    ).toBe(false);
+
+    // Guard blocks direct encouraging_push dispatch during high distress
+    expect(
+      applyQuickReply(
+        state,
+        {
+          kind: "set_life_tone",
+          label: "少し背中を押してほしい",
+          value: "encouraging_push",
+        },
+        SHIFT_ROLES,
+      ).state,
+    ).toBe(state);
+
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_life_tone",
+        label: "温かく整理してほしい",
+        value: "balanced_organize",
+      },
+      SHIFT_ROLES,
+    ).state;
+    const noteReplies = getQuickReplies(state, SHIFT_ROLES, "idle");
+    expect(
+      noteReplies.some(
+        (r) =>
+          r.kind === "set_life_note" &&
+          r.value === "少し前向きに考え始めている",
+      ),
+    ).toBe(false);
+    const gen = applyQuickReply(
+      state,
+      { kind: "set_life_note", label: "特になし", value: "" },
+      SHIFT_ROLES,
+    );
+    expect(gen.effect.kind).toBe("generate");
+    if (
+      gen.effect.kind !== "generate" ||
+      gen.effect.payload.kind !== "life-counselor"
+    ) {
+      throw new Error("expected life-counselor generate effect");
+    }
+
+    const delivered = completeGeneration(gen.state, {
+      roleId: "life-counselor",
+      request: gen.effect.payload.request,
+      response: {
+        note: buildRuleBasedLifeCounselorNote(gen.effect.payload.request),
+        mode: "rule_based",
+        generatedAt: "2026-12-28T12:00:00.000Z",
+      },
+    });
+    const gentler = applyQuickReply(
+      delivered,
+      { kind: "adjust_deliverable", label: "もっと優しく受け止める" },
+      SHIFT_ROLES,
+    );
+    expect(gentler.effect.kind).toBe("generate");
+    if (
+      gentler.effect.kind === "generate" &&
+      gentler.effect.payload.kind === "life-counselor"
+    ) {
+      expect(gentler.effect.payload.request.tone).toBe("gentle_empathy");
     }
   });
 

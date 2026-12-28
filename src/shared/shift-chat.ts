@@ -19,6 +19,25 @@ import {
   formatAutomationBlueprintAsText,
 } from "./automation-engineer.ts";
 import {
+  type CounselingGoal,
+  type CounselingTone,
+  DEFAULT_LIFE_COUNSELOR_REQUEST,
+  type EmotionalLoad,
+  LIFE_GOAL_LABELS,
+  LIFE_LOAD_LABELS,
+  LIFE_TOPIC_LABELS,
+  type LifeCounselorRequest,
+  type LifeCounselorResponse,
+  type LifeTopic,
+  MAX_LIFE_NOTE_LENGTH,
+  MAX_LIFE_WORRY_LENGTH,
+  buildLifeWorryPresets,
+  buildSimplerLifeRequest,
+  formatLifeCounselorNoteAsText,
+  getLifeToneChoices,
+  isHighDistressContext,
+} from "./life-counselor.ts";
+import {
   DEFAULT_RUNNING_COACH_REQUEST,
   type FatigueLevel,
   MAX_CURRENT_LEVEL_LENGTH,
@@ -72,6 +91,12 @@ export type ChatStep =
   | "ask_auto_comfort"
   | "ask_auto_budget"
   | "ask_auto_note"
+  | "ask_life_topic"
+  | "ask_life_load"
+  | "ask_life_worry"
+  | "ask_life_goal"
+  | "ask_life_tone"
+  | "ask_life_note"
   | "generating"
   | "delivered"
   | "error";
@@ -112,6 +137,11 @@ export type ChatDeliverable =
       readonly roleId: "automation-engineer";
       readonly request: AutomationEngineerRequest;
       readonly response: AutomationEngineerResponse;
+    }
+  | {
+      readonly roleId: "life-counselor";
+      readonly request: LifeCounselorRequest;
+      readonly response: LifeCounselorResponse;
     };
 
 export interface DeliverableChatMessage {
@@ -154,6 +184,10 @@ export type ShiftGenerateEffect =
   | {
       readonly kind: "automation-engineer";
       readonly request: AutomationEngineerRequest;
+    }
+  | {
+      readonly kind: "life-counselor";
+      readonly request: LifeCounselorRequest;
     };
 
 export type QuickReplyOption =
@@ -259,6 +293,36 @@ export type QuickReplyOption =
       readonly label: string;
       readonly value: string;
     }
+  | {
+      readonly kind: "set_life_topic";
+      readonly label: string;
+      readonly value: LifeTopic;
+    }
+  | {
+      readonly kind: "set_life_load";
+      readonly label: string;
+      readonly value: EmotionalLoad;
+    }
+  | {
+      readonly kind: "set_life_worry";
+      readonly label: string;
+      readonly value: string;
+    }
+  | {
+      readonly kind: "set_life_goal";
+      readonly label: string;
+      readonly value: CounselingGoal;
+    }
+  | {
+      readonly kind: "set_life_tone";
+      readonly label: string;
+      readonly value: CounselingTone;
+    }
+  | {
+      readonly kind: "set_life_note";
+      readonly label: string;
+      readonly value: string;
+    }
   | { readonly kind: "open_custom_input"; readonly label: string }
   | { readonly kind: "retry"; readonly label: string }
   | { readonly kind: "copy_deliverable"; readonly label: string }
@@ -272,6 +336,7 @@ export interface ChatState {
   readonly runningDraft: RunningCoachRequest;
   readonly tutorDraft: WhylyTutorRequest;
   readonly automationDraft: AutomationEngineerRequest;
+  readonly lifeDraft: LifeCounselorRequest;
   readonly messages: readonly ChatMessage[];
   readonly pendingEffect: ShiftGenerateEffect | null;
   readonly pendingIntroText: string | null;
@@ -436,6 +501,42 @@ const AUTO_NOTE_CHOICES: readonly SelectChoice<string>[] = [
   },
 ];
 
+const LIFE_TOPIC_CHOICES: readonly SelectChoice<LifeTopic>[] = [
+  { value: "career", label: LIFE_TOPIC_LABELS.career },
+  { value: "relationships", label: LIFE_TOPIC_LABELS.relationships },
+  { value: "family", label: LIFE_TOPIC_LABELS.family },
+  { value: "future_money", label: LIFE_TOPIC_LABELS.future_money },
+  { value: "purpose", label: LIFE_TOPIC_LABELS.purpose },
+  { value: "burnout", label: LIFE_TOPIC_LABELS.burnout },
+];
+
+const LIFE_LOAD_CHOICES: readonly SelectChoice<EmotionalLoad>[] = [
+  { value: "curious", label: LIFE_LOAD_LABELS.curious },
+  { value: "stuck", label: LIFE_LOAD_LABELS.stuck },
+  { value: "heavy", label: LIFE_LOAD_LABELS.heavy },
+  { value: "exhausted", label: LIFE_LOAD_LABELS.exhausted },
+];
+
+const LIFE_GOAL_CHOICES: readonly SelectChoice<CounselingGoal>[] = [
+  { value: "organize_thoughts", label: LIFE_GOAL_LABELS.organize_thoughts },
+  { value: "compare_options", label: LIFE_GOAL_LABELS.compare_options },
+  { value: "just_listen", label: LIFE_GOAL_LABELS.just_listen },
+  { value: "tiny_step", label: LIFE_GOAL_LABELS.tiny_step },
+];
+
+const LIFE_NOTE_CHOICES: readonly SelectChoice<string>[] = [
+  { value: "", label: "特になし（おまかせ）" },
+  { value: "誰にもまだ話せていない", label: "誰にもまだ話せていない" },
+  {
+    value: "今は大きな決断はしたくない",
+    label: "今は大きな決断はしたくない",
+  },
+  {
+    value: "少し前向きに考え始めている",
+    label: "少し前向きに考え始めている",
+  },
+];
+
 const RUNNING_STEPS: readonly ChatStep[] = [
   "ask_category",
   "ask_distance",
@@ -464,10 +565,20 @@ const AUTO_STEPS: readonly ChatStep[] = [
   "ask_auto_note",
 ];
 
+const LIFE_STEPS: readonly ChatStep[] = [
+  "ask_life_topic",
+  "ask_life_load",
+  "ask_life_worry",
+  "ask_life_goal",
+  "ask_life_tone",
+  "ask_life_note",
+];
+
 const STEP_GROUPS: readonly (readonly ChatStep[])[] = [
   RUNNING_STEPS,
   TUTOR_STEPS,
   AUTO_STEPS,
+  LIFE_STEPS,
 ];
 
 const FALLBACK_UNKNOWN_LEVEL: SelectChoice<string> = {
@@ -664,6 +775,12 @@ function getRoleEntry(roleId: ShiftRoleId): {
         greeting:
           "了解！現場でちゃんと続く『最小構成の仕組み化』を一緒に設計しよう。まず、どのジャンルをラクにしたい？",
       };
+    case "life-counselor":
+      return {
+        step: "ask_life_topic",
+        greeting:
+          "よく話しかけてくれたね。答えを押し付けず、今の気持ちを温かく受け止めながら一緒に頭の中を整理するよ。まずはどのテーマに近いかな？",
+      };
   }
 }
 
@@ -673,6 +790,8 @@ function getRestartLabel(roleId: ShiftRoleId | null): string {
       return "別の単元で質問する";
     case "automation-engineer":
       return "別の課題で相談する";
+    case "life-counselor":
+      return "別のテーマで相談する";
     default:
       return "条件を変えてやり直す";
   }
@@ -690,6 +809,8 @@ function getCopyLabel(
       return "解説をコピー";
     case "automation-engineer":
       return "設計メモをコピー";
+    case "life-counselor":
+      return "整理メモをコピー";
     default:
       return "メニューをコピー";
   }
@@ -712,6 +833,7 @@ export function createInitialChatState(roles: readonly ShiftRole[]): ChatState {
     runningDraft: DEFAULT_RUNNING_COACH_REQUEST,
     tutorDraft: DEFAULT_WHYLY_TUTOR_REQUEST,
     automationDraft: DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+    lifeDraft: DEFAULT_LIFE_COUNSELOR_REQUEST,
     messages: [
       {
         id: makeMessageId(1),
@@ -815,6 +937,25 @@ export function getCustomInputConfig(step: ChatStep): CustomInputConfig | null {
           "内容を入力するか、選択肢から「特になし（おまかせ）」を選んでください。",
         maxLengthError: `ひとこと相談は${MAX_AUTOMATION_NOTE_LENGTH}文字以内で入力してください。`,
       };
+    case "ask_life_worry":
+      return {
+        label: "いま一番ひっかかっていること",
+        placeholder: "例: 今の働き方を続けるべきか、気持ちと状況を整理したい",
+        maxLength: MAX_LIFE_WORRY_LENGTH,
+        multiline: true,
+        emptyError: "相談内容を入力するか、選択肢から選んでください。",
+        maxLengthError: `相談内容は${MAX_LIFE_WORRY_LENGTH}文字以内で入力してください。`,
+      };
+    case "ask_life_note":
+      return {
+        label: "補足・背景（任意）",
+        placeholder: "例: まずは気持ちを落ち着けて整理したい",
+        maxLength: MAX_LIFE_NOTE_LENGTH,
+        multiline: true,
+        emptyError:
+          "補足を入力するか、選択肢から「特になし（おまかせ）」を選んでください。",
+        maxLengthError: `補足は${MAX_LIFE_NOTE_LENGTH}文字以内で入力してください。`,
+      };
     default:
       return null;
   }
@@ -826,6 +967,8 @@ export function getGeneratingStatusText(roleId: ShiftRoleId | null): string {
       return "たっちゃんが「なぜそうなるか」の解説を組み立てています...";
     case "automation-engineer":
       return "たっちゃんが最小構成の仕組み化設計図を作っています...";
+    case "life-counselor":
+      return "たっちゃんが気持ちと選択肢の整理ノートをまとめています...";
     default:
       return "たっちゃんが週間メニューを組み立てています...";
   }
@@ -856,6 +999,11 @@ export function formatDeliverableAsText(deliverable: ChatDeliverable): string {
       return formatAutomationBlueprintAsText(
         deliverable.request,
         deliverable.response.blueprint,
+      );
+    case "life-counselor":
+      return formatLifeCounselorNoteAsText(
+        deliverable.request,
+        deliverable.response.note,
       );
   }
 }
@@ -927,6 +1075,16 @@ export function buildAdjustmentForDeliverable(
           }
         : null;
     }
+    case "life-counselor": {
+      const adj = buildSimplerLifeRequest(pending.request);
+      return adj
+        ? {
+            nextEffect: { kind: "life-counselor", request: adj.nextRequest },
+            userLabel: adj.userLabel,
+            coachIntro: adj.coachIntro,
+          }
+        : null;
+    }
   }
 }
 
@@ -943,6 +1101,8 @@ export function getActivePendingEffect(
         return { kind: "whyly-tutor", request: d.request };
       case "automation-engineer":
         return { kind: "automation-engineer", request: d.request };
+      case "life-counselor":
+        return { kind: "life-counselor", request: d.request };
     }
   }
   return state.pendingEffect;
@@ -1144,6 +1304,64 @@ export function getQuickReplies(
         ),
         { kind: "open_custom_input", label: "自分で入力する" },
       ];
+    case "ask_life_topic":
+      return [
+        ...LIFE_TOPIC_CHOICES.map(
+          (choice): QuickReplyOption => ({
+            kind: "set_life_topic",
+            label: choice.label,
+            value: choice.value,
+          }),
+        ),
+        { kind: "back_to_roles", label: "別のたっちゃんを選ぶ" },
+      ];
+    case "ask_life_load":
+      return LIFE_LOAD_CHOICES.map((choice) => ({
+        kind: "set_life_load",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_life_worry":
+      return [
+        ...buildLifeWorryPresets(state.lifeDraft.topic).map(
+          (choice): QuickReplyOption => ({
+            kind: "set_life_worry",
+            label: choice.label,
+            value: choice.value,
+          }),
+        ),
+        { kind: "open_custom_input", label: "自分で入力する" },
+      ];
+    case "ask_life_goal":
+      return LIFE_GOAL_CHOICES.map((choice) => ({
+        kind: "set_life_goal",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_life_tone":
+      return getLifeToneChoices(state.lifeDraft).map((choice) => ({
+        kind: "set_life_tone",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_life_note": {
+      const highDistress = isHighDistressContext(state.lifeDraft);
+      const noteChoices = highDistress
+        ? LIFE_NOTE_CHOICES.filter(
+            (choice) => choice.value !== "少し前向きに考え始めている",
+          )
+        : LIFE_NOTE_CHOICES;
+      return [
+        ...noteChoices.map(
+          (choice): QuickReplyOption => ({
+            kind: "set_life_note",
+            label: choice.label,
+            value: choice.value,
+          }),
+        ),
+        { kind: "open_custom_input", label: "自分で入力する" },
+      ];
+    }
     case "generating":
       return [];
     case "error":
@@ -1251,7 +1469,10 @@ function advanceTextStep(
   coachText: string,
   nextStep: ChatStep,
   patch: Partial<
-    Pick<ChatState, "runningDraft" | "tutorDraft" | "automationDraft">
+    Pick<
+      ChatState,
+      "runningDraft" | "tutorDraft" | "automationDraft" | "lifeDraft"
+    >
   >,
 ): QuickReplyTransition {
   const appended = appendMessages(state, [
@@ -1285,7 +1506,9 @@ function beginGenerate(
       ? { runningDraft: payload.request }
       : payload.kind === "whyly-tutor"
         ? { tutorDraft: payload.request }
-        : { automationDraft: payload.request };
+        : payload.kind === "automation-engineer"
+          ? { automationDraft: payload.request }
+          : { lifeDraft: payload.request };
 
   return {
     state: {
@@ -1318,7 +1541,9 @@ function startRoleState(
       ? { runningDraft: DEFAULT_RUNNING_COACH_REQUEST }
       : roleId === "whyly-tutor"
         ? { tutorDraft: DEFAULT_WHYLY_TUTOR_REQUEST }
-        : { automationDraft: DEFAULT_AUTOMATION_ENGINEER_REQUEST };
+        : roleId === "automation-engineer"
+          ? { automationDraft: DEFAULT_AUTOMATION_ENGINEER_REQUEST }
+          : { lifeDraft: DEFAULT_LIFE_COUNSELOR_REQUEST };
 
   return {
     state: {
@@ -1347,6 +1572,7 @@ const VALID_BACK_TO_ROLES_STEPS: ReadonlySet<ChatStep> = new Set([
   "ask_category",
   "ask_tutor_grade",
   "ask_auto_domain",
+  "ask_life_topic",
   "delivered",
   "error",
 ]);
@@ -1664,6 +1890,83 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
+    case "set_life_topic":
+      return state.step === "ask_life_topic"
+        ? advanceTextStep(
+            state,
+            option.label,
+            "今の気持ちの重さに近いものはどれかな？",
+            "ask_life_load",
+            { lifeDraft: { ...state.lifeDraft, topic: option.value } },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_life_load":
+      return state.step === "ask_life_load"
+        ? advanceTextStep(
+            state,
+            option.label,
+            option.value === "exhausted"
+              ? "教えてくれてありがとう。かなり疲れている状態なんだね。今一番ひっかかっていることはどれ？（無理に詳しく書かなくても大丈夫だよ）"
+              : "いま一番ひっかかっていることはどれ？（近くなければ自由入力もOK）",
+            "ask_life_worry",
+            { lifeDraft: { ...state.lifeDraft, emotionalLoad: option.value } },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_life_worry":
+      return state.step === "ask_life_worry"
+        ? advanceTextStep(
+            state,
+            option.label,
+            "今日はどうなったら少しラクになりそう？",
+            "ask_life_goal",
+            { lifeDraft: { ...state.lifeDraft, currentWorry: option.value } },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_life_goal":
+      return state.step === "ask_life_goal"
+        ? advanceTextStep(
+            state,
+            option.label,
+            "たっちゃんにどんな返し方で話してほしい？",
+            "ask_life_tone",
+            { lifeDraft: { ...state.lifeDraft, goal: option.value } },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_life_tone":
+      if (state.step !== "ask_life_tone") {
+        return { state, effect: { kind: "none" } };
+      }
+      if (
+        option.value === "encouraging_push" &&
+        isHighDistressContext(state.lifeDraft)
+      ) {
+        return { state, effect: { kind: "none" } };
+      }
+      return advanceTextStep(
+        state,
+        option.label,
+        "最後に、背景や補足があれば選んでね。選んだら整理ノートをまとめるよ。",
+        "ask_life_note",
+        { lifeDraft: { ...state.lifeDraft, tone: option.value } },
+      );
+
+    case "set_life_note":
+      return state.step === "ask_life_note"
+        ? beginGenerate(
+            state,
+            option.label,
+            {
+              kind: "life-counselor",
+              request: { ...state.lifeDraft, note: option.value },
+            },
+            null,
+          )
+        : { state, effect: { kind: "none" } };
+
     case "open_custom_input":
       return { state: openCustomInput(state), effect: { kind: "none" } };
 
@@ -1845,6 +2148,32 @@ export function submitCustomInput(
           {
             kind: "automation-engineer",
             request: { ...state.automationDraft, note: validation.value },
+          },
+          null,
+        ),
+      };
+    case "ask_life_worry":
+      return {
+        ok: true,
+        transition: advanceTextStep(
+          state,
+          validation.value,
+          "今日はどうなったら少しラクになりそう？",
+          "ask_life_goal",
+          {
+            lifeDraft: { ...state.lifeDraft, currentWorry: validation.value },
+          },
+        ),
+      };
+    case "ask_life_note":
+      return {
+        ok: true,
+        transition: beginGenerate(
+          state,
+          validation.value,
+          {
+            kind: "life-counselor",
+            request: { ...state.lifeDraft, note: validation.value },
           },
           null,
         ),

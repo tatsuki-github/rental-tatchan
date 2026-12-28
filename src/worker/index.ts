@@ -6,6 +6,12 @@ import {
   validateAutomationEngineerRequest,
 } from "../shared/automation-engineer.ts";
 import {
+  type LifeCounselorNote,
+  type LifeCounselorResponse,
+  buildRuleBasedLifeCounselorNote,
+  validateLifeCounselorRequest,
+} from "../shared/life-counselor.ts";
+import {
   type RunningCoachPlan,
   type RunningCoachResponse,
   buildRuleBasedRunningPlan,
@@ -24,6 +30,7 @@ import {
 } from "../shared/whyly-tutor.ts";
 import { generateAutomationBlueprintWithGemini } from "./automation-engineer-ai.ts";
 import type { GeminiClientOptions } from "./gemini-client.ts";
+import { generateLifeCounselorNoteWithGemini } from "./life-counselor-ai.ts";
 import { generateRunningPlanWithGemini } from "./running-coach-ai.ts";
 import { generateWhylyTutorPlanWithGemini } from "./whyly-tutor-ai.ts";
 
@@ -260,6 +267,20 @@ app.post(
       mode,
       generatedAt,
     ): AutomationEngineerResponse => ({ blueprint, mode, generatedAt }),
+  }),
+);
+
+app.post(
+  "/api/shifts/life-counselor",
+  createShiftHandler({
+    validate: validateLifeCounselorRequest,
+    generateWithAi: generateLifeCounselorNoteWithGemini,
+    buildFallback: buildRuleBasedLifeCounselorNote,
+    buildResponse: (
+      note: LifeCounselorNote,
+      mode,
+      generatedAt,
+    ): LifeCounselorResponse => ({ note, mode, generatedAt }),
   }),
 );
 

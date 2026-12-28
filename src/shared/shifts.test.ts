@@ -19,10 +19,10 @@ describe("shifts domain functions", () => {
     expect(result).not.toBe(SHIFT_ROLES);
   });
 
-  it("exposes all three configured shift roles as available", () => {
+  it("exposes all four configured shift roles as available", () => {
     expect(countShiftsByStatus(SHIFT_ROLES)).toEqual({
-      all: 3,
-      available: 3,
+      all: 4,
+      available: 4,
       coming_soon: 0,
     });
   });
@@ -67,6 +67,9 @@ describe("shifts domain functions", () => {
     );
     expect(findShiftRoleById(SHIFT_ROLES, "automation-engineer")?.title).toBe(
       "仕組み化担当のたっちゃん",
+    );
+    expect(findShiftRoleById(SHIFT_ROLES, "life-counselor")?.title).toBe(
+      "人生相談のたっちゃん",
     );
     expect(findShiftRoleById(SHIFT_ROLES, null)).toBeUndefined();
   });

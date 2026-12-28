@@ -47,6 +47,12 @@ function getOptionKey(option: QuickReplyOption): string {
     case "set_auto_comfort":
     case "set_auto_budget":
     case "set_auto_note":
+    case "set_life_topic":
+    case "set_life_load":
+    case "set_life_worry":
+    case "set_life_goal":
+    case "set_life_tone":
+    case "set_life_note":
       return `${option.kind}-${String(option.value) || "none"}`;
     case "open_custom_input":
     case "retry":

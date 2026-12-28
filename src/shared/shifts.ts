@@ -1,7 +1,8 @@
 export type ShiftRoleId =
   | "running-coach"
   | "whyly-tutor"
-  | "automation-engineer";
+  | "automation-engineer"
+  | "life-counselor";
 
 export type ShiftStatus = "available" | "coming_soon";
 
@@ -58,6 +59,20 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
       "Claude Code / MCP 連携の最小構成アイデア出し",
       "固定費を抑えた Cloudflare Workers 構成の相談",
       "名簿・大会運営など現場業務の省力化設計",
+    ],
+  },
+  {
+    id: "life-counselor",
+    title: "人生相談のたっちゃん",
+    department: "対話・頭の中整理枠",
+    status: "available",
+    summary:
+      "答えを押し付けず、気持ちを温かく受け止めながら「大事にしたい軸・選択肢・小さな一歩」を一緒に整理します。",
+    pricingHint: "1回整理セッション（準備中）",
+    highlights: [
+      "仕事・人間関係・家族・将来不安のモヤモヤ整理",
+      "白黒つけすぎず選べる現実的な選択肢比較",
+      "しんどいときは休養・専門窓口を最優先する安心設計",
     ],
   },
 ] as const;

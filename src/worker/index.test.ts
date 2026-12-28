@@ -4,6 +4,10 @@ import {
   DEFAULT_AUTOMATION_ENGINEER_REQUEST,
 } from "../shared/automation-engineer.ts";
 import {
+  DEFAULT_LIFE_COUNSELOR_REQUEST,
+  type LifeCounselorResponse,
+} from "../shared/life-counselor.ts";
+import {
   DEFAULT_RUNNING_COACH_REQUEST,
   type RunningCoachResponse,
 } from "../shared/running-coach.ts";
@@ -32,18 +36,19 @@ describe("Worker API", () => {
     expect(Number.isNaN(Date.parse(body.timestamp))).toBe(false);
   });
 
-  it("GET /api/shifts returns all three shift roles as available", async () => {
+  it("GET /api/shifts returns all four shift roles as available", async () => {
     const res = await app.request("/api/shifts");
 
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       shifts: ReadonlyArray<{ id: string; status: string }>;
     };
-    expect(body.shifts).toHaveLength(3);
+    expect(body.shifts).toHaveLength(4);
     expect(body.shifts.map((shift) => shift.id)).toEqual([
       "running-coach",
       "whyly-tutor",
       "automation-engineer",
+      "life-counselor",
     ]);
     expect(body.shifts.every((shift) => shift.status === "available")).toBe(
       true,
@@ -135,6 +140,56 @@ describe("Worker API", () => {
     ).toBe("VALIDATION_ERROR");
   });
 
+  it("POST /api/shifts/life-counselor returns structured note and enforces safety hotlines when exhausted", async () => {
+    const normalRes = await app.request("/api/shifts/life-counselor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(DEFAULT_LIFE_COUNSELOR_REQUEST),
+    });
+    expect(normalRes.status).toBe(200);
+    const normalBody = (await normalRes.json()) as LifeCounselorResponse;
+    expect(normalBody.mode).toBe("rule_based");
+    expect(normalBody.note.options.length).toBeGreaterThanOrEqual(2);
+    expect(normalBody.note.safetyNotice).toContain("医療");
+
+    const distressedRes = await app.request("/api/shifts/life-counselor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+        emotionalLoad: "exhausted",
+        tone: "encouraging_push",
+      }),
+    });
+    expect(distressedRes.status).toBe(200);
+    const distressedBody =
+      (await distressedRes.json()) as LifeCounselorResponse;
+    expect(distressedBody.note.safetyNotice).toContain("0120-279-338");
+    expect(distressedBody.note.safetyNotice).toContain("0570-064-556");
+
+    const dvRes = await app.request("/api/shifts/life-counselor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+        currentWorry: "ｄｖで困っている",
+      }),
+    });
+    expect(dvRes.status).toBe(200);
+    const dvBody = (await dvRes.json()) as LifeCounselorResponse;
+    expect(dvBody.note.safetyNotice).toContain("0120-279-338");
+
+    const badRes = await app.request("/api/shifts/life-counselor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+        currentWorry: "",
+      }),
+    });
+    expect(badRes.status).toBe(400);
+  });
+
   it("shares the per-IP rate limit bucket across all shift endpoints", async () => {
     const endpoints = [
       {
@@ -145,6 +200,10 @@ describe("Worker API", () => {
       {
         path: "/api/shifts/automation-engineer",
         body: DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+      },
+      {
+        path: "/api/shifts/life-counselor",
+        body: DEFAULT_LIFE_COUNSELOR_REQUEST,
       },
     ];
 

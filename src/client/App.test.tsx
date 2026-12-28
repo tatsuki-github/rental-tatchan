@@ -11,6 +11,10 @@ import {
   buildRuleBasedAutomationBlueprint,
 } from "../shared/automation-engineer.ts";
 import {
+  type LifeCounselorRequest,
+  buildRuleBasedLifeCounselorNote,
+} from "../shared/life-counselor.ts";
+import {
   type RunningCoachRequest,
   buildRuleBasedRunningPlan,
 } from "../shared/running-coach.ts";
@@ -65,8 +69,8 @@ function advanceRunningToNoteStep() {
   fireEvent.click(screen.getByRole("button", { name: "余裕あり" }));
 }
 
-describe("App (all three shifts in choice-driven chat UI)", () => {
-  it("renders all three shift roles as available on initial greeting", () => {
+describe("App (all four shifts in choice-driven chat UI)", () => {
+  it("renders all four shift roles as available on initial greeting", () => {
     render(<App />);
 
     expect(
@@ -83,6 +87,154 @@ describe("App (all three shifts in choice-driven chat UI)", () => {
         name: /仕組み化担当のたっちゃん.*出勤可能/,
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /人生相談のたっちゃん.*出勤可能/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("runs life-counselor flow with copy, gentler then tiny_step adjustments, and safety notice", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url, init) => {
+        expect(url).toBe("/api/shifts/life-counselor");
+        const body = JSON.parse(String(init?.body)) as LifeCounselorRequest;
+        return new Response(
+          JSON.stringify({
+            note: buildRuleBasedLifeCounselorNote(body),
+            mode: "rule_based",
+            generatedAt: "2026-12-28T12:00:00.000Z",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+    render(<App />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /人生相談のたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "仕事・キャリア" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "迷っていて決断できない" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
+    fireEvent.change(screen.getByLabelText("いま一番ひっかかっていること"), {
+      target: { value: "今の働き方を見直したい" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信する" }));
+    fireEvent.click(screen.getByRole("button", { name: "頭の中を整理したい" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "温かく整理してほしい" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("人生相談たっちゃんの整理ノート"),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole("log")).toHaveTextContent("専門助言ではありません");
+
+    fireEvent.click(screen.getByRole("button", { name: "整理メモをコピー" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "コピーしました" }),
+      ).toBeInTheDocument();
+    });
+    expect(writeText.mock.calls[0]?.[0]).toContain(
+      "【レンタルたっちゃん｜人生相談の整理ノート】",
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "もっと優しく受け止める" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("人生相談たっちゃんの整理ノート"),
+      ).toHaveLength(2);
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "もっと小さな一歩にする" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("人生相談たっちゃんの整理ノート"),
+      ).toHaveLength(3);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(
+      (
+        JSON.parse(
+          String(fetchSpy.mock.calls[1]?.[1]?.body),
+        ) as LifeCounselorRequest
+      ).tone,
+    ).toBe("gentle_empathy");
+    expect(
+      (
+        JSON.parse(
+          String(fetchSpy.mock.calls[2]?.[1]?.body),
+        ) as LifeCounselorRequest
+      ).goal,
+    ).toBe("tiny_step");
+  });
+
+  it("hides encouraging_push and displays hotline numbers for exhausted life-counselor requests", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as LifeCounselorRequest;
+      return new Response(
+        JSON.stringify({
+          note: buildRuleBasedLifeCounselorNote(body),
+          mode: "rule_based",
+          generatedAt: "2026-12-28T12:00:00.000Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    render(<App />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /人生相談のたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "疲れ・燃え尽き" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "かなり疲れていて、限界に近い" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "気力が湧かず、好きだったことにも手が伸びない",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "まずは話を聞いてほしい" }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "少し背中を押してほしい" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "温かく整理してほしい" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("link", { name: "0120-279-338" }),
+      ).toHaveAttribute("href", "tel:0120279338");
+      expect(
+        screen.getByRole("link", { name: "0570-064-556" }),
+      ).toHaveAttribute("href", "tel:0570064556");
+    });
   });
 
   it("still renders coming_soon message safely when a custom coming_soon role is passed", () => {

@@ -4,6 +4,12 @@ import {
   isAutomationBlueprint,
 } from "../shared/automation-engineer.ts";
 import {
+  type LifeCounselorRequest,
+  type LifeCounselorResponse,
+  enforceSafetyNotice,
+  isLifeCounselorNote,
+} from "../shared/life-counselor.ts";
+import {
   type RunningCoachResponse,
   isRunningCoachPlan,
 } from "../shared/running-coach.ts";
@@ -52,6 +58,7 @@ const SHIFT_ENDPOINT_MAP: Readonly<Record<ShiftRoleId, string>> = {
   "running-coach": "/api/shifts/running-coach",
   "whyly-tutor": "/api/shifts/whyly-tutor",
   "automation-engineer": "/api/shifts/automation-engineer",
+  "life-counselor": "/api/shifts/life-counselor",
 };
 
 function extractApiErrorMessages(rawErr: unknown): readonly string[] {
@@ -78,8 +85,25 @@ function extractApiErrorMessages(rawErr: unknown): readonly string[] {
   return [DEFAULT_API_ERROR_MESSAGE];
 }
 
+const ISO_8601_UTC_OR_OFFSET_RE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
 function isIsoTimestamp(value: unknown): value is string {
-  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+  if (typeof value !== "string" || !ISO_8601_UTC_OR_OFFSET_RE.test(value)) {
+    return false;
+  }
+  const parsed = Date.parse(value);
+  if (Number.isNaN(parsed)) {
+    return false;
+  }
+  const [datePart] = value.split("T");
+  const [year, month, day] = (datePart ?? "").split("-").map(Number);
+  const check = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1));
+  return (
+    check.getUTCFullYear() === year &&
+    check.getUTCMonth() === (month ?? 1) - 1 &&
+    check.getUTCDate() === day
+  );
 }
 
 function parseRunningCoachResponse(
@@ -138,6 +162,25 @@ function parseAutomationResponse(
   };
 }
 
+function parseLifeCounselorResponse(
+  value: unknown,
+  request: LifeCounselorRequest,
+): LifeCounselorResponse | null {
+  if (
+    !isRecord(value) ||
+    !isGenerationMode(value.mode) ||
+    !isIsoTimestamp(value.generatedAt) ||
+    !isLifeCounselorNote(value.note)
+  ) {
+    return null;
+  }
+  return {
+    note: enforceSafetyNotice(value.note, request),
+    mode: value.mode,
+    generatedAt: value.generatedAt,
+  };
+}
+
 function parseDeliverable(
   payload: ShiftGenerateEffect,
   rawData: unknown,
@@ -159,6 +202,12 @@ function parseDeliverable(
       const response = parseAutomationResponse(rawData);
       return response
         ? { roleId: "automation-engineer", request: payload.request, response }
+        : null;
+    }
+    case "life-counselor": {
+      const response = parseLifeCounselorResponse(rawData, payload.request);
+      return response
+        ? { roleId: "life-counselor", request: payload.request, response }
         : null;
     }
   }
