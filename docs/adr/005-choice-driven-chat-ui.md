@@ -30,3 +30,4 @@ ADR-003 では、汎用チャット AI との差別化と出力の安定性を�
 ## 関連
 
 - [ADR-003: 1号機「陸上コーチのたっちゃん」MVP の構造化納品とハイブリッド生成設計](003-running-coach-mvp.md)（決定 1 の UI 方式を本 ADR で更新）
+- [ADR-006: 「家庭教師」「仕組み化担当」シフト稼働化と共通ハイブリッド基盤](006-multi-shift-tutor-and-automation.md)（`src/shared/running-coach-chat.ts` を統合版 `src/shared/shift-chat.ts` に発展置換）

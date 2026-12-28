@@ -36,7 +36,7 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
     id: "whyly-tutor",
     title: "家庭教師のたっちゃん",
     department: "学習・思考整理枠",
-    status: "coming_soon",
+    status: "available",
     summary:
       "答えをすぐ教えず、「なぜそうなるのか」の原理と思考のズレを段階的にほどいて腹落ちさせます。",
     pricingHint: "単元パック（買い切り予定）",
@@ -50,7 +50,7 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
     id: "automation-engineer",
     title: "仕組み化担当のたっちゃん",
     department: "AI・開発壁打ち枠",
-    status: "coming_soon",
+    status: "available",
     summary:
       "アナログな地域運営や日々の手作業を、AI・MCP・軽量Webアプリでどう自動化するかを設計します。",
     pricingHint: "1回スポット壁打ち（予定）",

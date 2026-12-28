@@ -1,10 +1,13 @@
 import { useEffect, useRef } from "react";
-import type { ChatMessage } from "../../shared/running-coach-chat.ts";
+import type { ChatDeliverable, ChatMessage } from "../../shared/shift-chat.ts";
+import { AutomationDeliverableCard } from "./AutomationDeliverableCard.tsx";
 import { PlanDeliverableCard } from "./PlanDeliverableCard.tsx";
+import { TutorDeliverableCard } from "./TutorDeliverableCard.tsx";
 
 interface ChatMessageListProps {
   readonly messages: readonly ChatMessage[];
   readonly isGenerating: boolean;
+  readonly generatingText: string;
 }
 
 function CoachAvatar() {
@@ -18,16 +21,33 @@ function CoachAvatar() {
   );
 }
 
+function renderDeliverable(deliverable: ChatDeliverable) {
+  switch (deliverable.roleId) {
+    case "running-coach":
+      return <PlanDeliverableCard response={deliverable.response} />;
+    case "whyly-tutor":
+      return <TutorDeliverableCard response={deliverable.response} />;
+    case "automation-engineer":
+      return <AutomationDeliverableCard response={deliverable.response} />;
+    default: {
+      const exhaustiveCheck: never = deliverable;
+      return exhaustiveCheck;
+    }
+  }
+}
+
 export function ChatMessageList({
   messages,
   isGenerating,
+  generatingText,
 }: ChatMessageListProps) {
   const endRef = useRef<HTMLDivElement | null>(null);
-  const latestPlanRef = useRef<HTMLDivElement | null>(null);
+  const latestDeliverableRef = useRef<HTMLDivElement | null>(null);
   const hasMountedRef = useRef(false);
   const lastMessage = messages.at(-1);
   const lastMessageId = lastMessage?.id;
-  const isLatestPlan = lastMessage?.kind === "plan" && !isGenerating;
+  const isLatestDeliverable =
+    lastMessage?.kind === "deliverable" && !isGenerating;
 
   useEffect(() => {
     if (!hasMountedRef.current) {
@@ -44,13 +64,16 @@ export function ChatMessageList({
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
     const behavior = prefersReducedMotion ? "auto" : "smooth";
 
-    if (isLatestPlan && latestPlanRef.current) {
-      latestPlanRef.current.scrollIntoView?.({ behavior, block: "start" });
+    if (isLatestDeliverable && latestDeliverableRef.current) {
+      latestDeliverableRef.current.scrollIntoView?.({
+        behavior,
+        block: "start",
+      });
       return;
     }
 
     endRef.current?.scrollIntoView?.({ behavior, block: "end" });
-  }, [lastMessageId, isGenerating, isLatestPlan]);
+  }, [lastMessageId, isGenerating, isLatestDeliverable]);
 
   return (
     <div
@@ -127,7 +150,7 @@ export function ChatMessageList({
                 <CoachAvatar />
                 <div className="min-w-0 max-w-[88%] break-words rounded-2xl rounded-tl-sm border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900 shadow-xs sm:max-w-[78%]">
                   <p className="font-bold">
-                    ごめん、うまくメニューを作れなかったよ。
+                    ごめん、うまく作成できなかったよ。
                   </p>
                   <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-rose-800">
                     {message.messages.map((item) => (
@@ -139,16 +162,16 @@ export function ChatMessageList({
             );
           }
 
-          const isLastPlan = message.id === lastMessageId;
+          const isLastDeliverable = message.id === lastMessageId;
           return (
             <div
               key={message.id}
-              ref={isLastPlan ? latestPlanRef : undefined}
+              ref={isLastDeliverable ? latestDeliverableRef : undefined}
               className="flex scroll-mt-4 items-start gap-2.5"
             >
               <CoachAvatar />
               <div className="min-w-0 flex-1">
-                <PlanDeliverableCard response={message.response} />
+                {renderDeliverable(message.deliverable)}
               </div>
             </div>
           );
@@ -166,7 +189,7 @@ export function ChatMessageList({
                 <span className="h-2 w-2 rounded-full bg-emerald-600 motion-safe:animate-bounce [animation-delay:120ms]" />
                 <span className="h-2 w-2 rounded-full bg-emerald-600 motion-safe:animate-bounce [animation-delay:240ms]" />
               </span>
-              <span>たっちゃんが週間メニューを組み立てています...</span>
+              <span>{generatingText}</span>
             </div>
           </div>
         )}

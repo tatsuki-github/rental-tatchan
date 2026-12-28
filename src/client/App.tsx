@@ -1,79 +1,167 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
+  type AutomationEngineerResponse,
+  isAutomationBlueprint,
+} from "../shared/automation-engineer.ts";
+import {
+  type RunningCoachResponse,
+  isRunningCoachPlan,
+} from "../shared/running-coach.ts";
+import {
+  type ChatDeliverable,
   type CopyStatus,
   type QuickReplyOption,
+  type ShiftGenerateEffect,
   applyQuickReply,
   canGoBackOneStep,
   closeCustomInput,
   completeGeneration,
   createInitialChatState,
   failGeneration,
+  formatDeliverableAsText,
+  getCustomInputConfig,
+  getGeneratingStatusText,
   getIntakeProgress,
-  getLatestDeliveredPlan,
+  getLatestDeliverable,
   getQuickReplies,
   goBackOneStep,
   submitCustomInput,
-} from "../shared/running-coach-chat.ts";
+} from "../shared/shift-chat.ts";
 import {
-  type RunningCoachRequest,
-  type RunningCoachResponse,
-  formatPlanAsText,
-  isRunningCoachPlan,
-} from "../shared/running-coach.ts";
+  isGenerationMode,
+  isNonEmptyString,
+  isRecord,
+} from "../shared/shift-common.ts";
 import {
   SHIFT_ROLES,
   type ShiftRole,
+  type ShiftRoleId,
   findShiftRoleById,
 } from "../shared/shifts.ts";
+import {
+  type WhylyTutorResponse,
+  isWhylyTutorPlan,
+} from "../shared/whyly-tutor.ts";
 import { ChatMessageList } from "./components/ChatMessageList.tsx";
 import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
 
 const DEFAULT_API_ERROR_MESSAGE =
-  "メニューの作成に失敗しました。少し時間をおいてお試しください。";
+  "作成に失敗しました。少し時間をおいてお試しください。";
 
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0;
-}
+const SHIFT_ENDPOINT_MAP: Readonly<Record<ShiftRoleId, string>> = {
+  "running-coach": "/api/shifts/running-coach",
+  "whyly-tutor": "/api/shifts/whyly-tutor",
+  "automation-engineer": "/api/shifts/automation-engineer",
+};
 
 function extractApiErrorMessages(rawErr: unknown): readonly string[] {
-  if (typeof rawErr !== "object" || rawErr === null) {
+  if (!isRecord(rawErr)) {
     return [DEFAULT_API_ERROR_MESSAGE];
   }
-  const errorField = (rawErr as { readonly error?: unknown }).error;
-  if (typeof errorField !== "object" || errorField === null) {
+  const errorField = rawErr.error;
+  if (!isRecord(errorField)) {
     return [DEFAULT_API_ERROR_MESSAGE];
   }
-  const errObj = errorField as Record<string, unknown>;
-  if (Array.isArray(errObj.details)) {
+  if (Array.isArray(errorField.details)) {
     const validDetails = Array.from(
       new Set(
-        errObj.details.filter(isNonEmptyString).map((item) => item.trim()),
+        errorField.details.filter(isNonEmptyString).map((item) => item.trim()),
       ),
     );
     if (validDetails.length > 0) {
       return validDetails;
     }
   }
-  if (isNonEmptyString(errObj.message)) {
-    return [errObj.message.trim()];
+  if (isNonEmptyString(errorField.message)) {
+    return [errorField.message.trim()];
   }
   return [DEFAULT_API_ERROR_MESSAGE];
 }
 
-function isRunningCoachResponse(value: unknown): value is RunningCoachResponse {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
+function isIsoTimestamp(value: unknown): value is string {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+
+function parseRunningCoachResponse(
+  value: unknown,
+): RunningCoachResponse | null {
   if (
-    (record.mode !== "ai" && record.mode !== "rule_based") ||
-    typeof record.generatedAt !== "string" ||
-    !isRunningCoachPlan(record.plan)
+    !isRecord(value) ||
+    !isGenerationMode(value.mode) ||
+    !isIsoTimestamp(value.generatedAt) ||
+    !isRunningCoachPlan(value.plan)
   ) {
-    return false;
+    return null;
   }
-  const uniqueDays = new Set(record.plan.weeklyMenu.map((item) => item.day));
-  return uniqueDays.size === record.plan.weeklyMenu.length;
+  const uniqueDays = new Set(value.plan.weeklyMenu.map((item) => item.day));
+  if (uniqueDays.size !== value.plan.weeklyMenu.length) {
+    return null;
+  }
+  return {
+    plan: value.plan,
+    mode: value.mode,
+    generatedAt: value.generatedAt,
+  };
+}
+
+function parseWhylyTutorResponse(value: unknown): WhylyTutorResponse | null {
+  if (
+    !isRecord(value) ||
+    !isGenerationMode(value.mode) ||
+    !isIsoTimestamp(value.generatedAt) ||
+    !isWhylyTutorPlan(value.plan)
+  ) {
+    return null;
+  }
+  return {
+    plan: value.plan,
+    mode: value.mode,
+    generatedAt: value.generatedAt,
+  };
+}
+
+function parseAutomationResponse(
+  value: unknown,
+): AutomationEngineerResponse | null {
+  if (
+    !isRecord(value) ||
+    !isGenerationMode(value.mode) ||
+    !isIsoTimestamp(value.generatedAt) ||
+    !isAutomationBlueprint(value.blueprint)
+  ) {
+    return null;
+  }
+  return {
+    blueprint: value.blueprint,
+    mode: value.mode,
+    generatedAt: value.generatedAt,
+  };
+}
+
+function parseDeliverable(
+  payload: ShiftGenerateEffect,
+  rawData: unknown,
+): ChatDeliverable | null {
+  switch (payload.kind) {
+    case "running-coach": {
+      const response = parseRunningCoachResponse(rawData);
+      return response
+        ? { roleId: "running-coach", request: payload.request, response }
+        : null;
+    }
+    case "whyly-tutor": {
+      const response = parseWhylyTutorResponse(rawData);
+      return response
+        ? { roleId: "whyly-tutor", request: payload.request, response }
+        : null;
+    }
+    case "automation-engineer": {
+      const response = parseAutomationResponse(rawData);
+      return response
+        ? { roleId: "automation-engineer", request: payload.request, response }
+        : null;
+    }
+  }
 }
 
 interface AppProps {
@@ -109,7 +197,9 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
   const selectedRole = findShiftRoleById(roles, chatState.selectedRoleId);
   const intakeProgress = getIntakeProgress(chatState.step);
   const canGoBack = canGoBackOneStep(chatState.step);
+  const customInputConfig = getCustomInputConfig(chatState.step);
   const quickReplies = getQuickReplies(chatState, roles, copyStatus);
+  const generatingText = getGeneratingStatusText(chatState.selectedRoleId);
   const showResetButton =
     chatState.step !== "select_role" || chatState.messages.length > 1;
 
@@ -120,7 +210,7 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
         ? `準備中: ${selectedRole.title}`
         : "待機中";
 
-  const requestPlan = async (request: RunningCoachRequest) => {
+  const requestDeliverable = async (payload: ShiftGenerateEffect) => {
     if (inFlightRef.current) {
       return;
     }
@@ -131,10 +221,10 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
     inFlightRef.current = true;
 
     try {
-      const res = await fetch("/api/shifts/running-coach", {
+      const res = await fetch(SHIFT_ENDPOINT_MAP[payload.kind], {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
+        body: JSON.stringify(payload.request),
         signal: controller.signal,
       });
 
@@ -158,16 +248,17 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
         return;
       }
 
-      if (!isRunningCoachResponse(rawData)) {
+      const deliverable = parseDeliverable(payload, rawData);
+      if (!deliverable) {
         setChatState((prev) =>
           failGeneration(prev, [
-            "メニューデータの受け取りに失敗しました。少し時間をおいてお試しください。",
+            "データの受け取りに失敗しました。少し時間をおいてお試しください。",
           ]),
         );
         return;
       }
 
-      setChatState((prev) => completeGeneration(prev, rawData));
+      setChatState((prev) => completeGeneration(prev, deliverable));
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") {
         return;
@@ -188,9 +279,9 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
     }
   };
 
-  const handleCopyLatestPlan = async () => {
-    const latestPlan = getLatestDeliveredPlan(stateRef.current.messages);
-    if (!latestPlan) {
+  const handleCopyLatestDeliverable = async () => {
+    const latest = getLatestDeliverable(stateRef.current.messages);
+    if (!latest) {
       return;
     }
 
@@ -198,10 +289,7 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
     const token = copyTokenRef.current;
 
     try {
-      const text = formatPlanAsText(
-        latestPlan.request,
-        latestPlan.response.plan,
-      );
+      const text = formatDeliverableAsText(latest.deliverable);
       await navigator.clipboard.writeText(text);
       if (isMountedRef.current && copyTokenRef.current === token) {
         setCopyStatus("copied");
@@ -219,7 +307,7 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
       return;
     }
 
-    if (option.kind !== "copy_plan") {
+    if (option.kind !== "copy_deliverable") {
       copyTokenRef.current += 1;
       setCopyStatus("idle");
     }
@@ -231,9 +319,9 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
     setCustomError(null);
 
     if (transition.effect.kind === "generate") {
-      void requestPlan(transition.effect.request);
-    } else if (transition.effect.kind === "copy_plan") {
-      void handleCopyLatestPlan();
+      void requestDeliverable(transition.effect.payload);
+    } else if (transition.effect.kind === "copy_deliverable") {
+      void handleCopyLatestDeliverable();
     }
   };
 
@@ -263,7 +351,7 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
     setCopyStatus("idle");
 
     if (submission.transition.effect.kind === "generate") {
-      void requestPlan(submission.transition.effect.request);
+      void requestDeliverable(submission.transition.effect.payload);
     }
   };
 
@@ -326,6 +414,7 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
       <ChatMessageList
         messages={chatState.messages}
         isGenerating={chatState.step === "generating"}
+        generatingText={generatingText}
       />
 
       {chatState.step === "error" && chatState.lastError.length > 0 && (
@@ -339,6 +428,7 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
         options={quickReplies}
         intakeProgress={intakeProgress}
         canGoBack={canGoBack}
+        customInputConfig={customInputConfig}
         isCustomInputOpen={chatState.isCustomInputOpen}
         customInputValue={customInput}
         customInputError={customError}

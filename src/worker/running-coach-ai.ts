@@ -5,9 +5,14 @@ import {
   type RunningCoachRequest,
   isRunningCoachPlan,
 } from "../shared/running-coach.ts";
+import {
+  DEFAULT_GEMINI_MODEL,
+  type GeminiClientOptions,
+  callGeminiJson,
+} from "./gemini-client.ts";
 
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-const GEMINI_TIMEOUT_MS = 15_000;
+export { DEFAULT_GEMINI_MODEL };
+export type GeminiCoachOptions = GeminiClientOptions;
 
 const CATEGORY_LABELS: Record<RunnerCategory, string> = {
   middle_school: "中学生",
@@ -20,23 +25,6 @@ const FATIGUE_LABELS: Record<FatigueLevel, string> = {
   moderate: "ふつう",
   high: "疲れ気味",
 };
-
-export interface GeminiCoachOptions {
-  readonly apiKey: string;
-  readonly model?: string;
-  readonly fetchImpl?: typeof fetch;
-  readonly timeoutMs?: number;
-}
-
-interface GeminiResponseBody {
-  readonly candidates?: ReadonlyArray<{
-    readonly content?: {
-      readonly parts?: ReadonlyArray<{
-        readonly text?: string;
-      }>;
-    };
-  }>;
-}
 
 function buildCoachPrompt(input: RunningCoachRequest): string {
   const noteSection =
@@ -78,60 +66,9 @@ function buildCoachPrompt(input: RunningCoachRequest): string {
   ].join("\n");
 }
 
-function extractJsonText(rawText: string): string {
-  const trimmed = rawText.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return fenced?.[1]?.trim() ?? trimmed;
-}
-
-export async function generateRunningPlanWithGemini(
+export function generateRunningPlanWithGemini(
   input: RunningCoachRequest,
   options: GeminiCoachOptions,
 ): Promise<RunningCoachPlan | null> {
-  const fetchFn = options.fetchImpl ?? fetch;
-  const model = options.model?.trim() || DEFAULT_GEMINI_MODEL;
-  const timeoutMs = options.timeoutMs ?? GEMINI_TIMEOUT_MS;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    const response = await fetchFn(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": options.apiKey,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: buildCoachPrompt(input) }],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.4,
-        },
-      }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      return null;
-    }
-
-    const body = (await response.json()) as GeminiResponseBody;
-    const rawText = body.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (typeof rawText !== "string" || rawText.trim().length === 0) {
-      return null;
-    }
-
-    const parsed: unknown = JSON.parse(extractJsonText(rawText));
-    return isRunningCoachPlan(parsed) ? parsed : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  return callGeminiJson(buildCoachPrompt(input), isRunningCoachPlan, options);
 }

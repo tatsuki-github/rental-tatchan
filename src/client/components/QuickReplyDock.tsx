@@ -2,19 +2,17 @@ import { type FormEvent, useEffect, useRef } from "react";
 import type {
   ChatStep,
   CopyStatus,
+  CustomInputConfig,
   IntakeProgress,
   QuickReplyOption,
-} from "../../shared/running-coach-chat.ts";
-import {
-  MAX_CURRENT_LEVEL_LENGTH,
-  MAX_NOTE_LENGTH,
-} from "../../shared/running-coach.ts";
+} from "../../shared/shift-chat.ts";
 
 interface QuickReplyDockProps {
   readonly step: ChatStep;
   readonly options: readonly QuickReplyOption[];
   readonly intakeProgress: IntakeProgress | null;
   readonly canGoBack: boolean;
+  readonly customInputConfig: CustomInputConfig | null;
   readonly isCustomInputOpen: boolean;
   readonly customInputValue: string;
   readonly customInputError: string | null;
@@ -31,22 +29,30 @@ function getOptionKey(option: QuickReplyOption): string {
     case "select_role":
       return `select_role-${option.roleId}`;
     case "set_category":
-      return `set_category-${option.value}`;
     case "set_distance":
-      return `set_distance-${option.value}`;
     case "set_level":
-      return `set_level-${option.value}`;
     case "set_sessions":
-      return `set_sessions-${option.value}`;
     case "set_fatigue":
-      return `set_fatigue-${option.value}`;
     case "set_note":
-      return `set_note-${option.value || "none"}`;
+    case "set_tutor_grade":
+    case "set_tutor_subject":
+    case "set_tutor_topic":
+    case "set_tutor_stuck":
+    case "set_tutor_style":
+    case "set_tutor_note":
+    case "set_auto_domain":
+    case "set_auto_scale":
+    case "set_auto_tool":
+    case "set_auto_pain":
+    case "set_auto_comfort":
+    case "set_auto_budget":
+    case "set_auto_note":
+      return `${option.kind}-${String(option.value) || "none"}`;
     case "open_custom_input":
     case "retry":
-    case "copy_plan":
-    case "make_lighter":
-    case "restart_coach":
+    case "copy_deliverable":
+    case "adjust_deliverable":
+    case "restart_role":
     case "back_to_roles":
       return option.kind;
     default: {
@@ -60,7 +66,7 @@ function getOptionButtonClass(option: QuickReplyOption): string {
   const base =
     "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 py-2 text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700";
 
-  if (option.kind === "copy_plan" || option.kind === "retry") {
+  if (option.kind === "copy_deliverable" || option.kind === "retry") {
     return `${base} border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800`;
   }
 
@@ -80,6 +86,7 @@ export function QuickReplyDock({
   options,
   intakeProgress,
   canGoBack,
+  customInputConfig,
   isCustomInputOpen,
   customInputValue,
   customInputError,
@@ -96,17 +103,20 @@ export function QuickReplyDock({
   const prevCustomOpenRef = useRef(false);
   const prevStepRef = useRef<ChatStep>(step);
 
+  const hasCustomConfig = customInputConfig !== null;
+  const isMultiline = customInputConfig?.multiline ?? false;
+
   useEffect(() => {
     const wasOpen = prevCustomOpenRef.current;
     const sameStep = prevStepRef.current === step;
     prevCustomOpenRef.current = isCustomInputOpen;
     prevStepRef.current = step;
 
-    if (isCustomInputOpen) {
-      if (step === "ask_level") {
-        inputRef.current?.focus();
-      } else if (step === "ask_note") {
+    if (isCustomInputOpen && hasCustomConfig) {
+      if (isMultiline) {
         textareaRef.current?.focus();
+      } else {
+        inputRef.current?.focus();
       }
       return;
     }
@@ -114,16 +124,7 @@ export function QuickReplyDock({
     if (wasOpen && sameStep) {
       customTriggerRef.current?.focus();
     }
-  }, [isCustomInputOpen, step]);
-
-  const isLevelInput = step === "ask_level";
-  const maxLength = isLevelInput ? MAX_CURRENT_LEVEL_LENGTH : MAX_NOTE_LENGTH;
-  const inputLabel = isLevelInput
-    ? "現在の走力（タイムや普段のペース）"
-    : "ひとこと相談の内容";
-  const placeholder = isLevelInput
-    ? "例: 3000m 10分30秒 / 普段ジョグはキロ5分30秒"
-    : "例: 2週間後に記録会がある / 最近ふくらはぎが少し張り気味";
+  }, [isCustomInputOpen, step, hasCustomConfig, isMultiline]);
 
   return (
     <section
@@ -133,51 +134,51 @@ export function QuickReplyDock({
       <div className="mx-auto w-full max-w-3xl">
         {step === "generating" ? (
           <div className="flex items-center justify-center py-2.5 text-sm font-medium text-stone-600">
-            メニューを作成中です。そのまま少しだけお待ちください...
+            作成中です。そのまま少しだけお待ちください...
           </div>
-        ) : isCustomInputOpen ? (
+        ) : isCustomInputOpen && customInputConfig ? (
           <form onSubmit={onCustomInputSubmit} className="space-y-3" noValidate>
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="chat-custom-input"
                 className="text-sm font-bold text-stone-900"
               >
-                {inputLabel}
+                {customInputConfig.label}
               </label>
               <span className="shrink-0 text-xs font-medium text-stone-500">
-                {customInputValue.length}/{maxLength}
+                {customInputValue.length}/{customInputConfig.maxLength}
               </span>
             </div>
 
-            {isLevelInput ? (
-              <input
-                ref={inputRef}
-                id="chat-custom-input"
-                type="text"
-                value={customInputValue}
-                maxLength={maxLength}
-                aria-invalid={customInputError !== null}
-                aria-describedby={
-                  customInputError !== null ? "chat-custom-error" : undefined
-                }
-                onChange={(event) => onCustomInputChange(event.target.value)}
-                placeholder={placeholder}
-                className="block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 sm:text-sm"
-              />
-            ) : (
+            {customInputConfig.multiline ? (
               <textarea
                 ref={textareaRef}
                 id="chat-custom-input"
                 rows={2}
                 value={customInputValue}
-                maxLength={maxLength}
+                maxLength={customInputConfig.maxLength}
                 aria-invalid={customInputError !== null}
                 aria-describedby={
                   customInputError !== null ? "chat-custom-error" : undefined
                 }
                 onChange={(event) => onCustomInputChange(event.target.value)}
-                placeholder={placeholder}
+                placeholder={customInputConfig.placeholder}
                 className="block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 sm:text-sm"
+              />
+            ) : (
+              <input
+                ref={inputRef}
+                id="chat-custom-input"
+                type="text"
+                value={customInputValue}
+                maxLength={customInputConfig.maxLength}
+                aria-invalid={customInputError !== null}
+                aria-describedby={
+                  customInputError !== null ? "chat-custom-error" : undefined
+                }
+                onChange={(event) => onCustomInputChange(event.target.value)}
+                placeholder={customInputConfig.placeholder}
+                className="block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 sm:text-sm"
               />
             )}
 
@@ -190,6 +191,10 @@ export function QuickReplyDock({
                 {customInputError}
               </p>
             )}
+
+            <p className="text-xs text-stone-600">
+              ※ 氏名や連絡先などの個人情報は入力しないでください。
+            </p>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
@@ -272,6 +277,12 @@ export function QuickReplyDock({
                 </button>
               ))}
             </div>
+
+            {copyStatus === "copied" && step === "delivered" && (
+              <p aria-live="polite" className="sr-only">
+                クリップボードにコピーしました。
+              </p>
+            )}
 
             {copyStatus === "failed" && step === "delivered" && (
               <p role="alert" className="text-xs font-medium text-rose-700">

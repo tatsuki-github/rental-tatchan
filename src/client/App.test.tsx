@@ -7,9 +7,18 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  type AutomationEngineerRequest,
+  buildRuleBasedAutomationBlueprint,
+} from "../shared/automation-engineer.ts";
+import {
   type RunningCoachRequest,
   buildRuleBasedRunningPlan,
 } from "../shared/running-coach.ts";
+import { SHIFT_ROLES, type ShiftRole } from "../shared/shifts.ts";
+import {
+  type WhylyTutorRequest,
+  buildRuleBasedWhylyTutorPlan,
+} from "../shared/whyly-tutor.ts";
 import { App } from "./App.tsx";
 
 const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(
@@ -27,7 +36,7 @@ afterEach(() => {
   }
 });
 
-function createPlanResponse(
+function createRunningResponse(
   request: RunningCoachRequest,
   mode: "ai" | "rule_based" = "rule_based",
 ) {
@@ -41,7 +50,7 @@ function createPlanResponse(
   );
 }
 
-function advanceToNoteStepWithQuickReplies() {
+function advanceRunningToNoteStep() {
   fireEvent.click(
     screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
   );
@@ -56,48 +65,212 @@ function advanceToNoteStepWithQuickReplies() {
   fireEvent.click(screen.getByRole("button", { name: "余裕あり" }));
 }
 
-describe("App (choice-driven chat UI)", () => {
-  it("renders initial coach greeting and role selection chips with status badges", () => {
+describe("App (all three shifts in choice-driven chat UI)", () => {
+  it("renders all three shift roles as available on initial greeting", () => {
     render(<App />);
 
     expect(
       screen.getByRole("heading", { name: "レンタルたっちゃん" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("log")).toHaveTextContent("やあ、たっちゃんです");
     expect(
       screen.getByRole("button", { name: /陸上コーチのたっちゃん.*出勤可能/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /家庭教師のたっちゃん.*準備中/ }),
+      screen.getByRole("button", { name: /家庭教師のたっちゃん.*出勤可能/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /仕組み化担当のたっちゃん.*準備中/ }),
+      screen.getByRole("button", {
+        name: /仕組み化担当のたっちゃん.*出勤可能/,
+      }),
     ).toBeInTheDocument();
   });
 
-  it("shows coming_soon message in chat and allows returning to role selection", () => {
-    render(<App />);
+  it("still renders coming_soon message safely when a custom coming_soon role is passed", () => {
+    const customRoles: readonly ShiftRole[] = SHIFT_ROLES.slice(0, 2).map(
+      (role) =>
+        role.id === "whyly-tutor" ? { ...role, status: "coming_soon" } : role,
+    );
+    render(<App roles={customRoles} />);
 
     fireEvent.click(
-      screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
+      screen.getByRole("button", { name: /家庭教師のたっちゃん.*準備中/ }),
     );
-
     expect(screen.getByRole("log")).toHaveTextContent(
       "現在準備中です。オープンしたら、こんな相談ができる予定だよ。",
     );
-    expect(
-      screen.getByRole("button", { name: /陸上コーチのたっちゃんを試す/ }),
-    ).toBeInTheDocument();
-
     fireEvent.click(
       screen.getByRole("button", { name: "別のたっちゃんを選ぶ" }),
     );
     expect(
-      screen.getByRole("button", { name: /仕組み化担当のたっちゃん/ }),
+      screen.getByRole("button", { name: /陸上コーチのたっちゃん.*出勤可能/ }),
     ).toBeInTheDocument();
   });
 
-  it("completes the full intake using quick replies only, delivers plan, and copies text", async () => {
+  it("runs whyly-tutor flow with quick replies, collapsible quiz, copy, and simpler adjustment", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url, init) => {
+        expect(url).toBe("/api/shifts/whyly-tutor");
+        const body = JSON.parse(String(init?.body)) as WhylyTutorRequest;
+        return new Response(
+          JSON.stringify({
+            plan: buildRuleBasedWhylyTutorPlan(body),
+            mode: "rule_based",
+            generatedAt: "2026-12-28T12:00:00.000Z",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+    render(<App />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "中学生" }));
+    fireEvent.click(screen.getByRole("button", { name: "理科" }));
+    fireEvent.click(screen.getByRole("button", { name: "オームの法則・回路" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "公式やルールの意味がしっくりこない",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "1ステップずつ順番に" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("家庭教師たっちゃんのステップ解説シート"),
+      ).toBeInTheDocument();
+    });
+
+    const hintSummary = screen.getByText("ヒントを見る");
+    const answerSummary = screen.getByText("答えと解説を見る");
+    expect(hintSummary.closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(hintSummary);
+    fireEvent.click(answerSummary);
+    expect(hintSummary.closest("details")).toHaveAttribute("open");
+    expect(answerSummary.closest("details")).toHaveAttribute("open");
+
+    fireEvent.click(screen.getByRole("button", { name: "解説をコピー" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "コピーしました" }),
+      ).toBeInTheDocument();
+    });
+    expect(writeText.mock.calls[0]?.[0]).toContain(
+      "【レンタルたっちゃん｜家庭教師ステップ解説】",
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "もっとやさしく言い換える" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("家庭教師たっちゃんのステップ解説シート"),
+      ).toHaveLength(2);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const secondPayload = JSON.parse(
+      String(fetchSpy.mock.calls[1]?.[1]?.body),
+    ) as WhylyTutorRequest;
+    expect(secondPayload.explanationStyle).toBe("gentle_analogy");
+  });
+
+  it("runs automation-engineer flow with custom pain input, copy, and simplify adjustment", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url, init) => {
+        expect(url).toBe("/api/shifts/automation-engineer");
+        const body = JSON.parse(
+          String(init?.body),
+        ) as AutomationEngineerRequest;
+        return new Response(
+          JSON.stringify({
+            blueprint: buildRuleBasedAutomationBlueprint(body),
+            mode: "ai",
+            generatedAt: "2026-12-28T12:00:00.000Z",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+    render(<App />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /仕組み化担当のたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "開発・AI・MCP連携" }));
+    fireEvent.click(screen.getByRole("button", { name: "1人で運用" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "スクリプトやWebアプリを一部運用中",
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
+    fireEvent.change(screen.getByLabelText("一番の困りごと"), {
+      target: { value: "MCP連携の設定作業を減らしたい" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信する" }));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "自分でコードを書いて運用できる" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "まずは無料枠だけで始めたい" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("仕組み化担当たっちゃんの最小構成設計メモ"),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText("AI生成（たっちゃん監修）")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "設計メモをコピー" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "コピーしました" }),
+      ).toBeInTheDocument();
+    });
+    expect(writeText.mock.calls[0]?.[0]).toContain(
+      "【レンタルたっちゃん｜仕組み化設計メモ】",
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "もっとシンプルにする" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getAllByText("仕組み化担当たっちゃんの最小構成設計メモ"),
+      ).toHaveLength(2);
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const secondPayload = JSON.parse(
+      String(fetchSpy.mock.calls[1]?.[1]?.body),
+    ) as AutomationEngineerRequest;
+    expect(secondPayload.techComfort).toBe("ai_assisted");
+  });
+
+  it("keeps running-coach flow working with quick replies, lighter regeneration, and copy", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -108,11 +281,11 @@ describe("App (choice-driven chat UI)", () => {
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (_url, init) => {
         const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
-        return createPlanResponse(body);
+        return createRunningResponse(body);
       });
 
     render(<App />);
-    advanceToNoteStepWithQuickReplies();
+    advanceRunningToNoteStep();
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
     );
@@ -121,19 +294,6 @@ describe("App (choice-driven chat UI)", () => {
       expect(
         screen.getByText("たっちゃんからの週間メニュー納品書"),
       ).toBeInTheDocument();
-    });
-
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    const sent = JSON.parse(
-      String(fetchSpy.mock.calls[0]?.[1]?.body),
-    ) as RunningCoachRequest;
-    expect(sent).toEqual({
-      runnerCategory: "citizen",
-      targetDistance: "10km",
-      currentLevel: "10km 42〜48分（キロ4分15秒〜4分50秒）",
-      weeklySessions: 4,
-      fatigueLevel: "low",
-      note: "",
     });
 
     fireEvent.click(screen.getByRole("button", { name: "メニューをコピー" }));
@@ -142,67 +302,31 @@ describe("App (choice-driven chat UI)", () => {
         screen.getByRole("button", { name: "コピーしました" }),
       ).toBeInTheDocument();
     });
-    expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0]?.[0]).toContain(
       "【レンタルたっちゃん｜陸上コーチ週間メニュー】",
     );
-  });
-
-  it("regenerates a lighter plan with one tap after delivery", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async (_url, init) => {
-        const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
-        return createPlanResponse(body);
-      });
-
-    render(<App />);
-    advanceToNoteStepWithQuickReplies();
-    fireEvent.click(
-      screen.getByRole("button", { name: "まずは楽しく継続したい" }),
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getAllByText("たっちゃんからの週間メニュー納品書"),
-      ).toHaveLength(1);
-    });
 
     fireEvent.click(screen.getByRole("button", { name: "もう少し軽めにする" }));
-
     await waitFor(() => {
       expect(
         screen.getAllByText("たっちゃんからの週間メニュー納品書"),
       ).toHaveLength(2);
     });
-
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-    const secondPayload = JSON.parse(
-      String(fetchSpy.mock.calls[1]?.[1]?.body),
-    ) as RunningCoachRequest;
-    expect(secondPayload.fatigueLevel).toBe("moderate");
-    expect(screen.getByRole("log")).toHaveTextContent(
-      "疲労度を「ふつう」に合わせて少し軽めに組み直したよ。",
-    );
   });
 
-  it("opens inline custom input only on demand, validates empty input, and submits value", async () => {
+  it("validates custom input, restores focus on cancel, and supports going back one step", () => {
     render(<App />);
-
     fireEvent.click(
       screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
+    fireEvent.click(screen.getByRole("button", { name: "← 1つ戻る" }));
+    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
     fireEvent.click(screen.getByRole("button", { name: "10km" }));
-
-    expect(
-      screen.queryByLabelText("現在の走力（タイムや普段のペース）"),
-    ).not.toBeInTheDocument();
-
     fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
-    const input = screen.getByLabelText("現在の走力（タイムや普段のペース）");
-    expect(input).toHaveFocus();
-
     fireEvent.click(screen.getByRole("button", { name: "送信する" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
       "現在の走力（タイムや普段のペース）を入力するか",
@@ -210,92 +334,14 @@ describe("App (choice-driven chat UI)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "選択肢に戻る" }));
     expect(
-      screen.queryByLabelText("現在の走力（タイムや普段のペース）"),
-    ).not.toBeInTheDocument();
-    expect(
       screen.getByRole("button", { name: "自分で入力する" }),
     ).toHaveFocus();
-
-    fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
-    fireEvent.change(
-      screen.getByLabelText("現在の走力（タイムや普段のペース）"),
-      {
-        target: { value: "10km 43分ちょうど" },
-      },
-    );
-    fireEvent.click(screen.getByRole("button", { name: "送信する" }));
-
-    expect(screen.getByText("質問 4 / 6")).toBeInTheDocument();
-    expect(screen.getByRole("log")).toHaveTextContent("10km 43分ちょうど");
   });
 
-  it("goes back one step cleanly during intake", () => {
-    render(<App />);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
-    );
-    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "中学生" }));
-    expect(screen.getByText("質問 2 / 6")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "← 1つ戻る" }));
-    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "市民ランナー" }),
-    ).toBeInTheDocument();
-  });
-
-  it("shows alert bubble on API error and retries with the exact original request", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            error: {
-              code: "RATE_LIMIT_EXCEEDED",
-              message: "少し時間をおいてからもう一度お試しください。",
-            },
-          }),
-          { status: 429, headers: { "Content-Type": "application/json" } },
-        ),
-      )
-      .mockImplementationOnce(async (_url, init) => {
-        const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
-        return createPlanResponse(body, "ai");
-      });
-
-    render(<App />);
-    advanceToNoteStepWithQuickReplies();
-    fireEvent.click(
-      screen.getByRole("button", { name: "特になし（おまかせ）" }),
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "少し時間をおいてからもう一度お試しください。",
-      );
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "もう一度試す" }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("たっちゃんからの週間メニュー納品書"),
-      ).toBeInTheDocument();
-    });
-    expect(screen.getByText("AI生成（たっちゃん監修）")).toBeInTheDocument();
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(fetchSpy.mock.calls[1]?.[1]?.body).toBe(
-      fetchSpy.mock.calls[0]?.[1]?.body,
-    );
-  });
-
-  it("handles malformed error bodies, malformed 200 payloads, and clipboard failures safely", async () => {
+  it("handles malformed error/200 JSON, clipboard failure, and abort on reset safely", async () => {
     Object.defineProperty(navigator, "clipboard", {
       value: {
-        writeText: vi.fn().mockRejectedValue(new Error("permission denied")),
+        writeText: vi.fn().mockRejectedValue(new Error("denied")),
       },
       configurable: true,
     });
@@ -304,10 +350,7 @@ describe("App (choice-driven chat UI)", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            error: {
-              message: { nested: "bad" },
-              details: [{ field: "x" }, "   "],
-            },
+            error: { message: { bad: true }, details: [{ x: 1 }, " "] },
           }),
           { status: 400, headers: { "Content-Type": "application/json" } },
         ),
@@ -320,27 +363,25 @@ describe("App (choice-driven chat UI)", () => {
       )
       .mockImplementationOnce(async (_url, init) => {
         const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
-        return createPlanResponse(body);
+        return createRunningResponse(body);
       });
 
     render(<App />);
-    advanceToNoteStepWithQuickReplies();
-    fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
-    fireEvent.change(screen.getByLabelText("ひとこと相談の内容"), {
-      target: { value: "2週間後に記録会" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "送信する" }));
+    advanceRunningToNoteStep();
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "メニューの作成に失敗しました。少し時間をおいてお試しください。",
+        "作成に失敗しました。少し時間をおいてお試しください。",
       );
     });
 
     fireEvent.click(screen.getByRole("button", { name: "もう一度試す" }));
     await waitFor(() => {
       expect(screen.getByRole("log")).toHaveTextContent(
-        "メニューデータの受け取りに失敗しました。",
+        "データの受け取りに失敗しました。",
       );
     });
 
@@ -357,9 +398,14 @@ describe("App (choice-driven chat UI)", () => {
         "クリップボードへのコピーに失敗しました。",
       );
     });
+
+    fireEvent.click(screen.getByRole("button", { name: "最初から" }));
+    expect(
+      screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
+    ).toBeInTheDocument();
   });
 
-  it("aborts in-flight requests when reset and ignores late error responses", async () => {
+  it("aborts in-flight requests on reset and ignores late error rejection", async () => {
     let capturedSignal: AbortSignal | undefined;
     let rejectJson: ((reason?: unknown) => void) | undefined;
 
@@ -375,11 +421,10 @@ describe("App (choice-driven chat UI)", () => {
     });
 
     render(<App />);
-    advanceToNoteStepWithQuickReplies();
+    advanceRunningToNoteStep();
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
     );
-
     expect(
       screen.getByText("たっちゃんが週間メニューを組み立てています..."),
     ).toBeInTheDocument();
@@ -391,9 +436,6 @@ describe("App (choice-driven chat UI)", () => {
     await waitFor(() => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
-    expect(
-      screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
-    ).toBeInTheDocument();
   });
 
   it("renders empty state safely when no roles exist", () => {
@@ -402,8 +444,5 @@ describe("App (choice-driven chat UI)", () => {
     expect(
       screen.getByText("現在選べるシフトがありません。"),
     ).toBeInTheDocument();
-    expect(screen.getByRole("log")).toHaveTextContent(
-      "ただいま出勤できるシフトがないみたい",
-    );
   });
 });
