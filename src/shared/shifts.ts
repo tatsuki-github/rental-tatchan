@@ -1,0 +1,111 @@
+export type ShiftRoleId =
+  | "running-coach"
+  | "whyly-tutor"
+  | "automation-engineer";
+
+export type ShiftStatus = "available" | "coming_soon";
+
+export type ShiftFilter = "all" | ShiftStatus;
+
+export interface ShiftRole {
+  readonly id: ShiftRoleId;
+  readonly title: string;
+  readonly department: string;
+  readonly status: ShiftStatus;
+  readonly summary: string;
+  readonly pricingHint: string;
+  readonly highlights: readonly string[];
+}
+
+export const SHIFT_ROLES: readonly ShiftRole[] = [
+  {
+    id: "running-coach",
+    title: "陸上コーチのたっちゃん",
+    department: "ランニング・部活指導枠",
+    status: "available",
+    summary:
+      "追い込みすぎず、長く楽しく伸ばす方針で練習メニューやレース調整を一緒に組み立てます。",
+    pricingHint: "お試し相談チケット（準備中）",
+    highlights: [
+      "目標タイムと疲労度に合わせた週間メニュー設計",
+      "中学生・市民ランナー向けの無理のない継続アドバイス",
+      "Garmin データの見方とペース配分の壁打ち",
+    ],
+  },
+  {
+    id: "whyly-tutor",
+    title: "家庭教師のたっちゃん",
+    department: "学習・思考整理枠",
+    status: "coming_soon",
+    summary:
+      "答えをすぐ教えず、「なぜそうなるのか」の原理と思考のズレを段階的にほどいて腹落ちさせます。",
+    pricingHint: "単元パック（買い切り予定）",
+    highlights: [
+      "つまずきの原因をピンポイントで言語化",
+      "中学生向けの対話型ステップ解説",
+      "丸暗記に頼らない納得ベースの確認問題",
+    ],
+  },
+  {
+    id: "automation-engineer",
+    title: "仕組み化担当のたっちゃん",
+    department: "AI・開発壁打ち枠",
+    status: "coming_soon",
+    summary:
+      "アナログな地域運営や日々の手作業を、AI・MCP・軽量Webアプリでどう自動化するかを設計します。",
+    pricingHint: "1回スポット壁打ち（予定）",
+    highlights: [
+      "Claude Code / MCP 連携の最小構成アイデア出し",
+      "固定費を抑えた Cloudflare Workers 構成の相談",
+      "名簿・大会運営など現場業務の省力化設計",
+    ],
+  },
+] as const;
+
+export function filterShiftRoles(
+  roles: readonly ShiftRole[],
+  filter: ShiftFilter,
+): readonly ShiftRole[] {
+  switch (filter) {
+    case "all":
+      return [...roles];
+    case "available":
+    case "coming_soon":
+      return roles.filter((role) => role.status === filter);
+    default: {
+      const exhaustiveCheck: never = filter;
+      return exhaustiveCheck;
+    }
+  }
+}
+
+export function countShiftsByStatus(
+  roles: readonly ShiftRole[],
+): Readonly<Record<ShiftFilter, number>> {
+  let available = 0;
+  let comingSoon = 0;
+
+  for (const role of roles) {
+    if (role.status === "available") {
+      available += 1;
+    } else {
+      comingSoon += 1;
+    }
+  }
+
+  return {
+    all: roles.length,
+    available,
+    coming_soon: comingSoon,
+  };
+}
+
+export function findShiftRoleById(
+  roles: readonly ShiftRole[],
+  id: ShiftRoleId | null,
+): ShiftRole | undefined {
+  if (id === null) {
+    return undefined;
+  }
+  return roles.find((role) => role.id === id);
+}
