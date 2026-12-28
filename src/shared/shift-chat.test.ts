@@ -604,4 +604,28 @@ describe("shift-chat unified state machine", () => {
       ).state.step,
     ).toBe("select_role");
   });
+
+  it("uses Tatsuki's calm polite-casual tone across initial greeting and all four role entries", () => {
+    const initial = createInitialChatState(SHIFT_ROLES);
+    const firstMsg = initial.messages[0];
+    expect(firstMsg?.kind).toBe("text");
+    if (firstMsg?.kind === "text") {
+      expect(firstMsg.text).toContain("こんにちは、たっちゃんです。");
+      expect(firstMsg.text).not.toContain("やあ");
+    }
+
+    for (const role of SHIFT_ROLES) {
+      const next = applyQuickReply(
+        initial,
+        { kind: "select_role", label: role.title, roleId: role.id },
+        SHIFT_ROLES,
+      ).state;
+      const greeting = next.messages.at(-1);
+      expect(greeting?.kind).toBe("text");
+      if (greeting?.kind === "text") {
+        expect(greeting.text).not.toContain("了解！");
+        expect(greeting.text).not.toContain("やあ");
+      }
+    }
+  });
 });

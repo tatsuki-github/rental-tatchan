@@ -747,9 +747,9 @@ function appendMessages(
 
 function getRolePromptText(roles: readonly ShiftRole[]): string {
   if (roles.length === 0) {
-    return "やあ、たっちゃんです。ただいま出勤できるシフトがないみたい。また少し時間をおいて覗いてね。";
+    return "こんにちは、たっちゃんです。今は出勤できるシフトがないみたいです。少し時間をおいてまた覗いてみてください。";
   }
-  return "やあ、たっちゃんです。今日はどの枠で雇ってみる？下のボタンから選ぶだけで始められるよ。";
+  return "こんにちは、たっちゃんです。今日はどの枠で話しましょうか？下のボタンから選んでもらえれば、そのまま始められます。";
 }
 
 function getRoleEntry(roleId: ShiftRoleId): {
@@ -761,25 +761,25 @@ function getRoleEntry(roleId: ShiftRoleId): {
       return {
         step: "ask_category",
         greeting:
-          "了解！『追い込みすぎず、長く伸ばす』週間メニューを一緒に作るね。まず、今の区分はどれ？",
+          "わかりました。追い込みすぎず、長く楽しく伸ばせる週間メニューを一緒に組み立てましょう。まず、今の区分はどれですかね？",
       };
     case "whyly-tutor":
       return {
         step: "ask_tutor_grade",
         greeting:
-          "了解！答えをすぐ教えず『なぜそうなるのか』を一緒にほどいていくよ。まず学年区分を教えてね。",
+          "わかりました。答えをいきなり出すのではなく、『なぜそうなるのか』を一緒にほどいていきましょう。まず学年区分を教えてください。",
       };
     case "automation-engineer":
       return {
         step: "ask_auto_domain",
         greeting:
-          "了解！現場でちゃんと続く『最小構成の仕組み化』を一緒に設計しよう。まず、どのジャンルをラクにしたい？",
+          "わかりました。現場でちゃんと続く最小構成の仕組みを、話しながら一緒に設計しましょう。まず、どのあたりをラクにしたいですか？",
       };
     case "life-counselor":
       return {
         step: "ask_life_topic",
         greeting:
-          "よく話しかけてくれたね。答えを押し付けず、今の気持ちを温かく受け止めながら一緒に頭の中を整理するよ。まずはどのテーマに近いかな？",
+          "話してくれてありがとうございます。正解ってひとつじゃないと思うので、押し付けずに今の状況を一緒に整理しましょう。まずはどのテーマに近いですかね？",
       };
   }
 }
@@ -1018,7 +1018,8 @@ function buildLighterRunningRequest(
         request: { ...request, fatigueLevel: "moderate" },
       },
       userLabel: "もう少し軽めにする",
-      coachIntro: "了解！疲労度を「ふつう」に合わせて少し軽めに組み直したよ。",
+      coachIntro:
+        "わかりました。疲労度を「ふつう」に合わせて、少し軽めに組み直しました。",
     };
   }
   if (request.fatigueLevel === "moderate") {
@@ -1029,7 +1030,7 @@ function buildLighterRunningRequest(
       },
       userLabel: "もう少し軽めにする",
       coachIntro:
-        "了解！疲労度を「疲れ気味」として、回復優先のメニューに組み直したよ。",
+        "わかりました。疲労度を「疲れ気味」として、回復優先のメニューに組み直しました。",
     };
   }
   if (request.weeklySessions > MIN_WEEKLY_SESSIONS) {
@@ -1040,7 +1041,7 @@ function buildLighterRunningRequest(
         request: { ...request, weeklySessions: nextSessions },
       },
       userLabel: "もう少し軽めにする",
-      coachIntro: `了解！練習回数を週${nextSessions}回に減らして、さらに余裕を持たせて組み直したよ。`,
+      coachIntro: `わかりました。練習回数を週${nextSessions}回に減らして、さらに余裕を持たせて組み直しました。`,
     };
   }
   return null;
@@ -1620,7 +1621,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "どの種目・距離に向けて練習してる？",
+            "どの種目・距離に向けて練習してますか？",
             "ask_distance",
             {
               runningDraft: {
@@ -1636,7 +1637,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "今の走力に近いものを選んでね（わからなければおまかせでもOK）。",
+            "今の走力に近いものを選んでもらえますか？（わからなければおまかせでも大丈夫です）",
             "ask_level",
             {
               runningDraft: {
@@ -1652,7 +1653,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "なるほど、イメージできたよ！無理なく走れそうなのは、週に何回くらい？",
+            "なるほど、だいたいイメージできました。無理なく走れそうなのは週に何回くらいですかね？",
             "ask_sessions",
             {
               runningDraft: {
@@ -1668,7 +1669,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "今の脚や体の疲れ具合はどう？",
+            "今の脚や体の疲れ具合はどうですか？",
             "ask_fatigue",
             {
               runningDraft: {
@@ -1684,7 +1685,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "最後に、特に伝えておきたいことはある？選んだらすぐ週間メニューを作るよ。",
+            "最後に、特に伝えておきたいことはありますか？選んだらすぐ週間メニューを組み立てます。",
             "ask_note",
             {
               runningDraft: {
@@ -1713,7 +1714,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "どの教科でつまずいている？",
+            "どの教科で引っかかってますか？",
             "ask_tutor_subject",
             { tutorDraft: { ...state.tutorDraft, grade: option.value } },
           )
@@ -1724,7 +1725,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "どの単元・テーマについて知りたい？（一覧になければ自由入力もできるよ）",
+            "どの単元・テーマが気になってますか？（一覧になければ自由入力もできます）",
             "ask_tutor_topic",
             { tutorDraft: { ...state.tutorDraft, subject: option.value } },
           )
@@ -1735,7 +1736,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "一番しっくりこない・止まりやすいところはどれ？",
+            "一番しっくりこない・止まりやすいのはどのあたりですかね？",
             "ask_tutor_stuck",
             { tutorDraft: { ...state.tutorDraft, topic: option.value } },
           )
@@ -1746,7 +1747,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "どんな解説の進め方がわかりやすい？",
+            "どんな進め方で解説すると入りやすそうですか？",
             "ask_tutor_style",
             { tutorDraft: { ...state.tutorDraft, stuckPattern: option.value } },
           )
@@ -1757,7 +1758,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "最後に、補足しておきたいことがあれば選んでね。選んだら解説を作るよ。",
+            "最後に、補足しておきたいことがあれば選んでみてください。選んだら解説をまとめます。",
             "ask_tutor_note",
             {
               tutorDraft: {
@@ -1786,7 +1787,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "どのくらいの規模で使う予定？",
+            "どのくらいの規模で使う想定ですかね？",
             "ask_auto_scale",
             {
               automationDraft: {
@@ -1802,7 +1803,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "いまは主にどんなやり方で回してる？",
+            "今は主にどんなやり方で回してますか？",
             "ask_auto_tool",
             {
               automationDraft: {
@@ -1818,7 +1819,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "一番ラクにしたい困りごとはどれ？（近くなければ自由入力もOK）",
+            "一番ラクにしたい困りごとはどれに近いですか？（なければ自由入力でも大丈夫です）",
             "ask_auto_pain",
             {
               automationDraft: {
@@ -1834,7 +1835,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "作るときのスタイルはどれが近い？",
+            "作るときの進め方としては、どれが一番近いですかね？",
             "ask_auto_comfort",
             {
               automationDraft: {
@@ -1850,7 +1851,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "コスト面の方針はどれが合う？",
+            "コスト面の方針はどれが合いますか？",
             "ask_auto_budget",
             {
               automationDraft: {
@@ -1866,7 +1867,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "最後に、制約や気になっていることがあれば選んでね。すぐ設計メモを作るよ。",
+            "最後に、制約や気になっていることがあれば教えてください。すぐ設計メモを作ります。",
             "ask_auto_note",
             {
               automationDraft: {
@@ -1895,7 +1896,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "今の気持ちの重さに近いものはどれかな？",
+            "今の気持ちの重さとしては、どれが一番近いですかね？",
             "ask_life_load",
             { lifeDraft: { ...state.lifeDraft, topic: option.value } },
           )
@@ -1907,8 +1908,8 @@ export function applyQuickReply(
             state,
             option.label,
             option.value === "exhausted"
-              ? "教えてくれてありがとう。かなり疲れている状態なんだね。今一番ひっかかっていることはどれ？（無理に詳しく書かなくても大丈夫だよ）"
-              : "いま一番ひっかかっていることはどれ？（近くなければ自由入力もOK）",
+              ? "教えてくれてありがとうございます。かなり疲れている状態なんですね。今一番ひっかかっていることはどれですか？（無理に詳しく書かなくても大丈夫です）"
+              : "今一番ひっかかっていることはどれに近いですか？（なければ自由入力でも大丈夫です）",
             "ask_life_worry",
             { lifeDraft: { ...state.lifeDraft, emotionalLoad: option.value } },
           )
@@ -1919,7 +1920,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "今日はどうなったら少しラクになりそう？",
+            "今日はどうなったら少しラクになりそうですかね？",
             "ask_life_goal",
             { lifeDraft: { ...state.lifeDraft, currentWorry: option.value } },
           )
@@ -1930,7 +1931,7 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
-            "たっちゃんにどんな返し方で話してほしい？",
+            "どんな返し方で話すと落ち着けそうですか？",
             "ask_life_tone",
             { lifeDraft: { ...state.lifeDraft, goal: option.value } },
           )
@@ -1949,7 +1950,7 @@ export function applyQuickReply(
       return advanceTextStep(
         state,
         option.label,
-        "最後に、背景や補足があれば選んでね。選んだら整理ノートをまとめるよ。",
+        "最後に、背景や補足があれば教えてください。選んだら整理ノートにまとめます。",
         "ask_life_note",
         { lifeDraft: { ...state.lifeDraft, tone: option.value } },
       );
@@ -2076,7 +2077,7 @@ export function submitCustomInput(
         transition: advanceTextStep(
           state,
           validation.value,
-          "なるほど、イメージできたよ！無理なく走れそうなのは、週に何回くらい？",
+          "なるほど、だいたいイメージできました。無理なく走れそうなのは週に何回くらいですかね？",
           "ask_sessions",
           {
             runningDraft: {
@@ -2105,7 +2106,7 @@ export function submitCustomInput(
         transition: advanceTextStep(
           state,
           validation.value,
-          "一番しっくりこない・止まりやすいところはどれ？",
+          "一番しっくりこない・止まりやすいのはどのあたりですかね？",
           "ask_tutor_stuck",
           { tutorDraft: { ...state.tutorDraft, topic: validation.value } },
         ),
@@ -2129,7 +2130,7 @@ export function submitCustomInput(
         transition: advanceTextStep(
           state,
           validation.value,
-          "作るときのスタイルはどれが近い？",
+          "作るときの進め方としては、どれが一番近いですかね？",
           "ask_auto_comfort",
           {
             automationDraft: {
@@ -2158,7 +2159,7 @@ export function submitCustomInput(
         transition: advanceTextStep(
           state,
           validation.value,
-          "今日はどうなったら少しラクになりそう？",
+          "今日はどうなったら少しラクになりそうですかね？",
           "ask_life_goal",
           {
             lifeDraft: { ...state.lifeDraft, currentWorry: validation.value },

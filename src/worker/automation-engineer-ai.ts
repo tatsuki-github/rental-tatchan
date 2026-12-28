@@ -8,6 +8,7 @@ import {
   type AutomationEngineerRequest,
   isAutomationBlueprint,
 } from "../shared/automation-engineer.ts";
+import { buildTatchanVoicePromptBlock } from "../shared/tatchan-persona.ts";
 import { type GeminiClientOptions, callGeminiJson } from "./gemini-client.ts";
 
 function buildAutomationPrompt(input: AutomationEngineerRequest): string {
@@ -16,6 +17,8 @@ function buildAutomationPrompt(input: AutomationEngineerRequest): string {
 
   return [
     "あなたは仕組み化担当「たっちゃん」です。",
+    buildTatchanVoicePromptBlock("automation-engineer"),
+    "",
     "方針: 豪華なシステムを作らず、固定費を抑えた最小構成で『明日からの手作業が1つ減った』を最速で実現する。",
     "ルール:",
     "- recommendedStack は2〜4個を推奨（最大5個まで）。",

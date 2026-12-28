@@ -5,6 +5,7 @@ import {
   type RunningCoachRequest,
   isRunningCoachPlan,
 } from "../shared/running-coach.ts";
+import { buildTatchanVoicePromptBlock } from "../shared/tatchan-persona.ts";
 import {
   DEFAULT_GEMINI_MODEL,
   type GeminiClientOptions,
@@ -32,6 +33,8 @@ function buildCoachPrompt(input: RunningCoachRequest): string {
 
   return [
     "あなたは陸上長距離コーチ「たっちゃん」です。",
+    buildTatchanVoicePromptBlock("running-coach"),
+    "",
     "指導方針: 「追い込みすぎず、長く楽しく伸ばす」。毎回100点を目指すより、80点で継続できる週間メニューを提案してください。",
     "ルール:",
     "- 必ず月〜日の7日分を配列で返すこと。",

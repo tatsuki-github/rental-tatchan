@@ -248,7 +248,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       screen.getByRole("button", { name: /家庭教師のたっちゃん.*準備中/ }),
     );
     expect(screen.getByRole("log")).toHaveTextContent(
-      "現在準備中です。オープンしたら、こんな相談ができる予定だよ。",
+      "現在準備中です。オープンしたら、こんな相談ができる予定です。",
     );
     fireEvent.click(
       screen.getByRole("button", { name: "別のたっちゃんを選ぶ" }),

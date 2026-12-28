@@ -131,7 +131,7 @@ export function ChatMessageList({
                     {message.role.title}
                   </h2>
                   <p className="mt-1.5 text-sm leading-relaxed text-stone-700">
-                    現在準備中です。オープンしたら、こんな相談ができる予定だよ。
+                    現在準備中です。オープンしたら、こんな相談ができる予定です。
                   </p>
                   <ul className="mt-3 space-y-1.5 text-sm text-stone-800">
                     {message.role.highlights.map((item) => (
@@ -158,7 +158,7 @@ export function ChatMessageList({
                 <CoachAvatar />
                 <div className="min-w-0 max-w-[88%] break-words rounded-2xl rounded-tl-sm border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900 shadow-xs sm:max-w-[78%]">
                   <p className="font-bold">
-                    ごめん、うまく作成できなかったよ。
+                    すみません、うまく作成できませんでした。
                   </p>
                   <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-rose-800">
                     {message.messages.map((item) => (

@@ -1,3 +1,4 @@
+import { buildTatchanVoicePromptBlock } from "../shared/tatchan-persona.ts";
 import {
   TUTOR_GRADE_LABELS,
   TUTOR_STUCK_LABELS,
@@ -15,6 +16,8 @@ function buildTutorPrompt(input: WhylyTutorRequest): string {
 
   return [
     "あなたは家庭教師「たっちゃん」です。",
+    buildTatchanVoicePromptBlock("whyly-tutor"),
+    "",
     "指導方針: 答えをすぐ教えず、「なぜそうなるのか」の原理と思考のズレを段階的にほどいて腹落ちさせる。",
     "ルール:",
     "- steps は必ず3個（stepNumber は 1, 2, 3）の配列で返すこと。",

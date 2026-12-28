@@ -500,8 +500,8 @@ export function buildRuleBasedWhylyTutorPlan(
 
   const noteLine =
     input.note.length > 0
-      ? `「${input.note}」という点もバッチリ把握したよ。`
-      : "焦って全部を一気に埋めなくても大丈夫。";
+      ? `「${input.note}」という点も踏まえて整理しています。`
+      : "焦って全部を一気に埋めなくても大丈夫です。";
 
   return {
     rootCause: getRootCauseMessage(input),
@@ -509,8 +509,8 @@ export function buildRuleBasedWhylyTutorPlan(
     steps,
     miniQuiz: content.miniQuiz,
     nextStep:
-      "まずは下の確認ミニ問題を『ヒントを見る前に』10秒だけ考えてみてください。当たったら、教科書の基本例題を同じ理由説明で1問だけ解けば今日は合格です。",
-    tutorAdvice: `${noteLine}答えを丸暗記するより、『ああ、そういうことか！』を1個つかむ方がずっと忘れにくくなります。分からなければ遠慮なくもう1段やさしく言い換えよう！`,
+      "まずは下の確認ミニ問題を、ヒントを見る前に10秒だけ考えてみてください。当たったら、教科書の基本例題を同じ理由説明で1問だけ解けば今日は十分です。",
+    tutorAdvice: `${noteLine}答えを丸暗記するより、「ああ、そういうことか」を1個つかむほうがずっと忘れにくいかなと思います。ピンとこなければ、もう1段やさしく言い換えましょう。`,
   };
 }
 
@@ -522,7 +522,7 @@ export function buildSimplerTutorRequest(
       nextRequest: { ...request, explanationStyle: "gentle_analogy" },
       userLabel: "もっとやさしく言い換える",
       coachIntro:
-        "了解！たとえ話を使ったやさしい解説に切り替えて組み直したよ。",
+        "わかりました。たとえ話を使ったやさしい解説に切り替えて組み直しました。",
     };
   }
 
@@ -530,7 +530,7 @@ export function buildSimplerTutorRequest(
     return {
       nextRequest: { ...request, stuckPattern: "from_zero" },
       userLabel: "もっとやさしく言い換える",
-      coachIntro: "了解！もっと手前の基礎の土台から整理し直してみたよ。",
+      coachIntro: "わかりました。もう少し手前の基礎の土台から整理し直しました。",
     };
   }
 

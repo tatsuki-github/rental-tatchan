@@ -115,3 +115,4 @@ rental-tatchan/
 - [ADR-005: 選択式ガイドチャット UI への移行](docs/adr/005-choice-driven-chat-ui.md)
 - [ADR-006: 「家庭教師」「仕組み化担当」シフト稼働化と共通ハイブリッド基盤](docs/adr/006-multi-shift-tutor-and-automation.md)
 - [ADR-007: 4枠目「人生相談のたっちゃん」追加と決定論的セーフティ設計](docs/adr/007-life-counselor-shift.md)
+- [ADR-008: たっちゃん本人の話し方・一次体験ペルソナの一元化](docs/adr/008-tatchan-persona-alignment.md)

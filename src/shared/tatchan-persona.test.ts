@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { SHIFT_ROLES } from "./shifts.ts";
+import {
+  TATCHAN_PERSONA,
+  buildTatchanVoicePromptBlock,
+} from "./tatchan-persona.ts";
+
+describe("tatchan-persona", () => {
+  it("provides voice prompt blocks with core values and role context for all shift roles", () => {
+    for (const role of SHIFT_ROLES) {
+      const block = buildTatchanVoicePromptBlock(role.id);
+      expect(block).toContain("たっちゃん本人の話し方・スタンス");
+      expect(block).toContain("丁寧語（です・ます）");
+      expect(block).toContain("避ける表現:");
+      expect(block).toContain("この役割での実体験・判断基準:");
+      expect(TATCHAN_PERSONA.roleContext[role.id].length).toBeGreaterThan(0);
+    }
+  });
+
+  it("includes running-specific first-hand context for running-coach", () => {
+    const block = buildTatchanVoicePromptBlock("running-coach");
+    expect(block).toContain("45/15");
+    expect(block).toContain("Garmin");
+  });
+
+  it("includes subtraction-first mindset for automation-engineer", () => {
+    const block = buildTatchanVoicePromptBlock("automation-engineer");
+    expect(block).toContain("引き算");
+  });
+});

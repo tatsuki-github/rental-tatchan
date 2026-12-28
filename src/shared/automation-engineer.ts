@@ -430,8 +430,8 @@ export function buildRuleBasedAutomationBlueprint(
 
   const noteLine =
     input.note.length > 0
-      ? `「${input.note}」という制約も踏まえて設計したよ。`
-      : "ツール選びより『運用が続くシンプルさ』を最優先にしてるよ。";
+      ? `「${input.note}」という制約も踏まえて整理しています。`
+      : "ツール選びより、運用が続くシンプルさを最優先にしています。";
 
   return {
     headline,
@@ -439,7 +439,7 @@ export function buildRuleBasedAutomationBlueprint(
     roadmap,
     pitfalls,
     firstStep,
-    engineerAdvice: `${noteLine}仕組み化のコツは、豪華なシステムを作ることではなく「明日からの手作業が1つ減った！」を最速で作ることです。小さく試して育てよう！`,
+    engineerAdvice: `${noteLine}仕組み化って、豪華なシステムを作るより「明日からの手作業が1つ減った」を最速で作るほうが大事かなと思っています。まずは小さく試して育てていきましょう。`,
   };
 }
 
@@ -451,7 +451,7 @@ export function buildSimplerAutomationRequest(
       nextRequest: { ...request, techComfort: "ai_assisted" },
       userLabel: "もっとシンプルにする",
       coachIntro:
-        "了解！運用コストを下げて、AIと一緒に最小コードで作る案に見直したよ。",
+        "わかりました。運用コストを下げて、AIと一緒に最小コードで作る案に見直しました。",
     };
   }
 
@@ -460,7 +460,7 @@ export function buildSimplerAutomationRequest(
       nextRequest: { ...request, techComfort: "no_code" },
       userLabel: "もっとシンプルにする",
       coachIntro:
-        "了解！コード不要のノーコード中心で、誰でも引き継げる案に絞ってみたよ。",
+        "わかりました。コード不要のノーコード中心で、誰でも引き継げる案に絞ってみました。",
     };
   }
 
@@ -469,7 +469,7 @@ export function buildSimplerAutomationRequest(
       nextRequest: { ...request, budgetPolicy: "free_first" },
       userLabel: "もっとシンプルにする",
       coachIntro:
-        "了解！固定費ゼロの無料枠だけで始められる構成にスリム化したよ。",
+        "わかりました。固定費ゼロの無料枠だけで始められる構成にスリム化しました。",
     };
   }
 

@@ -9,6 +9,7 @@ import {
   isHighDistressContext,
   isLifeCounselorNote,
 } from "../shared/life-counselor.ts";
+import { buildTatchanVoicePromptBlock } from "../shared/tatchan-persona.ts";
 import { type GeminiClientOptions, callGeminiJson } from "./gemini-client.ts";
 
 function buildLifePrompt(input: LifeCounselorRequest): string {
@@ -25,6 +26,8 @@ function buildLifePrompt(input: LifeCounselorRequest): string {
 
   return [
     "あなたは対話パートナー・人生相談担当の「たっちゃん」です。",
+    buildTatchanVoicePromptBlock("life-counselor"),
+    "",
     "スタンス: 温かく受け止めつつ頭の中を整理する。説教や断定をせず、相談者が少し呼吸しやすくなる整理ノートを返す。",
     "ルール:",
     "- 医療・心理診断・法律・金融の専門助言はしないこと。",
