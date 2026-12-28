@@ -1,14 +1,30 @@
 import { useEffect, useRef } from "react";
-import type { ChatDeliverable, ChatMessage } from "../../shared/shift-chat.ts";
+import type {
+  ChatDeliverable,
+  ChatMessage,
+  DeliverableChatMessage,
+} from "../../shared/shift-chat.ts";
+import type { FeedbackReason } from "../../shared/telemetry.ts";
 import { AutomationDeliverableCard } from "./AutomationDeliverableCard.tsx";
+import { FeedbackBar, type FeedbackUiState } from "./FeedbackBar.tsx";
 import { LifeCounselorDeliverableCard } from "./LifeCounselorDeliverableCard.tsx";
 import { PlanDeliverableCard } from "./PlanDeliverableCard.tsx";
 import { TutorDeliverableCard } from "./TutorDeliverableCard.tsx";
+
+const IDLE_FEEDBACK: FeedbackUiState = { kind: "idle" };
 
 interface ChatMessageListProps {
   readonly messages: readonly ChatMessage[];
   readonly isGenerating: boolean;
   readonly generatingText: string;
+  readonly feedbackByMessageId?: Readonly<Record<string, FeedbackUiState>>;
+  readonly onRateHelpful?: (message: DeliverableChatMessage) => void;
+  readonly onOpenFeedbackReasons?: (messageId: string) => void;
+  readonly onCancelFeedbackReasons?: (messageId: string) => void;
+  readonly onSubmitFeedbackReason?: (
+    message: DeliverableChatMessage,
+    reason?: FeedbackReason,
+  ) => void;
 }
 
 function CoachAvatar() {
@@ -48,6 +64,11 @@ export function ChatMessageList({
   messages,
   isGenerating,
   generatingText,
+  feedbackByMessageId,
+  onRateHelpful,
+  onOpenFeedbackReasons,
+  onCancelFeedbackReasons,
+  onSubmitFeedbackReason,
 }: ChatMessageListProps) {
   const endRef = useRef<HTMLDivElement | null>(null);
   const latestDeliverableRef = useRef<HTMLDivElement | null>(null);
@@ -199,6 +220,24 @@ export function ChatMessageList({
               </div>
               <div className="min-w-0 w-full sm:flex-1">
                 {renderDeliverable(message.deliverable)}
+                {onRateHelpful &&
+                  onOpenFeedbackReasons &&
+                  onCancelFeedbackReasons &&
+                  onSubmitFeedbackReason && (
+                    <FeedbackBar
+                      status={
+                        feedbackByMessageId?.[message.id] ?? IDLE_FEEDBACK
+                      }
+                      onRateHelpful={() => onRateHelpful(message)}
+                      onOpenReasons={() => onOpenFeedbackReasons(message.id)}
+                      onCancelReasons={() =>
+                        onCancelFeedbackReasons(message.id)
+                      }
+                      onSubmitReason={(reason) =>
+                        onSubmitFeedbackReason(message, reason)
+                      }
+                    />
+                  )}
               </div>
             </div>
           );

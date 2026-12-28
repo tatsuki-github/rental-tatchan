@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type AutomationEngineerResponse,
   DEFAULT_AUTOMATION_ENGINEER_REQUEST,
@@ -19,6 +19,10 @@ import app, { resetRateLimitStore } from "./index.ts";
 
 beforeEach(() => {
   resetRateLimitStore();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("Worker API", () => {
@@ -267,6 +271,185 @@ describe("Worker API", () => {
       body: JSON.stringify(DEFAULT_WHYLY_TUTOR_REQUEST),
     });
     expect(otherIp.status).toBe(200);
+  });
+
+  it("POST /api/events logs stripped allow-listed telemetry without consuming shift rate limit", async () => {
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+    const sessionId = "550e8400-e29b-41d4-a716-446655440000";
+
+    const okRes = await app.request("/api/events", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "cf-connecting-ip": "203.0.113.55",
+      },
+      body: JSON.stringify({
+        schemaVersion: 1,
+        event: "feedback_submitted",
+        sessionId,
+        roleId: "life-counselor",
+        mode: "rule_based",
+        rating: "needs_work",
+        reason: "too_long",
+        secretWorry: "絶対に出力されない自由記述",
+      }),
+    });
+
+    expect(okRes.status).toBe(202);
+    const logged = String(infoSpy.mock.calls[0]?.[0]);
+    expect(logged).toContain("client_telemetry");
+    expect(logged).toContain("too_long");
+    expect(logged).not.toContain("secretWorry");
+    expect(logged).not.toContain("絶対に出力されない自由記述");
+    expect(logged).not.toContain("203.0.113.55");
+
+    const badRes = await app.request("/api/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        schemaVersion: 1,
+        event: "feedback_submitted",
+        sessionId: "invalid-id",
+        roleId: "life-counselor",
+        mode: "rule_based",
+        rating: "helpful",
+      }),
+    });
+    expect(badRes.status).toBe(400);
+
+    const oversized = await app.request("/api/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pad: "a".repeat(3000) }),
+    });
+    expect(oversized.status).toBe(413);
+
+    // Separate bucket: shift endpoint still succeeds 10 times for the same IP
+    for (let i = 0; i < 10; i += 1) {
+      const shiftRes = await app.request("/api/shifts/running-coach", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.55",
+          "x-session-id": sessionId,
+        },
+        body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+      });
+      expect(shiftRes.status).toBe(200);
+    }
+
+    const generationLogs = infoSpy.mock.calls
+      .map((call) => String(call[0]))
+      .filter((line) => line.includes("shift_generation_completed"));
+    expect(generationLogs).toHaveLength(10);
+    expect(generationLogs[0]).toContain(sessionId);
+    expect(generationLogs[0]).not.toContain(
+      DEFAULT_RUNNING_COACH_REQUEST.currentLevel,
+    );
+
+    const invalidSessionShift = await app.request("/api/shifts/running-coach", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "cf-connecting-ip": "203.0.113.56",
+        "x-session-id": "not-a-uuid",
+      },
+      body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+    });
+    expect(invalidSessionShift.status).toBe(200);
+    expect(
+      infoSpy.mock.calls
+        .map((call) => String(call[0]))
+        .find((line) => line.includes("not-a-uuid")),
+    ).toBeUndefined();
+
+    // Multibyte UTF-8 exceeding 2KB (even with spoofed small Content-Length) returns 413
+    const multibytePayload = JSON.stringify({ pad: "あ".repeat(800) });
+    const spoofedRes = await app.request("/api/events", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": "10",
+        "cf-connecting-ip": "203.0.113.57",
+      },
+      body: multibytePayload,
+    });
+    expect(spoofedRes.status).toBe(413);
+
+    // Event endpoint rate limit enforces 60/10min and returns 429 on #61
+    for (let i = 0; i < 60; i += 1) {
+      const res = await app.request("/api/events", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.99",
+        },
+        body: JSON.stringify({
+          schemaVersion: 1,
+          event: "role_selected",
+          sessionId,
+          roleId: "running-coach",
+        }),
+      });
+      expect(res.status).toBe(202);
+    }
+    const rateLimitedEvent = await app.request("/api/events", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "cf-connecting-ip": "203.0.113.99",
+      },
+      body: JSON.stringify({
+        schemaVersion: 1,
+        event: "role_selected",
+        sessionId,
+        roleId: "running-coach",
+      }),
+    });
+    expect(rateLimitedEvent.status).toBe(429);
+  });
+
+  it("logs highDistress boolean for life-counselor and shift_generation_rejected on invalid requests", async () => {
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    const highRes = await app.request("/api/shifts/life-counselor", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "cf-connecting-ip": "203.0.113.88",
+      },
+      body: JSON.stringify({
+        ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+        emotionalLoad: "exhausted",
+      }),
+    });
+    expect(highRes.status).toBe(200);
+
+    const badRes = await app.request("/api/shifts/life-counselor", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "cf-connecting-ip": "203.0.113.88",
+      },
+      body: "{bad",
+    });
+    expect(badRes.status).toBe(400);
+
+    const logs = infoSpy.mock.calls.map((call) => String(call[0]));
+    expect(
+      logs.some(
+        (line) =>
+          line.includes("shift_generation_completed") &&
+          line.includes('"highDistress":true'),
+      ),
+    ).toBe(true);
+    expect(
+      logs.some(
+        (line) =>
+          line.includes("shift_generation_rejected") &&
+          line.includes('"reason":"invalid_json"'),
+      ),
+    ).toBe(true);
   });
 
   it("returns unified 404 JSON error for unknown API paths", async () => {

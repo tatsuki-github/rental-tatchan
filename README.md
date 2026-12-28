@@ -75,6 +75,19 @@ GitHub の **Settings → Secrets and variables → Actions** で以下を登録
 pnpm exec wrangler rollback
 ```
 
+## ログドリブン改善運用
+
+追加インフラなし（Cloudflare Workers Logs + ローカル集計 CLI）で、満足度・AI フォールバック率・レイテンシ・ステップ別の詰まりを継続的に確認できます。自由記述本文や生 IP アドレスは記録せず、許可リスト済みのイベントと匿名 UUID v4 のみ扱います。
+
+```bash
+# Workers Logs を一時ファイル（リポジトリ外）へ取得してレポート生成（集計後に削除）
+pnpm exec wrangler tail --format json > /tmp/rental-tatchan-logs.jsonl
+pnpm telemetry:report /tmp/rental-tatchan-logs.jsonl
+rm /tmp/rental-tatchan-logs.jsonl
+```
+
+クエリ例やシグナル別の改善手順は [docs/guides/log-driven-improvement.md](docs/guides/log-driven-improvement.md) を参照してください。
+
 ### その他のスクリプト
 
 | コマンド | 内容 |
@@ -86,6 +99,7 @@ pnpm exec wrangler rollback
 | `pnpm typecheck` | App / Worker / Node 各 `tsconfig` の型チェック |
 | `pnpm build` | 型チェック + Vite / Worker 本番ビルド |
 | `pnpm cf-typegen` | `wrangler.jsonc` から Workers バインディング型を生成 |
+| `pnpm telemetry:report` | Workers Logs（JSON / JSONL）から改善レポートを出力 |
 | `pnpm deploy` | ビルドして Cloudflare Workers へ手動デプロイ |
 
 ## ディレクトリ構成
@@ -93,7 +107,10 @@ pnpm exec wrangler rollback
 ```text
 rental-tatchan/
 ├── .github/workflows/   # PR CI (ci.yml) / 本番自動デプロイ (deploy.yml)
-├── docs/adr/            # Architecture Decision Records
+├── docs/
+│   ├── adr/             # Architecture Decision Records
+│   └── guides/          # 運用・改善ガイド
+├── scripts/             # ローカル集計 CLI (telemetry-report.mjs)
 ├── src/
 │   ├── shared/          # Client / Worker 共有のドメイン型・定数・純粋関数
 │   ├── worker/          # Hono API (Cloudflare Workers)
@@ -116,3 +133,4 @@ rental-tatchan/
 - [ADR-006: 「家庭教師」「仕組み化担当」シフト稼働化と共通ハイブリッド基盤](docs/adr/006-multi-shift-tutor-and-automation.md)
 - [ADR-007: 4枠目「人生相談のたっちゃん」追加と決定論的セーフティ設計](docs/adr/007-life-counselor-shift.md)
 - [ADR-008: たっちゃん本人の話し方・一次体験ペルソナの一元化](docs/adr/008-tatchan-persona-alignment.md)
+- [ADR-009: ログドリブン改善基盤（PII ゼロ構造化ログ + 1 タップフィードバック）](docs/adr/009-log-driven-improvement.md)

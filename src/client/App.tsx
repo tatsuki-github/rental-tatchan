@@ -16,6 +16,7 @@ import {
 import {
   type ChatDeliverable,
   type CopyStatus,
+  type DeliverableChatMessage,
   type QuickReplyOption,
   type ShiftGenerateEffect,
   applyQuickReply,
@@ -45,11 +46,18 @@ import {
   findShiftRoleById,
 } from "../shared/shifts.ts";
 import {
+  type ClientTelemetryEvent,
+  type FeedbackReason,
+  getLengthBucket,
+} from "../shared/telemetry.ts";
+import {
   type WhylyTutorResponse,
   isWhylyTutorPlan,
 } from "../shared/whyly-tutor.ts";
 import { ChatMessageList } from "./components/ChatMessageList.tsx";
+import type { FeedbackUiState } from "./components/FeedbackBar.tsx";
 import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
+import { createSessionId, sendTelemetryEvent } from "./telemetry.ts";
 
 const DEFAULT_API_ERROR_MESSAGE =
   "作成に失敗しました。少し時間をおいてお試しください。";
@@ -215,22 +223,39 @@ function parseDeliverable(
 
 interface AppProps {
   readonly roles?: readonly ShiftRole[];
+  readonly onTrackEvent?: (event: ClientTelemetryEvent) => void;
 }
 
-export function App({ roles = SHIFT_ROLES }: AppProps) {
+export function App({
+  roles = SHIFT_ROLES,
+  onTrackEvent = sendTelemetryEvent,
+}: AppProps) {
   const [chatState, setChatState] = useState(() =>
     createInitialChatState(roles),
   );
   const [customInput, setCustomInput] = useState("");
   const [customError, setCustomError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<CopyStatus>("idle");
+  const [feedbackByMessageId, setFeedbackByMessageId] = useState<
+    Readonly<Record<string, FeedbackUiState>>
+  >({});
 
   const stateRef = useRef(chatState);
   stateRef.current = chatState;
+  const feedbackRef = useRef(feedbackByMessageId);
+  feedbackRef.current = feedbackByMessageId;
+  const sessionIdRef = useRef<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef(false);
   const copyTokenRef = useRef(0);
   const isMountedRef = useRef(true);
+
+  const getSessionId = () => {
+    if (sessionIdRef.current === null) {
+      sessionIdRef.current = createSessionId();
+    }
+    return sessionIdRef.current;
+  };
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -272,7 +297,10 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
     try {
       const res = await fetch(SHIFT_ENDPOINT_MAP[payload.kind], {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Session-Id": getSessionId(),
+        },
         body: JSON.stringify(payload.request),
         signal: controller.signal,
       });
@@ -342,6 +370,14 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
       await navigator.clipboard.writeText(text);
       if (isMountedRef.current && copyTokenRef.current === token) {
         setCopyStatus("copied");
+        onTrackEvent({
+          schemaVersion: 1,
+          event: "deliverable_copied",
+          sessionId: getSessionId(),
+          roleId: latest.deliverable.roleId,
+          mode: latest.deliverable.response.mode,
+          responseId: latest.id,
+        });
       }
     } catch {
       if (isMountedRef.current && copyTokenRef.current === token) {
@@ -362,10 +398,56 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
     }
 
     const transition = applyQuickReply(current, option, roles);
+    const didTransition = transition.state !== current;
     stateRef.current = transition.state;
     setChatState(transition.state);
     setCustomInput("");
     setCustomError(null);
+
+    if (option.kind === "select_role" && didTransition) {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "role_selected",
+        sessionId: getSessionId(),
+        roleId: option.roleId,
+      });
+    } else if (
+      option.kind === "open_custom_input" &&
+      didTransition &&
+      !current.isCustomInputOpen &&
+      current.selectedRoleId !== null
+    ) {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "custom_input_opened",
+        sessionId: getSessionId(),
+        roleId: current.selectedRoleId,
+        step: current.step,
+      });
+    } else if (
+      option.kind === "adjust_deliverable" &&
+      didTransition &&
+      transition.effect.kind !== "none" &&
+      current.selectedRoleId !== null
+    ) {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "deliverable_adjusted",
+        sessionId: getSessionId(),
+        roleId: current.selectedRoleId,
+      });
+    } else if (
+      option.kind === "restart_role" &&
+      didTransition &&
+      current.selectedRoleId !== null
+    ) {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "role_restarted",
+        sessionId: getSessionId(),
+        roleId: current.selectedRoleId,
+      });
+    }
 
     if (transition.effect.kind === "generate") {
       void requestDeliverable(transition.effect.payload);
@@ -375,18 +457,31 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
   };
 
   const handleGoBack = () => {
-    const next = goBackOneStep(stateRef.current);
+    const prev = stateRef.current;
+    const next = goBackOneStep(prev);
     stateRef.current = next;
     setChatState(next);
     setCustomInput("");
     setCustomError(null);
     copyTokenRef.current += 1;
     setCopyStatus("idle");
+
+    if (next !== prev && prev.selectedRoleId !== null) {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "step_back",
+        sessionId: getSessionId(),
+        roleId: prev.selectedRoleId,
+        step: prev.step,
+      });
+    }
   };
 
   const handleCustomInputSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const submission = submitCustomInput(stateRef.current, customInput);
+    const prev = stateRef.current;
+    const trimmedLength = customInput.trim().length;
+    const submission = submitCustomInput(prev, customInput);
     if (!submission.ok) {
       setCustomError(submission.error);
       return;
@@ -398,6 +493,17 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
     setCustomError(null);
     copyTokenRef.current += 1;
     setCopyStatus("idle");
+
+    if (prev.selectedRoleId !== null) {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "custom_input_submitted",
+        sessionId: getSessionId(),
+        roleId: prev.selectedRoleId,
+        step: prev.step,
+        lengthBucket: getLengthBucket(trimmedLength),
+      });
+    }
 
     if (submission.transition.effect.kind === "generate") {
       void requestDeliverable(submission.transition.effect.payload);
@@ -412,7 +518,88 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
     setCustomError(null);
   };
 
+  const handleRateHelpful = (message: DeliverableChatMessage) => {
+    if (feedbackRef.current[message.id]?.kind === "submitted") {
+      return;
+    }
+    const next: Readonly<Record<string, FeedbackUiState>> = {
+      ...feedbackRef.current,
+      [message.id]: { kind: "submitted", rating: "helpful" },
+    };
+    feedbackRef.current = next;
+    setFeedbackByMessageId(next);
+    onTrackEvent({
+      schemaVersion: 1,
+      event: "feedback_submitted",
+      sessionId: getSessionId(),
+      roleId: message.deliverable.roleId,
+      mode: message.deliverable.response.mode,
+      rating: "helpful",
+      responseId: message.id,
+    });
+  };
+
+  const handleOpenFeedbackReasons = (messageId: string) => {
+    if (feedbackRef.current[messageId]?.kind === "submitted") {
+      return;
+    }
+    const next: Readonly<Record<string, FeedbackUiState>> = {
+      ...feedbackRef.current,
+      [messageId]: { kind: "picking_reason" },
+    };
+    feedbackRef.current = next;
+    setFeedbackByMessageId(next);
+  };
+
+  const handleCancelFeedbackReasons = (messageId: string) => {
+    if (feedbackRef.current[messageId]?.kind !== "picking_reason") {
+      return;
+    }
+    const next: Readonly<Record<string, FeedbackUiState>> = {
+      ...feedbackRef.current,
+      [messageId]: { kind: "idle" },
+    };
+    feedbackRef.current = next;
+    setFeedbackByMessageId(next);
+  };
+
+  const handleSubmitFeedbackReason = (
+    message: DeliverableChatMessage,
+    reason?: FeedbackReason,
+  ) => {
+    if (feedbackRef.current[message.id]?.kind === "submitted") {
+      return;
+    }
+    const next: Readonly<Record<string, FeedbackUiState>> = {
+      ...feedbackRef.current,
+      [message.id]: { kind: "submitted", rating: "needs_work" },
+    };
+    feedbackRef.current = next;
+    setFeedbackByMessageId(next);
+    onTrackEvent({
+      schemaVersion: 1,
+      event: "feedback_submitted",
+      sessionId: getSessionId(),
+      roleId: message.deliverable.roleId,
+      mode: message.deliverable.response.mode,
+      rating: "needs_work",
+      ...(reason !== undefined ? { reason } : {}),
+      responseId: message.id,
+    });
+  };
+
   const handleReset = () => {
+    const prev = stateRef.current;
+    if (prev.step !== "select_role" || prev.messages.length > 1) {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "session_reset",
+        sessionId: getSessionId(),
+        roleId: prev.selectedRoleId,
+        step: prev.step,
+      });
+    }
+    sessionIdRef.current = createSessionId();
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     inFlightRef.current = false;
@@ -423,6 +610,8 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
     setCustomInput("");
     setCustomError(null);
     setCopyStatus("idle");
+    feedbackRef.current = {};
+    setFeedbackByMessageId({});
   };
 
   return (
@@ -464,6 +653,11 @@ export function App({ roles = SHIFT_ROLES }: AppProps) {
         messages={chatState.messages}
         isGenerating={chatState.step === "generating"}
         generatingText={generatingText}
+        feedbackByMessageId={feedbackByMessageId}
+        onRateHelpful={handleRateHelpful}
+        onOpenFeedbackReasons={handleOpenFeedbackReasons}
+        onCancelFeedbackReasons={handleCancelFeedbackReasons}
+        onSubmitFeedbackReason={handleSubmitFeedbackReason}
       />
 
       {chatState.step === "error" && chatState.lastError.length > 0 && (

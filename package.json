@@ -19,7 +19,8 @@
     "test:watch": "vitest",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "verify": "pnpm lint && pnpm test && pnpm build"
+    "verify": "pnpm lint && pnpm test && pnpm build",
+    "telemetry:report": "node scripts/telemetry-report.mjs"
   },
   "dependencies": {
     "hono": "^4.7.0",

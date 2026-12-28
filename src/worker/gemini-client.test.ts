@@ -49,6 +49,7 @@ describe("callGeminiJson", () => {
 
     const result = await callGeminiJson("prompt", isSimplePayload, {
       apiKey: "super-secret-key",
+      roleId: "whyly-tutor",
       fetchImpl: mockFetch,
     });
 
@@ -56,6 +57,7 @@ describe("callGeminiJson", () => {
     expect(cancel).toHaveBeenCalledTimes(1);
     const logged = String(warnSpy.mock.calls[0]?.[0]);
     expect(logged).toContain("http_error");
+    expect(logged).toContain('"roleId":"whyly-tutor"');
     expect(logged).not.toContain("super-secret-key");
   });
 

@@ -9,6 +9,7 @@ import {
   type LifeCounselorNote,
   type LifeCounselorResponse,
   buildRuleBasedLifeCounselorNote,
+  isHighDistressContext,
   validateLifeCounselorRequest,
 } from "../shared/life-counselor.ts";
 import {
@@ -21,7 +22,12 @@ import type {
   CoachGenerationMode,
   ValidationResult,
 } from "../shared/shift-common.ts";
-import { SHIFT_ROLES } from "../shared/shifts.ts";
+import { SHIFT_ROLES, type ShiftRoleId } from "../shared/shifts.ts";
+import {
+  MAX_TELEMETRY_EVENT_BYTES,
+  isOpaqueSessionId,
+  validateClientTelemetryEvent,
+} from "../shared/telemetry.ts";
 import {
   type WhylyTutorPlan,
   type WhylyTutorResponse,
@@ -41,55 +47,66 @@ export interface WorkerEnv {
 }
 
 const RATE_LIMIT_MAX_REQUESTS = 10;
+const EVENT_RATE_LIMIT_MAX_REQUESTS = 60;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_RATE_LIMIT_BUCKETS = 1000;
 const MAX_REQUEST_BODY_BYTES = 16 * 1024;
 
-const rateLimitStore = new Map<string, number[]>();
+function createSlidingRateLimiter(maxRequests: number) {
+  const store = new Map<string, number[]>();
 
-export function resetRateLimitStore(): void {
-  rateLimitStore.clear();
-}
-
-function pruneExpiredBuckets(windowStart: number): void {
-  for (const [key, timestamps] of rateLimitStore.entries()) {
-    const active = timestamps.filter((timestamp) => timestamp > windowStart);
-    if (active.length === 0) {
-      rateLimitStore.delete(key);
-    } else if (active.length !== timestamps.length) {
-      rateLimitStore.set(key, active);
-    }
-  }
-}
-
-function checkRateLimit(clientKey: string, nowMs: number): boolean {
-  const windowStart = nowMs - RATE_LIMIT_WINDOW_MS;
-  const existing = rateLimitStore.get(clientKey) ?? [];
-  const recent = existing.filter((timestamp) => timestamp > windowStart);
-
-  if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitStore.delete(clientKey);
-    rateLimitStore.set(clientKey, recent);
-    return false;
-  }
-
-  if (
-    !rateLimitStore.has(clientKey) &&
-    rateLimitStore.size >= MAX_RATE_LIMIT_BUCKETS
-  ) {
-    pruneExpiredBuckets(windowStart);
-    if (rateLimitStore.size >= MAX_RATE_LIMIT_BUCKETS) {
-      const oldestKey = rateLimitStore.keys().next().value;
-      if (oldestKey !== undefined) {
-        rateLimitStore.delete(oldestKey);
+  const pruneExpired = (windowStart: number): void => {
+    for (const [key, timestamps] of store.entries()) {
+      const active = timestamps.filter((timestamp) => timestamp > windowStart);
+      if (active.length === 0) {
+        store.delete(key);
+      } else if (active.length !== timestamps.length) {
+        store.set(key, active);
       }
     }
-  }
+  };
 
-  recent.push(nowMs);
-  rateLimitStore.delete(clientKey);
-  rateLimitStore.set(clientKey, recent);
-  return true;
+  return {
+    check(clientKey: string, nowMs: number): boolean {
+      const windowStart = nowMs - RATE_LIMIT_WINDOW_MS;
+      const existing = store.get(clientKey) ?? [];
+      const recent = existing.filter((timestamp) => timestamp > windowStart);
+
+      if (recent.length >= maxRequests) {
+        store.delete(clientKey);
+        store.set(clientKey, recent);
+        return false;
+      }
+
+      if (!store.has(clientKey) && store.size >= MAX_RATE_LIMIT_BUCKETS) {
+        pruneExpired(windowStart);
+        if (store.size >= MAX_RATE_LIMIT_BUCKETS) {
+          const oldestKey = store.keys().next().value;
+          if (oldestKey !== undefined) {
+            store.delete(oldestKey);
+          }
+        }
+      }
+
+      recent.push(nowMs);
+      store.delete(clientKey);
+      store.set(clientKey, recent);
+      return true;
+    },
+    clear(): void {
+      store.clear();
+    },
+  };
+}
+
+const shiftRateLimiter = createSlidingRateLimiter(RATE_LIMIT_MAX_REQUESTS);
+const eventRateLimiter = createSlidingRateLimiter(
+  EVENT_RATE_LIMIT_MAX_REQUESTS,
+);
+
+export function resetRateLimitStore(): void {
+  shiftRateLimiter.clear();
+  eventRateLimiter.clear();
 }
 
 function getClientKey(c: Context<{ Bindings: WorkerEnv }>): string {
@@ -97,7 +114,25 @@ function getClientKey(c: Context<{ Bindings: WorkerEnv }>): string {
   return c.req.header("cf-connecting-ip")?.trim() || forwardedFor || "local";
 }
 
+function getOptionalSessionId(
+  c: Context<{ Bindings: WorkerEnv }>,
+): string | undefined {
+  const raw = c.req.header("x-session-id")?.trim();
+  return isOpaqueSessionId(raw) ? raw : undefined;
+}
+
+function logShiftRejected(roleId: ShiftRoleId, reason: string): void {
+  console.info(
+    JSON.stringify({
+      event: "shift_generation_rejected",
+      roleId,
+      reason,
+    }),
+  );
+}
+
 interface ShiftHandlerConfig<TReq, TResult, TRes> {
+  readonly roleId: ShiftRoleId;
   readonly validate: (raw: unknown) => ValidationResult<TReq>;
   readonly generateWithAi: (
     input: TReq,
@@ -109,32 +144,84 @@ interface ShiftHandlerConfig<TReq, TResult, TRes> {
     mode: CoachGenerationMode,
     generatedAt: string,
   ) => TRes;
+  readonly isHighDistress?: (input: TReq) => boolean;
+}
+
+const CONTENT_LENGTH_RE = /^\d+$/;
+
+type ReadBodyResult =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly reason: "payload_too_large" | "read_error" };
+
+async function readRequestTextWithLimit(
+  c: Context<{ Bindings: WorkerEnv }>,
+  maxBytes: number,
+): Promise<ReadBodyResult> {
+  const contentLengthHeader = c.req.header("content-length")?.trim();
+  if (contentLengthHeader !== undefined && contentLengthHeader.length > 0) {
+    if (CONTENT_LENGTH_RE.test(contentLengthHeader)) {
+      const contentLength = Number(contentLengthHeader);
+      if (contentLength > maxBytes) {
+        return { ok: false, reason: "payload_too_large" };
+      }
+    }
+  }
+
+  const body = c.req.raw.body;
+  if (!body) {
+    return { ok: true, text: "" };
+  }
+
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let text = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        text += decoder.decode();
+        return { ok: true, text };
+      }
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, reason: "payload_too_large" };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    return { ok: false, reason: "read_error" };
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 function createShiftHandler<TReq, TResult, TRes>(
   config: ShiftHandlerConfig<TReq, TResult, TRes>,
 ) {
   return async (c: Context<{ Bindings: WorkerEnv }>) => {
-    const contentLengthHeader = c.req.header("content-length");
-    if (contentLengthHeader !== undefined) {
-      const contentLength = Number(contentLengthHeader);
-      if (
-        Number.isFinite(contentLength) &&
-        contentLength > MAX_REQUEST_BODY_BYTES
-      ) {
-        return c.json(
-          {
-            error: {
-              code: "PAYLOAD_TOO_LARGE",
-              message: "リクエストサイズが大きすぎます。",
-            },
+    const contentLengthHeader = c.req.header("content-length")?.trim();
+    if (
+      contentLengthHeader !== undefined &&
+      CONTENT_LENGTH_RE.test(contentLengthHeader) &&
+      Number(contentLengthHeader) > MAX_REQUEST_BODY_BYTES
+    ) {
+      logShiftRejected(config.roleId, "payload_too_large");
+      return c.json(
+        {
+          error: {
+            code: "PAYLOAD_TOO_LARGE",
+            message: "リクエストサイズが大きすぎます。",
           },
-          413,
-        );
-      }
+        },
+        413,
+      );
     }
 
-    if (!checkRateLimit(getClientKey(c), Date.now())) {
+    if (!shiftRateLimiter.check(getClientKey(c), Date.now())) {
+      logShiftRejected(config.roleId, "rate_limited");
       return c.json(
         {
           error: {
@@ -148,11 +235,13 @@ function createShiftHandler<TReq, TResult, TRes>(
     }
 
     let rawBody: unknown;
-    try {
-      const rawText = await c.req.text();
-      if (
-        new TextEncoder().encode(rawText).byteLength > MAX_REQUEST_BODY_BYTES
-      ) {
+    const bodyResult = await readRequestTextWithLimit(
+      c,
+      MAX_REQUEST_BODY_BYTES,
+    );
+    if (!bodyResult.ok) {
+      if (bodyResult.reason === "payload_too_large") {
+        logShiftRejected(config.roleId, "payload_too_large");
         return c.json(
           {
             error: {
@@ -163,8 +252,22 @@ function createShiftHandler<TReq, TResult, TRes>(
           413,
         );
       }
-      rawBody = JSON.parse(rawText);
+      logShiftRejected(config.roleId, "invalid_json");
+      return c.json(
+        {
+          error: {
+            code: "INVALID_JSON",
+            message: "リクエストJSONの形式が正しくありません。",
+          },
+        },
+        400,
+      );
+    }
+
+    try {
+      rawBody = JSON.parse(bodyResult.text);
     } catch {
+      logShiftRejected(config.roleId, "invalid_json");
       return c.json(
         {
           error: {
@@ -178,6 +281,7 @@ function createShiftHandler<TReq, TResult, TRes>(
 
     const validation = config.validate(rawBody);
     if (!validation.ok) {
+      logShiftRejected(config.roleId, "validation_error");
       return c.json(
         {
           error: {
@@ -190,6 +294,7 @@ function createShiftHandler<TReq, TResult, TRes>(
       );
     }
 
+    const startedAt = Date.now();
     const apiKey = c.env?.GEMINI_API_KEY?.trim();
     let mode: CoachGenerationMode = "rule_based";
     let aiResult: TResult | null = null;
@@ -198,6 +303,7 @@ function createShiftHandler<TReq, TResult, TRes>(
       aiResult = await config.generateWithAi(validation.data, {
         apiKey,
         model: c.env?.GEMINI_MODEL,
+        roleId: config.roleId,
       });
       if (aiResult !== null) {
         mode = "ai";
@@ -205,6 +311,21 @@ function createShiftHandler<TReq, TResult, TRes>(
     }
 
     const finalResult = aiResult ?? config.buildFallback(validation.data);
+    const latencyMs = Math.max(0, Date.now() - startedAt);
+    const sessionId = getOptionalSessionId(c);
+    const highDistress = config.isHighDistress?.(validation.data);
+
+    console.info(
+      JSON.stringify({
+        event: "shift_generation_completed",
+        roleId: config.roleId,
+        mode,
+        latencyMs,
+        ...(sessionId !== undefined ? { sessionId } : {}),
+        ...(highDistress !== undefined ? { highDistress } : {}),
+      }),
+    );
+
     return c.json(
       config.buildResponse(finalResult, mode, new Date().toISOString()),
       200,
@@ -228,9 +349,106 @@ app.get("/api/shifts", (c) => {
   });
 });
 
+app.post("/api/events", async (c) => {
+  const contentLengthHeader = c.req.header("content-length")?.trim();
+  if (
+    contentLengthHeader !== undefined &&
+    CONTENT_LENGTH_RE.test(contentLengthHeader) &&
+    Number(contentLengthHeader) > MAX_TELEMETRY_EVENT_BYTES
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "PAYLOAD_TOO_LARGE",
+          message: "イベントサイズが大きすぎます。",
+        },
+      },
+      413,
+    );
+  }
+
+  if (!eventRateLimiter.check(getClientKey(c), Date.now())) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "送信回数が上限に達しました。",
+        },
+      },
+      429,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(
+    c,
+    MAX_TELEMETRY_EVENT_BYTES,
+  );
+  if (!bodyResult.ok) {
+    if (bodyResult.reason === "payload_too_large") {
+      return c.json(
+        {
+          error: {
+            code: "PAYLOAD_TOO_LARGE",
+            message: "イベントサイズが大きすぎます。",
+          },
+        },
+        413,
+      );
+    }
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "JSON形式が正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = JSON.parse(bodyResult.text);
+  } catch {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "JSON形式が正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  const validation = validateClientTelemetryEvent(rawBody);
+  if (!validation.ok) {
+    return c.json(
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "イベント内容を確認してください。",
+          details: validation.errors,
+        },
+      },
+      400,
+    );
+  }
+
+  console.info(
+    JSON.stringify({
+      event: "client_telemetry",
+      payload: validation.data,
+    }),
+  );
+
+  return c.json({ ok: true as const }, 202);
+});
+
 app.post(
   "/api/shifts/running-coach",
   createShiftHandler({
+    roleId: "running-coach",
     validate: validateRunningCoachRequest,
     generateWithAi: generateRunningPlanWithGemini,
     buildFallback: buildRuleBasedRunningPlan,
@@ -245,6 +463,7 @@ app.post(
 app.post(
   "/api/shifts/whyly-tutor",
   createShiftHandler({
+    roleId: "whyly-tutor",
     validate: validateWhylyTutorRequest,
     generateWithAi: generateWhylyTutorPlanWithGemini,
     buildFallback: buildRuleBasedWhylyTutorPlan,
@@ -259,6 +478,7 @@ app.post(
 app.post(
   "/api/shifts/automation-engineer",
   createShiftHandler({
+    roleId: "automation-engineer",
     validate: validateAutomationEngineerRequest,
     generateWithAi: generateAutomationBlueprintWithGemini,
     buildFallback: buildRuleBasedAutomationBlueprint,
@@ -273,6 +493,7 @@ app.post(
 app.post(
   "/api/shifts/life-counselor",
   createShiftHandler({
+    roleId: "life-counselor",
     validate: validateLifeCounselorRequest,
     generateWithAi: generateLifeCounselorNoteWithGemini,
     buildFallback: buildRuleBasedLifeCounselorNote,
@@ -281,6 +502,7 @@ app.post(
       mode,
       generatedAt,
     ): LifeCounselorResponse => ({ note, mode, generatedAt }),
+    isHighDistress: isHighDistressContext,
   }),
 );
 

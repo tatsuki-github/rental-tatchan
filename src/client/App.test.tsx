@@ -19,6 +19,7 @@ import {
   buildRuleBasedRunningPlan,
 } from "../shared/running-coach.ts";
 import { SHIFT_ROLES, type ShiftRole } from "../shared/shifts.ts";
+import type { ClientTelemetryEvent } from "../shared/telemetry.ts";
 import {
   type WhylyTutorRequest,
   buildRuleBasedWhylyTutorPlan,
@@ -71,7 +72,7 @@ function advanceRunningToNoteStep() {
 
 describe("App (all four shifts in choice-driven chat UI)", () => {
   it("renders all four shift roles as available on initial greeting", () => {
-    render(<App />);
+    render(<App onTrackEvent={vi.fn()} />);
 
     expect(
       screen.getByRole("heading", { name: "レンタルたっちゃん" }),
@@ -114,7 +115,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         );
       });
 
-    render(<App />);
+    render(<App onTrackEvent={vi.fn()} />);
     fireEvent.click(
       screen.getByRole("button", { name: /人生相談のたっちゃん/ }),
     );
@@ -199,7 +200,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       );
     });
 
-    render(<App />);
+    render(<App onTrackEvent={vi.fn()} />);
     fireEvent.click(
       screen.getByRole("button", { name: /人生相談のたっちゃん/ }),
     );
@@ -242,7 +243,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       (role) =>
         role.id === "whyly-tutor" ? { ...role, status: "coming_soon" } : role,
     );
-    render(<App roles={customRoles} />);
+    render(<App roles={customRoles} onTrackEvent={vi.fn()} />);
 
     fireEvent.click(
       screen.getByRole("button", { name: /家庭教師のたっちゃん.*準備中/ }),
@@ -280,7 +281,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         );
       });
 
-    render(<App />);
+    render(<App onTrackEvent={vi.fn()} />);
     fireEvent.click(
       screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
     );
@@ -362,7 +363,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         );
       });
 
-    render(<App />);
+    render(<App onTrackEvent={vi.fn()} />);
     fireEvent.click(
       screen.getByRole("button", { name: /仕組み化担当のたっちゃん/ }),
     );
@@ -436,7 +437,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         return createRunningResponse(body);
       });
 
-    render(<App />);
+    render(<App onTrackEvent={vi.fn()} />);
     advanceRunningToNoteStep();
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
@@ -468,7 +469,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
   });
 
   it("validates custom input, restores focus on cancel, and supports going back one step", () => {
-    render(<App />);
+    render(<App onTrackEvent={vi.fn()} />);
     fireEvent.click(
       screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
     );
@@ -518,7 +519,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         return createRunningResponse(body);
       });
 
-    render(<App />);
+    render(<App onTrackEvent={vi.fn()} />);
     advanceRunningToNoteStep();
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
@@ -572,7 +573,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       } as unknown as Response;
     });
 
-    render(<App />);
+    render(<App onTrackEvent={vi.fn()} />);
     advanceRunningToNoteStep();
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
@@ -591,10 +592,162 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
   });
 
   it("renders empty state safely when no roles exist", () => {
-    render(<App roles={[]} />);
+    render(<App roles={[]} onTrackEvent={vi.fn()} />);
 
     expect(
       screen.getByText("現在選べるシフトがありません。"),
     ).toBeInTheDocument();
+  });
+
+  it("emits PII-free telemetry with X-Session-Id correlation and handles 1-tap feedback", async () => {
+    const tracked: ClientTelemetryEvent[] = [];
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
+        return createRunningResponse(body, "ai");
+      });
+
+    render(<App onTrackEvent={(event) => tracked.push(event)} />);
+    advanceRunningToNoteStep();
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("この回答は役立ちましたか？"),
+      ).toBeInTheDocument();
+    });
+
+    const headers = fetchSpy.mock.calls[0]?.[1]?.headers as
+      | Record<string, string>
+      | undefined;
+    const headerSessionId = headers?.["X-Session-Id"];
+    expect(headerSessionId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "役に立った" }));
+    expect(
+      screen.getByText(
+        "ありがとうございます。いただいた声を改善に活かします。",
+      ),
+    ).toBeInTheDocument();
+
+    const feedbackEvent = tracked.find(
+      (item) => item.event === "feedback_submitted",
+    );
+    expect(feedbackEvent).toMatchObject({
+      event: "feedback_submitted",
+      sessionId: headerSessionId,
+      roleId: "running-coach",
+      mode: "ai",
+      rating: "helpful",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "最初から" }));
+    expect(tracked.some((item) => item.event === "session_reset")).toBe(true);
+    expect(
+      screen.queryByText(
+        "ありがとうございます。いただいた声を改善に活かします。",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("supports needs_work reason chips and never leaks custom free-text in telemetry", async () => {
+    const tracked: ClientTelemetryEvent[] = [];
+    const secretText = "絶対にログへ出してはいけない個人の悩み";
+
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as LifeCounselorRequest;
+      return new Response(
+        JSON.stringify({
+          note: buildRuleBasedLifeCounselorNote(body),
+          mode: "rule_based",
+          generatedAt: "2026-12-28T12:00:00.000Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    render(<App onTrackEvent={(event) => tracked.push(event)} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /人生相談のたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "仕事・キャリア" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "迷っていて決断できない" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
+    fireEvent.change(screen.getByLabelText("いま一番ひっかかっていること"), {
+      target: { value: secretText },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信する" }));
+    fireEvent.click(screen.getByRole("button", { name: "頭の中を整理したい" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "温かく整理してほしい" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "もう少し" }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "もう少し" }));
+    expect(
+      screen.getByRole("button", { name: "長い・読みづらい" }),
+    ).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "戻る" }));
+    expect(screen.getByRole("button", { name: "もう少し" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "もう少し" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "自分の状況に合わない" }),
+    );
+
+    expect(
+      screen.getByText(
+        "ありがとうございます。いただいた声を改善に活かします。",
+      ),
+    ).toBeInTheDocument();
+
+    const serialized = JSON.stringify(tracked);
+    expect(serialized).not.toContain(secretText);
+    expect(
+      tracked.find((item) => item.event === "custom_input_submitted"),
+    ).toMatchObject({
+      event: "custom_input_submitted",
+      roleId: "life-counselor",
+      step: "ask_life_worry",
+      lengthBucket: "11-30",
+    });
+    expect(
+      tracked.filter((item) => item.event === "feedback_submitted"),
+    ).toHaveLength(1);
+    expect(
+      tracked.find((item) => item.event === "feedback_submitted"),
+    ).toMatchObject({
+      event: "feedback_submitted",
+      roleId: "life-counselor",
+      mode: "rule_based",
+      rating: "needs_work",
+      reason: "off_target",
+    });
+
+    const beforeResetSessionId = tracked.find(
+      (item) => item.event === "feedback_submitted",
+    )?.sessionId;
+    fireEvent.click(screen.getByRole("button", { name: "最初から" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
+    );
+    const afterResetSelect = [...tracked]
+      .reverse()
+      .find((item) => item.event === "role_selected");
+    expect(afterResetSelect?.sessionId).not.toBe(beforeResetSessionId);
   });
 });

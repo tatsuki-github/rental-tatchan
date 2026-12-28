@@ -1,9 +1,12 @@
+import type { ShiftRoleId } from "../shared/shifts.ts";
+
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 const DEFAULT_GEMINI_TIMEOUT_MS = 15_000;
 
 export interface GeminiClientOptions {
   readonly apiKey: string;
   readonly model?: string;
+  readonly roleId?: ShiftRoleId;
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
 }
@@ -27,6 +30,7 @@ function extractJsonText(rawText: string): string {
 function logGeminiFallback(
   reason: string,
   model: string,
+  roleId?: ShiftRoleId,
   status?: number,
 ): void {
   console.warn(
@@ -34,6 +38,7 @@ function logGeminiFallback(
       event: "gemini_fallback",
       reason,
       model,
+      ...(roleId !== undefined ? { roleId } : {}),
       ...(status !== undefined ? { status } : {}),
     }),
   );
@@ -75,20 +80,20 @@ export async function callGeminiJson<T>(
 
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
-      logGeminiFallback("http_error", model, response.status);
+      logGeminiFallback("http_error", model, options.roleId, response.status);
       return null;
     }
 
     const body = (await response.json()) as GeminiResponseBody;
     const rawText = body.candidates?.[0]?.content?.parts?.[0]?.text;
     if (typeof rawText !== "string" || rawText.trim().length === 0) {
-      logGeminiFallback("empty_response", model);
+      logGeminiFallback("empty_response", model, options.roleId);
       return null;
     }
 
     const parsed: unknown = JSON.parse(extractJsonText(rawText));
     if (!validate(parsed)) {
-      logGeminiFallback("schema_mismatch", model);
+      logGeminiFallback("schema_mismatch", model, options.roleId);
       return null;
     }
     return parsed;
@@ -97,7 +102,7 @@ export async function callGeminiJson<T>(
       err instanceof DOMException && err.name === "AbortError"
         ? "timeout"
         : "exception";
-    logGeminiFallback(reason, model);
+    logGeminiFallback(reason, model, options.roleId);
     return null;
   } finally {
     clearTimeout(timer);
