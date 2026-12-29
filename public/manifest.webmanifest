@@ -1,0 +1,71 @@
+{
+  "name": "レンタルたっちゃん",
+  "short_name": "たっちゃん",
+  "description": "陸上指導・教育・仕組み化・人生相談の経験と判断基準を、選択式ガイドチャットで必要なときだけ借りられるパーソナルAIサービス。",
+  "lang": "ja",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#f8fafc",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "陸上コーチのたっちゃん",
+      "short_name": "陸上コーチ",
+      "url": "/?role=running-coach",
+      "icons": [
+        { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "家庭教師のたっちゃん",
+      "short_name": "家庭教師",
+      "url": "/?role=whyly-tutor",
+      "icons": [
+        { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "仕組み化担当のたっちゃん",
+      "short_name": "仕組み化",
+      "url": "/?role=automation-engineer",
+      "icons": [
+        { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    },
+    {
+      "name": "人生相談のたっちゃん",
+      "short_name": "人生相談",
+      "url": "/?role=life-counselor",
+      "icons": [
+        { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }
+      ]
+    }
+  ]
+}

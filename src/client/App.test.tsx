@@ -35,6 +35,7 @@ const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
   if (originalClipboardDescriptor) {
     Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor);
@@ -1270,5 +1271,111 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     });
     expect(writeText.mock.calls[0]?.[0]).not.toContain("条件:");
     expect(writeText.mock.calls[0]?.[0]).not.toContain("困りごと:");
+  });
+
+  it("supports ?role= deep links, ignores invalid values safely, and exports .ics only for running-coach", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/?role=running-coach&utm_source=test",
+    );
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
+      return createRunningResponse(body, "rule_based");
+    });
+
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:running-ics");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    const tracked: ClientTelemetryEvent[] = [];
+
+    render(<App onTrackEvent={(event) => tracked.push(event)} />);
+    // Deep link lands directly on running-coach Q1 (keeps utm_source) without emitting synthetic role_selected.
+    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
+    expect(window.location.search).toBe("?role=running-coach&utm_source=test");
+    expect(tracked.some((e) => e.event === "role_selected")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
+    fireEvent.click(screen.getByRole("button", { name: "10km" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "10km 42〜48分（キロ4分15秒〜4分50秒）",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "週4回" }));
+    fireEvent.click(screen.getByRole("button", { name: "余裕あり" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("たっちゃんからの週間メニュー納品書"),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "たっちゃんからの週間メニュー納品書をカレンダー（.ics）に追加",
+      }),
+    );
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+    expect(anchorClickSpy).toHaveBeenCalledTimes(1);
+    const blobArg = createObjectUrlSpy.mock.calls[0]?.[0];
+    expect(blobArg).toBeInstanceOf(Blob);
+    expect((blobArg as Blob).type).toContain("text/calendar");
+
+    // Reset removes ?role= while preserving utm_source.
+    fireEvent.click(screen.getByRole("button", { name: "最初から" }));
+    expect(window.location.search).toBe("?utm_source=test");
+
+    cleanup();
+    window.history.replaceState(null, "", "/?role=unknown-role");
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as WhylyTutorRequest;
+      return new Response(
+        JSON.stringify({
+          plan: buildRuleBasedWhylyTutorPlan(body),
+          mode: "rule_based",
+          generatedAt: "2026-12-29T00:00:00.000Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    render(<App onTrackEvent={vi.fn()} />);
+    expect(
+      screen.getByRole("button", { name: /陸上コーチのたっちゃん.*出勤可能/ }),
+    ).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+
+    // whyly-tutor deliverable must NOT show the .ics export button.
+    fireEvent.click(
+      screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "中学生" }));
+    fireEvent.click(screen.getByRole("button", { name: "理科" }));
+    fireEvent.click(screen.getByRole("button", { name: "オームの法則・回路" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "公式やルールの意味がしっくりこない",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "1ステップずつ順番に" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("家庭教師たっちゃんのステップ解説シート"),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole("button", { name: /カレンダー（\.ics）/ }),
+    ).not.toBeInTheDocument();
   });
 });

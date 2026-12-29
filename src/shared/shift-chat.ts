@@ -834,8 +834,50 @@ function getPreviousIntakeStep(step: ChatStep): ChatStep | null {
   return null;
 }
 
-export function createInitialChatState(roles: readonly ShiftRole[]): ChatState {
-  return {
+export function resolveInitialRoleFromSearch(
+  search: string,
+  roles: readonly ShiftRole[],
+): ShiftRoleId | null {
+  if (!search) {
+    return null;
+  }
+  const params = new URLSearchParams(search);
+  const values = params.getAll("role");
+  if (values.length !== 1) {
+    return null;
+  }
+  const candidate = values[0]?.trim();
+  if (!candidate) {
+    return null;
+  }
+  const matched = roles.find((role) => role.id === candidate);
+  return matched ? matched.id : null;
+}
+
+export function buildUrlWithRole(
+  pathname: string,
+  search: string,
+  hash: string,
+  roleId: ShiftRoleId | null,
+): string {
+  const params = new URLSearchParams(search);
+  if (roleId === null) {
+    if (!params.has("role")) {
+      return `${pathname}${search}${hash}`;
+    }
+    params.delete("role");
+  } else {
+    params.set("role", roleId);
+  }
+  const query = params.toString();
+  return `${pathname}${query ? `?${query}` : ""}${hash}`;
+}
+
+export function createInitialChatState(
+  roles: readonly ShiftRole[],
+  initialRoleId: ShiftRoleId | null = null,
+): ChatState {
+  const baseState: ChatState = {
     step: "select_role",
     selectedRoleId: null,
     runningDraft: DEFAULT_RUNNING_COACH_REQUEST,
@@ -856,6 +898,18 @@ export function createInitialChatState(roles: readonly ShiftRole[]): ChatState {
     isCustomInputOpen: false,
     nextMessageSeq: 2,
   };
+  if (initialRoleId === null) {
+    return baseState;
+  }
+  const matched = roles.find((role) => role.id === initialRoleId);
+  if (!matched) {
+    return baseState;
+  }
+  return applyQuickReply(
+    baseState,
+    { kind: "select_role", roleId: matched.id, label: matched.title },
+    roles,
+  ).state;
 }
 
 export function buildLevelPresets(

@@ -21,6 +21,7 @@ import {
   type QuickReplyOption,
   type ShiftGenerateEffect,
   applyQuickReply,
+  buildUrlWithRole,
   canGoBackOneStep,
   closeCustomInput,
   completeGeneration,
@@ -33,6 +34,7 @@ import {
   getLatestDeliverable,
   getQuickReplies,
   goBackOneStep,
+  resolveInitialRoleFromSearch,
   restoreSavedDeliverable,
   submitCustomInput,
 } from "../shared/shift-chat.ts";
@@ -56,6 +58,7 @@ import {
   type WhylyTutorResponse,
   isWhylyTutorPlan,
 } from "../shared/whyly-tutor.ts";
+import { downloadRunningPlanIcs } from "./calendar-download.ts";
 import { ChatMessageList } from "./components/ChatMessageList.tsx";
 import type { FeedbackUiState } from "./components/FeedbackBar.tsx";
 import { HistoryDrawer } from "./components/HistoryDrawer.tsx";
@@ -241,13 +244,37 @@ interface AppProps {
   readonly onTrackEvent?: (event: ClientTelemetryEvent) => void;
 }
 
+function syncRoleQueryParam(roleId: ShiftRoleId | null): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const nextUrl = buildUrlWithRole(
+    window.location.pathname,
+    window.location.search,
+    window.location.hash,
+    roleId,
+  );
+  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (nextUrl !== currentUrl) {
+    try {
+      window.history.replaceState(window.history.state, "", nextUrl);
+    } catch {
+      // Ignore sandboxed/opaque origin history errors safely.
+    }
+  }
+}
+
 export function App({
   roles = SHIFT_ROLES,
   onTrackEvent = sendTelemetryEvent,
 }: AppProps) {
-  const [chatState, setChatState] = useState(() =>
-    createInitialChatState(roles),
-  );
+  const [chatState, setChatState] = useState(() => {
+    const initialRoleId =
+      typeof window !== "undefined"
+        ? resolveInitialRoleFromSearch(window.location.search, roles)
+        : null;
+    return createInitialChatState(roles, initialRoleId);
+  });
   const [customInput, setCustomInput] = useState("");
   const [customError, setCustomError] = useState<string | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -326,6 +353,19 @@ export function App({
     }
     wasHistoryOpenRef.current = isHistoryOpen;
   }, [isHistoryOpen]);
+
+  useEffect(() => {
+    syncRoleQueryParam(
+      chatState.step === "select_role" ? null : chatState.selectedRoleId,
+    );
+  }, [chatState.step, chatState.selectedRoleId]);
+
+  const handleExportCalendar = (message: DeliverableChatMessage) => {
+    if (message.deliverable.roleId !== "running-coach") {
+      return;
+    }
+    downloadRunningPlanIcs(message.deliverable.response.plan);
+  };
 
   const handleCloseHistory = () => {
     setIsHistoryOpen(false);
@@ -886,6 +926,7 @@ export function App({
           void handleCopyDeliverable(message, "card");
         }}
         onPrintDeliverable={handlePrintDeliverable}
+        onExportCalendar={handleExportCalendar}
         feedbackByMessageId={feedbackByMessageId}
         onRateHelpful={handleRateHelpful}
         onOpenFeedbackReasons={handleOpenFeedbackReasons}

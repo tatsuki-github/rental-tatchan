@@ -32,6 +32,7 @@ interface ChatMessageListProps {
   readonly onSelectRole?: (roleId: ShiftRoleId, title: string) => void;
   readonly onCopyDeliverable?: (message: DeliverableChatMessage) => void;
   readonly onPrintDeliverable?: (message: DeliverableChatMessage) => void;
+  readonly onExportCalendar?: (message: DeliverableChatMessage) => void;
   readonly feedbackByMessageId?: Readonly<Record<string, FeedbackUiState>>;
   readonly onRateHelpful?: (message: DeliverableChatMessage) => void;
   readonly onOpenFeedbackReasons?: (messageId: string) => void;
@@ -64,6 +65,7 @@ function renderDeliverable(
   copyFailed: boolean,
   onCopy?: () => void,
   onPrint?: () => void,
+  onExportCalendar?: () => void,
 ) {
   switch (deliverable.roleId) {
     case "running-coach":
@@ -74,6 +76,7 @@ function renderDeliverable(
           copyFailed={copyFailed}
           onCopy={onCopy}
           onPrint={onPrint}
+          onExportCalendar={onExportCalendar}
         />
       );
     case "whyly-tutor":
@@ -126,6 +129,7 @@ export function ChatMessageList({
   onSelectRole,
   onCopyDeliverable,
   onPrintDeliverable,
+  onExportCalendar,
   feedbackByMessageId,
   onRateHelpful,
   onOpenFeedbackReasons,
@@ -380,6 +384,10 @@ export function ChatMessageList({
                       : undefined,
                     onPrintDeliverable
                       ? () => onPrintDeliverable(message)
+                      : undefined,
+                    onExportCalendar &&
+                      message.deliverable.roleId === "running-coach"
+                      ? () => onExportCalendar(message)
                       : undefined,
                   )}
                   {onRateHelpful &&

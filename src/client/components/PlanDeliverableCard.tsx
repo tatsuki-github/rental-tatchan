@@ -3,6 +3,7 @@ import type {
   WorkoutIntensity,
 } from "../../shared/running-coach.ts";
 import { DeliverableCardShell } from "./DeliverableCardShell.tsx";
+import { CalendarIcon } from "./Icons.tsx";
 
 const INTENSITY_STYLES: Readonly<
   Record<
@@ -47,6 +48,7 @@ interface PlanDeliverableCardProps {
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
+  readonly onExportCalendar?: () => void;
 }
 
 export function PlanDeliverableCard({
@@ -55,6 +57,7 @@ export function PlanDeliverableCard({
   copyFailed,
   onCopy,
   onPrint,
+  onExportCalendar,
 }: PlanDeliverableCardProps) {
   return (
     <DeliverableCardShell
@@ -65,6 +68,19 @@ export function PlanDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
+      extraActions={
+        onExportCalendar ? (
+          <button
+            type="button"
+            onClick={onExportCalendar}
+            aria-label="たっちゃんからの週間メニュー納品書をカレンダー（.ics）に追加"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 motion-safe:active:scale-[0.98] motion-reduce:transition-none"
+          >
+            <CalendarIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>カレンダー (.ics)</span>
+          </button>
+        ) : undefined
+      }
       headline={
         <p className="heading-tight text-base font-bold text-slate-900">
           {response.plan.weeklyTheme}

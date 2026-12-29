@@ -14,6 +14,7 @@ interface DeliverableCardShellProps {
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
+  readonly extraActions?: ReactNode;
   readonly children: ReactNode;
 }
 
@@ -27,6 +28,7 @@ export function DeliverableCardShell({
   copyFailed = false,
   onCopy,
   onPrint,
+  extraActions,
   children,
 }: DeliverableCardShellProps) {
   const theme = getShiftTheme(roleId);
@@ -64,8 +66,8 @@ export function DeliverableCardShell({
             </span>
           </div>
 
-          {(onCopy || onPrint) && (
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5 print:hidden">
+          {(onCopy || onPrint || extraActions) && (
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 print:hidden">
               {onCopy && (
                 <button
                   type="button"
@@ -104,6 +106,8 @@ export function DeliverableCardShell({
                   <span>印刷 / PDF</span>
                 </button>
               )}
+
+              {extraActions}
             </div>
           )}
         </div>

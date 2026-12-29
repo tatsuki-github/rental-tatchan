@@ -12,6 +12,7 @@ import {
 import {
   applyQuickReply,
   buildLevelPresets,
+  buildUrlWithRole,
   completeGeneration,
   createInitialChatState,
   failGeneration,
@@ -24,6 +25,7 @@ import {
   getQuickReplies,
   goBackOneStep,
   openCustomInput,
+  resolveInitialRoleFromSearch,
   submitCustomInput,
   validateCustomChatInput,
 } from "./shift-chat.ts";
@@ -696,5 +698,61 @@ describe("shift-chat unified state machine", () => {
         expect(line).not.toContain("%");
       }
     }
+  });
+
+  it("resolves valid single ?role= deep links, ignores invalid/duplicate values, and preserves other query params", () => {
+    expect(
+      resolveInitialRoleFromSearch("?role=running-coach", SHIFT_ROLES),
+    ).toBe("running-coach");
+    expect(
+      resolveInitialRoleFromSearch(
+        "?utm_source=x&role=automation-engineer",
+        SHIFT_ROLES,
+      ),
+    ).toBe("automation-engineer");
+    expect(
+      resolveInitialRoleFromSearch("?role=unknown", SHIFT_ROLES),
+    ).toBeNull();
+    expect(resolveInitialRoleFromSearch("?role=", SHIFT_ROLES)).toBeNull();
+    expect(
+      resolveInitialRoleFromSearch(
+        "?role=running-coach&role=whyly-tutor",
+        SHIFT_ROLES,
+      ),
+    ).toBeNull();
+    expect(
+      resolveInitialRoleFromSearch("?role=__proto__", SHIFT_ROLES),
+    ).toBeNull();
+    expect(
+      resolveInitialRoleFromSearch("?role=toString", SHIFT_ROLES),
+    ).toBeNull();
+    expect(
+      resolveInitialRoleFromSearch("?role=constructor", SHIFT_ROLES),
+    ).toBeNull();
+    expect(resolveInitialRoleFromSearch("?role=running-coach", [])).toBeNull();
+    expect(resolveInitialRoleFromSearch("", SHIFT_ROLES)).toBeNull();
+
+    expect(
+      buildUrlWithRole("/", "?utm_source=x", "#top", "running-coach"),
+    ).toBe("/?utm_source=x&role=running-coach#top");
+    expect(
+      buildUrlWithRole("/", "?utm_source=x&role=running-coach", "#top", null),
+    ).toBe("/?utm_source=x#top");
+    expect(buildUrlWithRole("/", "?flag&utm_term=a%20b", "#top", null)).toBe(
+      "/?flag&utm_term=a%20b#top",
+    );
+
+    const deepLinked = createInitialChatState(SHIFT_ROLES, "whyly-tutor");
+    expect(deepLinked.step).toBe("ask_tutor_grade");
+    expect(deepLinked.selectedRoleId).toBe("whyly-tutor");
+
+    const comingSoonRoles: readonly ShiftRole[] = SHIFT_ROLES.map((r) =>
+      r.id === "whyly-tutor" ? { ...r, status: "coming_soon" } : r,
+    );
+    const comingSoonState = createInitialChatState(
+      comingSoonRoles,
+      "whyly-tutor",
+    );
+    expect(comingSoonState.step).toBe("coming_soon");
   });
 });

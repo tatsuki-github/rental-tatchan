@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
 
 async function assertViewportContained(page: Page) {
@@ -235,5 +236,80 @@ test.describe("rental-tatchan E2E", () => {
     expect(dayBadgeColors.color).toMatch(
       /^(rgb\(15, 23, 42\)|oklch\(0\.208 0\.042 265\.755\))$/,
     );
+  });
+
+  test("supports ?role= deep links, PWA manifest/icons, and .ics calendar export", async ({
+    page,
+    request,
+  }) => {
+    const manifestRes = await request.get("/manifest.webmanifest");
+    expect(manifestRes.status()).toBe(200);
+    expect(manifestRes.headers()["content-type"]).toContain(
+      "application/manifest+json",
+    );
+    const manifest = (await manifestRes.json()) as {
+      display: string;
+      shortcuts: { url: string }[];
+      icons: { src: string }[];
+    };
+    expect(manifest.display).toBe("standalone");
+    expect(manifest.shortcuts).toHaveLength(4);
+    for (const icon of manifest.icons) {
+      const iconRes = await request.get(icon.src);
+      expect(iconRes.status()).toBe(200);
+    }
+
+    await page.goto("/?role=running-coach");
+    await expect(page.getByText("質問 1 / 6")).toBeVisible();
+    await assertViewportContained(page);
+
+    await page.getByRole("button", { name: "市民ランナー" }).click();
+    await page.getByRole("button", { name: "10km" }).click();
+    await page
+      .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
+      .click();
+    await page.getByRole("button", { name: "週4回" }).click();
+    await page.getByRole("button", { name: "余裕あり" }).click();
+    await page.getByRole("button", { name: "特になし（おまかせ）" }).click();
+    await expect(
+      page.getByText("たっちゃんからの週間メニュー納品書"),
+    ).toBeVisible();
+
+    const downloadPromise = page.waitForEvent("download");
+    await page
+      .getByRole("button", {
+        name: "たっちゃんからの週間メニュー納品書をカレンダー（.ics）に追加",
+      })
+      .click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(
+      /^rental-tatchan-running-\d{8}\.ics$/,
+    );
+    const downloadPath = await download.path();
+    expect(downloadPath).not.toBeNull();
+    if (downloadPath) {
+      const icsContent = readFileSync(downloadPath, "utf8");
+      expect(icsContent).toContain("BEGIN:VCALENDAR\r\n");
+      expect(icsContent.match(/BEGIN:VEVENT\r\n/g)).toHaveLength(7);
+      expect(icsContent).toContain("END:VCALENDAR\r\n");
+    }
+
+    // Verify all 3 deliverable action buttons wrap cleanly inside the card on 390px mobile.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertViewportContained(page);
+    const overflowCount = await page
+      .locator("article.deliverable-print-card")
+      .first()
+      .evaluate((article) => {
+        const cardRight = article.getBoundingClientRect().right;
+        const buttons = Array.from(article.querySelectorAll("button"));
+        return buttons.filter(
+          (btn) => btn.getBoundingClientRect().right > cardRight + 1,
+        ).length;
+      });
+    expect(overflowCount).toBe(0);
+
+    await page.getByRole("button", { name: "最初から" }).click();
+    await expect(page).toHaveURL(/\/$/);
   });
 });
