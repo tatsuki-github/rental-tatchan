@@ -1112,15 +1112,31 @@ function getHtmlRewriterConstructor(): (new () => HtmlRewriterLike) | null {
   return typeof candidate === "function" ? candidate : null;
 }
 
-function applyDocumentSecurityHeaders(headers: Headers): void {
-  headers.set(
-    "Content-Security-Policy",
-    "default-src 'self'; script-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests",
+declare const __RENTAL_TATCHAN_VITE_DEV__: boolean | undefined;
+
+function isViteDevServer(): boolean {
+  // Fail-closed: only true when Vite injects `true` during `command === "serve"`.
+  return (
+    typeof __RENTAL_TATCHAN_VITE_DEV__ === "boolean" &&
+    __RENTAL_TATCHAN_VITE_DEV__
   );
-  headers.set(
-    "Strict-Transport-Security",
-    "max-age=31536000; includeSubDomains",
-  );
+}
+
+export function applyDocumentSecurityHeaders(
+  headers: Headers,
+  isViteDev: boolean = isViteDevServer(),
+): void {
+  if (!isViteDev) {
+    // Production / built preview / wrangler dev must match public/_headers strictly.
+    headers.set(
+      "Content-Security-Policy",
+      "default-src 'self'; script-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests",
+    );
+    headers.set(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains",
+    );
+  }
   headers.set("X-Frame-Options", "DENY");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");

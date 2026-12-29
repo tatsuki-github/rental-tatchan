@@ -19,7 +19,10 @@ import {
   type WhylyTutorResponse,
   buildRuleBasedWhylyTutorPlan,
 } from "../shared/whyly-tutor.ts";
-import app, { resetRateLimitStore } from "./index.ts";
+import app, {
+  applyDocumentSecurityHeaders,
+  resetRateLimitStore,
+} from "./index.ts";
 import { defaultKnowledgeProvider } from "./knowledge-provider.ts";
 
 beforeEach(() => {
@@ -1684,5 +1687,25 @@ describe("Worker API", () => {
     expect(quotaBody.note.safetyNotice).toContain("0120-279-338");
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  it("applies strict production CSP by default and omits CSP/HSTS only during Vite dev serve mode", () => {
+    const prodHeaders = new Headers();
+    applyDocumentSecurityHeaders(prodHeaders);
+    expect(prodHeaders.get("Content-Security-Policy")).toContain(
+      "script-src 'self'",
+    );
+    expect(prodHeaders.get("Strict-Transport-Security")).toBe(
+      "max-age=31536000; includeSubDomains",
+    );
+    expect(prodHeaders.get("X-Content-Type-Options")).toBe("nosniff");
+
+    const devHeaders = new Headers();
+    applyDocumentSecurityHeaders(devHeaders, true);
+    expect(devHeaders.get("Content-Security-Policy")).toBeNull();
+    expect(devHeaders.get("Strict-Transport-Security")).toBeNull();
+    expect(devHeaders.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(devHeaders.get("X-Frame-Options")).toBe("DENY");
+    expect(devHeaders.get("Cache-Control")).toBe("no-cache");
   });
 });
