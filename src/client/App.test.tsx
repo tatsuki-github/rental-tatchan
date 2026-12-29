@@ -1402,7 +1402,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(welcomeGuideBtn);
     const dialog = screen.getByRole("dialog", { name: "たっちゃんのトリセツ" });
     expect(dialog).toBeInTheDocument();
-    expect(dialog).toHaveTextContent("mem-v9");
+    expect(dialog).toHaveTextContent("mem-v10");
     expect(dialog).toHaveTextContent("保存しません");
 
     fireEvent.keyDown(dialog, { key: "Escape" });

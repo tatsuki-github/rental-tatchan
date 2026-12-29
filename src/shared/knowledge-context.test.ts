@@ -272,7 +272,7 @@ describe("knowledge-context schema & ACL fitness functions", () => {
       true,
     );
     expect(containsForbiddenSeedPattern("</owner_memory")).toBe(true);
-    expect(containsForbiddenSeedPattern("10km 35分切りを目指す")).toBe(false);
+    expect(containsForbiddenSeedPattern("10km 34分切りを目指す")).toBe(false);
 
     // Small angle bracket variants, soft hyphen, Arabic letter mark, Unicode tag chars, and line separators.
     const spoofed = escapeContextDelimiters(

@@ -41,12 +41,13 @@ describe("knowledge corpus tokenization & Hybrid RAG provider", () => {
     expect(scoreA).toBeCloseTo(1 / 61, 8);
   });
 
-  it("keeps 0002-0005 FTS5 migrations synced with KNOWLEDGE_CORPUS_SEED and indexes every key Japanese term", () => {
+  it("keeps 0002-0006 FTS5 migrations synced with KNOWLEDGE_CORPUS_SEED and indexes every key Japanese term", () => {
     const migrationSql = [
       readFileSync("migrations/0002_knowledge_chunks_fts.sql", "utf8"),
       readFileSync("migrations/0003_knowledge_chunks_v2.sql", "utf8"),
       readFileSync("migrations/0004_knowledge_chunks_v3.sql", "utf8"),
       readFileSync("migrations/0005_knowledge_chunks_v4.sql", "utf8"),
+      readFileSync("migrations/0006_knowledge_chunks_v5.sql", "utf8"),
     ].join("\n");
     expect(migrationSql).toContain("idx_stripe_webhook_events_processed");
     for (const entry of KNOWLEDGE_CORPUS_SEED) {
@@ -74,6 +75,10 @@ describe("knowledge corpus tokenization & Hybrid RAG provider", () => {
       { roleId: "life-counselor", term: "翌朝" },
       { roleId: "life-counselor", term: "後悔" },
       { roleId: "life-counselor", term: "食欲" },
+      { roleId: "running-coach", term: "34分" },
+      { roleId: "whyly-tutor", term: "自分の言葉" },
+      { roleId: "automation-engineer", term: "ヒアリング" },
+      { roleId: "life-counselor", term: "堂々巡り" },
     ];
     for (const q of coreQueries) {
       const queryTokens = tokenizeForJapaneseSearch(q.term);

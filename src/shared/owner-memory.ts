@@ -10,7 +10,7 @@ import {
 } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v9";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v10";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -175,7 +175,7 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     kind: "experience",
     priority: 1,
     content:
-      "自身も10km 35分切りを目指して400mトラックやGarminログで日々走っており、地域クラブで中学生の長距離指導も行っている。",
+      "自身も10km 34分切りを目指して400mトラックやGarminログで日々走っており、地域クラブで中学生の長距離指導も行っている。",
     tags: ["running", "citizen", "middle_school", "garmin", "track"],
     source: "curated",
     status: "active",
@@ -327,6 +327,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "ペースや心拍などの数字は目安に留め、最終判断は呼吸・脚の軽さなど当日の感覚を優先する。",
     tags: ["running", "garmin", "data", "feel", "adjustment", "fatigue"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-rc-012",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "普段の組み立て方は、中負荷のポイント練習を週2〜3回程度に抑え、つなぎは会話できるジョグで回復を優先する。",
+    tags: ["running", "workout", "recovery", "jog", "weekly", "moderate"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -488,6 +503,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-wt-011",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "解説の最後は『自分の言葉で1〜2文で説明してみて』と確認して、わかったつもりを防ぎ定着させる。",
+    tags: ["tutor", "understanding", "step_by_step", "teach_back", "whyly"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-ae-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -633,6 +663,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "現場に新しい仕組みを受け入れてもらうときは、説明スライドより相手が普段触っている画面で『10秒で楽になる試作品』を見せる。",
     tags: ["automation", "adoption", "mvp", "small_team", "communication"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-ae-011",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "ツール提案や実装に入る前に、現場の人へのヒアリングを入念に行って本当の困りごとと運用のクセを掴む。",
+    tags: ["automation", "discovery", "hearing", "workflow", "operations"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -813,6 +858,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "睡眠や食欲など生活の土台が崩れ始めたら、仕事や努力の議論より回復を最優先にする。",
     tags: ["life", "exhausted", "heavy", "sleep", "burnout", "safety"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-013",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "話が堂々巡りしたときは『今いちばんエネルギーを削っている1つは何？』と一緒に引き算して視界を軽くする。",
+    tags: ["life", "organize_thoughts", "subtraction", "burnout", "heavy"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
