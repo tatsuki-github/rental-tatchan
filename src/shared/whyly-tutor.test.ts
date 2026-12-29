@@ -211,4 +211,22 @@ describe("whyly-tutor domain", () => {
     });
     expect(englishReading.miniQuiz.question).toContain("長文");
   });
+
+  it("validates and adapts output for tutorUrgency and tutorLevel", () => {
+    const examTomorrow = buildRuleBasedWhylyTutorPlan({
+      ...DEFAULT_WHYLY_TUTOR_REQUEST,
+      tutorUrgency: "exam_tomorrow",
+      tutorLevel: "beginner",
+    });
+    expect(examTomorrow.nextStep).toContain("配点");
+    expect(examTomorrow.tutorAdvice).toContain("土台から");
+
+    expect(
+      validateWhylyTutorRequest({
+        ...DEFAULT_WHYLY_TUTOR_REQUEST,
+        tutorUrgency: "next_year",
+        tutorLevel: "expert",
+      }).ok,
+    ).toBe(false);
+  });
 });

@@ -284,4 +284,27 @@ describe("life-counselor domain", () => {
     };
     expect(buildSimplerLifeRequest(exhaustedGentle)).toBeNull();
   });
+
+  it("escalates to recovery-first safety mode when lifeEnergy foundation is slipping", () => {
+    const validated = validateLifeCounselorRequest({
+      ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+      emotionalLoad: "stuck",
+      lifeEnergy: "foundation_slipping",
+      tone: "encouraging_push",
+    });
+    expect(validated.ok).toBe(true);
+    if (validated.ok) {
+      expect(validated.data.tone).toBe("gentle_empathy");
+      const note = buildRuleBasedLifeCounselorNote(validated.data);
+      expect(note.safetyNotice).toContain("0120-279-338");
+      expect(note.options.some((o) => o.label.includes("先送り"))).toBe(true);
+    }
+
+    expect(
+      validateLifeCounselorRequest({
+        ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+        lifeEnergy: "unknown",
+      }).ok,
+    ).toBe(false);
+  });
 });

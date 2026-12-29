@@ -2,6 +2,8 @@ import {
   AUTOMATION_BUDGET_LABELS,
   AUTOMATION_COMFORT_LABELS,
   AUTOMATION_DOMAIN_LABELS,
+  AUTOMATION_FREQUENCY_LABELS,
+  AUTOMATION_RISK_LABELS,
   AUTOMATION_SCALE_LABELS,
   AUTOMATION_TOOL_LABELS,
   type AutomationDomain,
@@ -10,8 +12,10 @@ import {
   type BudgetPolicy,
   type CurrentTool,
   DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+  type DataRiskLevel,
   MAX_AUTOMATION_NOTE_LENGTH,
   MAX_PAIN_POINT_LENGTH,
+  type TaskFrequency,
   type TeamScale,
   type TechComfort,
   buildAutomationPainPresets,
@@ -23,12 +27,14 @@ import {
   type CounselingTone,
   DEFAULT_LIFE_COUNSELOR_REQUEST,
   type EmotionalLoad,
+  LIFE_ENERGY_LABELS,
   LIFE_GOAL_LABELS,
   LIFE_LOAD_LABELS,
   LIFE_TONE_LABELS,
   LIFE_TOPIC_LABELS,
   type LifeCounselorRequest,
   type LifeCounselorResponse,
+  type LifeEnergyFoundation,
   type LifeTopic,
   MAX_LIFE_NOTE_LENGTH,
   MAX_LIFE_WORRY_LENGTH,
@@ -67,10 +73,14 @@ import {
   type StuckPattern,
   type StudentGrade,
   TUTOR_GRADE_LABELS,
+  TUTOR_LEVEL_LABELS,
   TUTOR_STUCK_LABELS,
   TUTOR_STYLE_LABELS,
   TUTOR_SUBJECT_LABELS,
+  TUTOR_URGENCY_LABELS,
+  type TutorCurrentLevel,
   type TutorSubject,
+  type TutorUrgency,
   type WhylyTutorRequest,
   type WhylyTutorResponse,
   buildSimplerTutorRequest,
@@ -96,6 +106,8 @@ export type ChatStep =
   | "ask_tutor_topic"
   | "ask_tutor_stuck"
   | "ask_tutor_style"
+  | "ask_tutor_urgency"
+  | "ask_tutor_level"
   | "ask_tutor_note"
   | "ask_auto_domain"
   | "ask_auto_scale"
@@ -103,9 +115,12 @@ export type ChatStep =
   | "ask_auto_pain"
   | "ask_auto_comfort"
   | "ask_auto_budget"
+  | "ask_auto_frequency"
+  | "ask_auto_risk"
   | "ask_auto_note"
   | "ask_life_topic"
   | "ask_life_load"
+  | "ask_life_energy"
   | "ask_life_worry"
   | "ask_life_goal"
   | "ask_life_tone"
@@ -298,6 +313,16 @@ export type QuickReplyOption =
       readonly value: ExplanationStyle;
     }
   | {
+      readonly kind: "set_tutor_urgency";
+      readonly label: string;
+      readonly value: TutorUrgency;
+    }
+  | {
+      readonly kind: "set_tutor_level";
+      readonly label: string;
+      readonly value: TutorCurrentLevel;
+    }
+  | {
       readonly kind: "set_tutor_note";
       readonly label: string;
       readonly value: string;
@@ -333,6 +358,16 @@ export type QuickReplyOption =
       readonly value: BudgetPolicy;
     }
   | {
+      readonly kind: "set_auto_frequency";
+      readonly label: string;
+      readonly value: TaskFrequency;
+    }
+  | {
+      readonly kind: "set_auto_risk";
+      readonly label: string;
+      readonly value: DataRiskLevel;
+    }
+  | {
       readonly kind: "set_auto_note";
       readonly label: string;
       readonly value: string;
@@ -346,6 +381,11 @@ export type QuickReplyOption =
       readonly kind: "set_life_load";
       readonly label: string;
       readonly value: EmotionalLoad;
+    }
+  | {
+      readonly kind: "set_life_energy";
+      readonly label: string;
+      readonly value: LifeEnergyFoundation;
     }
   | {
       readonly kind: "set_life_worry";
@@ -633,11 +673,52 @@ const RUNNING_STEPS: readonly ChatStep[] = [
   "ask_note",
 ];
 
+const TUTOR_URGENCY_CHOICES: readonly SelectChoice<TutorUrgency>[] = [
+  { value: "exam_tomorrow", label: TUTOR_URGENCY_LABELS.exam_tomorrow },
+  { value: "exam_soon", label: TUTOR_URGENCY_LABELS.exam_soon },
+  { value: "homework", label: TUTOR_URGENCY_LABELS.homework },
+  { value: "regular", label: TUTOR_URGENCY_LABELS.regular },
+];
+
+const TUTOR_LEVEL_CHOICES: readonly SelectChoice<TutorCurrentLevel>[] = [
+  { value: "beginner", label: TUTOR_LEVEL_LABELS.beginner },
+  { value: "shaky", label: TUTOR_LEVEL_LABELS.shaky },
+  { value: "apply_gap", label: TUTOR_LEVEL_LABELS.apply_gap },
+];
+
+const AUTO_FREQUENCY_CHOICES: readonly SelectChoice<TaskFrequency>[] = [
+  { value: "daily", label: AUTOMATION_FREQUENCY_LABELS.daily },
+  { value: "weekly", label: AUTOMATION_FREQUENCY_LABELS.weekly },
+  { value: "monthly", label: AUTOMATION_FREQUENCY_LABELS.monthly },
+  {
+    value: "event_irregular",
+    label: AUTOMATION_FREQUENCY_LABELS.event_irregular,
+  },
+];
+
+const AUTO_RISK_CHOICES: readonly SelectChoice<DataRiskLevel>[] = [
+  { value: "pii_money", label: AUTOMATION_RISK_LABELS.pii_money },
+  { value: "external_comms", label: AUTOMATION_RISK_LABELS.external_comms },
+  { value: "internal_only", label: AUTOMATION_RISK_LABELS.internal_only },
+  { value: "public_ok", label: AUTOMATION_RISK_LABELS.public_ok },
+];
+
+const LIFE_ENERGY_CHOICES: readonly SelectChoice<LifeEnergyFoundation>[] = [
+  { value: "solid", label: LIFE_ENERGY_LABELS.solid },
+  { value: "low_sleep", label: LIFE_ENERGY_LABELS.low_sleep },
+  {
+    value: "foundation_slipping",
+    label: LIFE_ENERGY_LABELS.foundation_slipping,
+  },
+];
+
 const TUTOR_STEPS: readonly ChatStep[] = [
   "ask_tutor_subject",
   "ask_tutor_topic",
   "ask_tutor_stuck",
   "ask_tutor_style",
+  "ask_tutor_urgency",
+  "ask_tutor_level",
   "ask_tutor_note",
 ];
 
@@ -648,12 +729,15 @@ const AUTO_STEPS: readonly ChatStep[] = [
   "ask_auto_pain",
   "ask_auto_comfort",
   "ask_auto_budget",
+  "ask_auto_frequency",
+  "ask_auto_risk",
   "ask_auto_note",
 ];
 
 const LIFE_STEPS: readonly ChatStep[] = [
   "ask_life_topic",
   "ask_life_load",
+  "ask_life_energy",
   "ask_life_worry",
   "ask_life_goal",
   "ask_life_tone",
@@ -1171,6 +1255,10 @@ function getSummaryChipLabelForStep(
       return TUTOR_STUCK_LABELS[state.tutorDraft.stuckPattern];
     case "ask_tutor_style":
       return TUTOR_STYLE_LABELS[state.tutorDraft.explanationStyle];
+    case "ask_tutor_urgency":
+      return TUTOR_URGENCY_LABELS[state.tutorDraft.tutorUrgency ?? "regular"];
+    case "ask_tutor_level":
+      return TUTOR_LEVEL_LABELS[state.tutorDraft.tutorLevel ?? "shaky"];
     case "ask_tutor_note":
       return state.tutorDraft.note.trim()
         ? truncateChipLabel(state.tutorDraft.note)
@@ -1189,6 +1277,14 @@ function getSummaryChipLabelForStep(
       return AUTOMATION_COMFORT_LABELS[state.automationDraft.techComfort];
     case "ask_auto_budget":
       return AUTOMATION_BUDGET_LABELS[state.automationDraft.budgetPolicy];
+    case "ask_auto_frequency":
+      return AUTOMATION_FREQUENCY_LABELS[
+        state.automationDraft.frequency ?? "weekly"
+      ];
+    case "ask_auto_risk":
+      return AUTOMATION_RISK_LABELS[
+        state.automationDraft.dataRisk ?? "internal_only"
+      ];
     case "ask_auto_note":
       return state.automationDraft.note.trim()
         ? truncateChipLabel(state.automationDraft.note)
@@ -1197,6 +1293,8 @@ function getSummaryChipLabelForStep(
       return LIFE_TOPIC_LABELS[state.lifeDraft.topic];
     case "ask_life_load":
       return LIFE_LOAD_LABELS[state.lifeDraft.emotionalLoad];
+    case "ask_life_energy":
+      return LIFE_ENERGY_LABELS[state.lifeDraft.lifeEnergy ?? "solid"];
     case "ask_life_worry":
       return state.lifeDraft.currentWorry.trim()
         ? truncateChipLabel(state.lifeDraft.currentWorry)
@@ -1777,6 +1875,18 @@ export function getQuickReplies(
         label: choice.label,
         value: choice.value,
       }));
+    case "ask_tutor_urgency":
+      return TUTOR_URGENCY_CHOICES.map((choice) => ({
+        kind: "set_tutor_urgency",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_tutor_level":
+      return TUTOR_LEVEL_CHOICES.map((choice) => ({
+        kind: "set_tutor_level",
+        label: choice.label,
+        value: choice.value,
+      }));
     case "ask_tutor_note":
       return [
         ...TUTOR_NOTE_CHOICES.map(
@@ -1834,6 +1944,18 @@ export function getQuickReplies(
         label: choice.label,
         value: choice.value,
       }));
+    case "ask_auto_frequency":
+      return AUTO_FREQUENCY_CHOICES.map((choice) => ({
+        kind: "set_auto_frequency",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_auto_risk":
+      return AUTO_RISK_CHOICES.map((choice) => ({
+        kind: "set_auto_risk",
+        label: choice.label,
+        value: choice.value,
+      }));
     case "ask_auto_note":
       return [
         ...AUTO_NOTE_CHOICES.map(
@@ -1859,6 +1981,12 @@ export function getQuickReplies(
     case "ask_life_load":
       return LIFE_LOAD_CHOICES.map((choice) => ({
         kind: "set_life_load",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_life_energy":
+      return LIFE_ENERGY_CHOICES.map((choice) => ({
+        kind: "set_life_energy",
         label: choice.label,
         value: choice.value,
       }));
@@ -2398,12 +2526,44 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
+            "いつまでに理解したいですか？（時期に合わせて絞り込みます）",
+            "ask_tutor_urgency",
+            {
+              tutorDraft: {
+                ...state.tutorDraft,
+                explanationStyle: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_tutor_urgency":
+      return state.step === "ask_tutor_urgency"
+        ? advanceTextStep(
+            state,
+            option.label,
+            "今の理解度に近いのはどれですかね？",
+            "ask_tutor_level",
+            {
+              tutorDraft: {
+                ...state.tutorDraft,
+                tutorUrgency: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_tutor_level":
+      return state.step === "ask_tutor_level"
+        ? advanceTextStep(
+            state,
+            option.label,
             "最後に、補足しておきたいことがあれば選んでみてください。選んだら解説をまとめます。",
             "ask_tutor_note",
             {
               tutorDraft: {
                 ...state.tutorDraft,
-                explanationStyle: option.value,
+                tutorLevel: option.value,
               },
             },
           )
@@ -2507,12 +2667,44 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
+            "その作業はどれくらいの頻度で発生しますか？（自動化すべきか引き算の目安になります）",
+            "ask_auto_frequency",
+            {
+              automationDraft: {
+                ...state.automationDraft,
+                budgetPolicy: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_auto_frequency":
+      return state.step === "ask_auto_frequency"
+        ? advanceTextStep(
+            state,
+            option.label,
+            "扱う情報には個人情報・お金・社外連絡などがありますか？",
+            "ask_auto_risk",
+            {
+              automationDraft: {
+                ...state.automationDraft,
+                frequency: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_auto_risk":
+      return state.step === "ask_auto_risk"
+        ? advanceTextStep(
+            state,
+            option.label,
             "最後に、制約や気になっていることがあれば教えてください。すぐ設計メモを作ります。",
             "ask_auto_note",
             {
               automationDraft: {
                 ...state.automationDraft,
-                budgetPolicy: option.value,
+                dataRisk: option.value,
               },
             },
           )
@@ -2548,10 +2740,24 @@ export function applyQuickReply(
             state,
             option.label,
             option.value === "exhausted"
-              ? "教えてくれてありがとうございます。かなり疲れている状態なんですね。今一番ひっかかっていることはどれですか？（無理に詳しく書かなくても大丈夫です）"
+              ? "教えてくれてありがとうございます。ちなみに、睡眠や食欲など生活の土台はどうですか？"
+              : "あわせて、睡眠や食欲など生活の土台は保てていますか？",
+            "ask_life_energy",
+            { lifeDraft: { ...state.lifeDraft, emotionalLoad: option.value } },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_life_energy":
+      return state.step === "ask_life_energy"
+        ? advanceTextStep(
+            state,
+            option.label,
+            option.value === "foundation_slipping" ||
+              state.lifeDraft.emotionalLoad === "exhausted"
+              ? "教えてくれてありがとうございます。まずは回復を最優先で整理しますね。今一番ひっかかっていることはどれですか？（無理に詳しく書かなくても大丈夫です）"
               : "今一番ひっかかっていることはどれに近いですか？（なければ自由入力でも大丈夫です）",
             "ask_life_worry",
-            { lifeDraft: { ...state.lifeDraft, emotionalLoad: option.value } },
+            { lifeDraft: { ...state.lifeDraft, lifeEnergy: option.value } },
           )
         : { state, effect: { kind: "none" } };
 

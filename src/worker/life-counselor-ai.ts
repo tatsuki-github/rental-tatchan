@@ -1,5 +1,6 @@
 import type { KnowledgeContextBundle } from "../shared/knowledge-context.ts";
 import {
+  LIFE_ENERGY_LABELS,
   LIFE_GOAL_LABELS,
   LIFE_LOAD_LABELS,
   LIFE_TONE_LABELS,
@@ -54,6 +55,7 @@ function buildLifeUserPrompt(
     "相談者の条件:",
     `- 相談テーマ: ${LIFE_TOPIC_LABELS[input.topic]}`,
     `- 今の気持ちの重さ: ${LIFE_LOAD_LABELS[input.emotionalLoad]}`,
+    `- 生活の土台（睡眠・食欲）: ${LIFE_ENERGY_LABELS[input.lifeEnergy ?? "solid"]}`,
     `- 今日のゴール: ${LIFE_GOAL_LABELS[input.goal]}`,
     `- 返し方のトーン: ${LIFE_TONE_LABELS[effectiveTone]}`,
     formatUserInputBlock({

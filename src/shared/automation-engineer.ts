@@ -27,6 +27,14 @@ export type TechComfort = "no_code" | "ai_assisted" | "developer";
 
 export type BudgetPolicy = "free_first" | "low_monthly" | "efficiency_first";
 
+export type TaskFrequency = "daily" | "weekly" | "monthly" | "event_irregular";
+
+export type DataRiskLevel =
+  | "pii_money"
+  | "external_comms"
+  | "internal_only"
+  | "public_ok";
+
 export interface AutomationEngineerRequest {
   readonly domain: AutomationDomain;
   readonly teamScale: TeamScale;
@@ -34,6 +42,8 @@ export interface AutomationEngineerRequest {
   readonly painPoint: string;
   readonly techComfort: TechComfort;
   readonly budgetPolicy: BudgetPolicy;
+  readonly frequency?: TaskFrequency;
+  readonly dataRisk?: DataRiskLevel;
   readonly note: string;
 }
 
@@ -112,6 +122,36 @@ const VALID_BUDGET_POLICIES: readonly BudgetPolicy[] = [
   "low_monthly",
   "efficiency_first",
 ];
+
+const VALID_TASK_FREQUENCIES: readonly TaskFrequency[] = [
+  "daily",
+  "weekly",
+  "monthly",
+  "event_irregular",
+];
+
+const VALID_DATA_RISKS: readonly DataRiskLevel[] = [
+  "pii_money",
+  "external_comms",
+  "internal_only",
+  "public_ok",
+];
+
+export const AUTOMATION_FREQUENCY_LABELS: Readonly<
+  Record<TaskFrequency, string>
+> = {
+  daily: "毎日（数分〜30分）",
+  weekly: "週に数回（30分〜2時間）",
+  monthly: "月1回・季節ごと",
+  event_irregular: "イベント・不定期",
+};
+
+export const AUTOMATION_RISK_LABELS: Readonly<Record<DataRiskLevel, string>> = {
+  pii_money: "個人情報・お金を含む（人間確認必須）",
+  external_comms: "社外・保護者への連絡を含む",
+  internal_only: "チーム内・自分だけのメモ",
+  public_ok: "公開してよい情報だけ",
+};
 
 export const MAX_PAIN_POINT_LENGTH = 120;
 export const MAX_AUTOMATION_NOTE_LENGTH = 300;
@@ -241,6 +281,24 @@ export function validateAutomationEngineerRequest(
     errors.push("予算方針を正しく選択してください。");
   }
 
+  let frequency: TaskFrequency | undefined;
+  if (raw.frequency !== undefined) {
+    if (!isOneOf(raw.frequency, VALID_TASK_FREQUENCIES)) {
+      errors.push("作業頻度を正しく選択してください。");
+    } else {
+      frequency = raw.frequency;
+    }
+  }
+
+  let dataRisk: DataRiskLevel | undefined;
+  if (raw.dataRisk !== undefined) {
+    if (!isOneOf(raw.dataRisk, VALID_DATA_RISKS)) {
+      errors.push("扱う情報のリスクを正しく選択してください。");
+    } else {
+      dataRisk = raw.dataRisk;
+    }
+  }
+
   let note = "";
   if (raw.note !== undefined) {
     if (typeof raw.note !== "string") {
@@ -268,6 +326,8 @@ export function validateAutomationEngineerRequest(
       painPoint,
       techComfort: raw.techComfort as TechComfort,
       budgetPolicy: raw.budgetPolicy as BudgetPolicy,
+      ...(frequency !== undefined ? { frequency } : {}),
+      ...(dataRisk !== undefined ? { dataRisk } : {}),
       note,
     },
   };
@@ -834,6 +894,24 @@ export function buildRuleBasedAutomationBlueprint(
       ? "失敗・放置されやすいのは『現場が使わない新ツールを勝手に増やす』『本人以外直せないブラックボックス』『入力の手間が増えて手作業に戻る』の3つです。まずは説明1分で回る単純さを合格基準にしましょう。"
       : "いきなり全自動化を目指すと、例外対応だけで疲れて誰も触らなくなります。まずは『毎月必ず発生する定型8割』だけを自動化し、1〜2人で回してから広げるのが長続きするコツです。";
 
+  const frequencyNote =
+    input.frequency === "monthly" || input.frequency === "event_irregular"
+      ? "頻度が低め（月1回・不定期）なので、凝った自動化より『チェックリスト＋テンプレ1枚』で引き算するほうが管理コストが低く長続きします。"
+      : input.frequency === "daily"
+        ? "毎日の作業なので、1回あたり1〜2分でも削ると年間で大きな余白になります。ここだけ小さく自動化する価値が高いです。"
+        : "";
+
+  const riskGuard =
+    input.dataRisk === "pii_money"
+      ? "【重要・個人情報/お金を含むため】自動送信・自動削除・AIへの生データ投入はせず、入力の暗号化・アクセス権絞り込みと人間による最終承認を必ず残します。"
+      : input.dataRisk === "external_comms"
+        ? "【社外・保護者連絡を含むため】下書き生成までを自動化し、謝罪・お断り・温度感が乗る最終送信は必ず人が確認します。"
+        : "";
+
+  const keepManual = riskGuard
+    ? `${riskGuard} ${template.keepManual(input)}`
+    : template.keepManual(input);
+
   const noteLine =
     input.note.length > 0
       ? `「${input.note}」という制約も踏まえて整理しています。`
@@ -843,11 +921,11 @@ export function buildRuleBasedAutomationBlueprint(
     headline: template.headline(input),
     recommendedStack,
     roadmap: template.roadmap(input),
-    keepManual: template.keepManual(input),
+    keepManual,
     pitfalls,
     firstStep: template.firstStep(input),
     starterPrompt: template.starterPrompt(input),
-    engineerAdvice: `${noteLine}豪華なシステムを作るより「明日からの手作業が1つ減った」を最速で作るほうが大事かなと思っています。やってみてズレたら、また一緒に調整しましょう。`,
+    engineerAdvice: `${frequencyNote ? `${frequencyNote}` : ""}${noteLine}豪華なシステムを作るより「明日からの手作業が1つ減った」を最速で作るほうが大事かなと思っています。やってみてズレたら、また一緒に調整しましょう。`,
   };
 }
 

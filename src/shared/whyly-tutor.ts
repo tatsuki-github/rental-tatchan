@@ -29,12 +29,22 @@ export type ExplanationStyle =
   | "step_by_step"
   | "visual_table";
 
+export type TutorUrgency =
+  | "exam_tomorrow"
+  | "exam_soon"
+  | "homework"
+  | "regular";
+
+export type TutorCurrentLevel = "beginner" | "shaky" | "apply_gap";
+
 export interface WhylyTutorRequest {
   readonly grade: StudentGrade;
   readonly subject: TutorSubject;
   readonly topic: string;
   readonly stuckPattern: StuckPattern;
   readonly explanationStyle: ExplanationStyle;
+  readonly tutorUrgency?: TutorUrgency;
+  readonly tutorLevel?: TutorCurrentLevel;
   readonly note: string;
 }
 
@@ -104,6 +114,32 @@ const VALID_EXPLANATION_STYLES: readonly ExplanationStyle[] = [
   "step_by_step",
   "visual_table",
 ];
+
+const VALID_TUTOR_URGENCIES: readonly TutorUrgency[] = [
+  "exam_tomorrow",
+  "exam_soon",
+  "homework",
+  "regular",
+];
+
+const VALID_TUTOR_LEVELS: readonly TutorCurrentLevel[] = [
+  "beginner",
+  "shaky",
+  "apply_gap",
+];
+
+export const TUTOR_URGENCY_LABELS: Readonly<Record<TutorUrgency, string>> = {
+  exam_tomorrow: "明日・直前のテスト（時間がない）",
+  exam_soon: "1〜2週間後にテストがある",
+  homework: "宿題・ワークを進めたい",
+  regular: "ふだんの予習・復習",
+};
+
+export const TUTOR_LEVEL_LABELS: Readonly<Record<TutorCurrentLevel, string>> = {
+  beginner: "ほぼ初めて・土台から知りたい",
+  shaky: "授業は聞いたけど曖昧",
+  apply_gap: "基本は解けるが応用で止まる",
+};
 
 export const MAX_TUTOR_TOPIC_LENGTH = 80;
 export const MAX_TUTOR_NOTE_LENGTH = 300;
@@ -232,6 +268,24 @@ export function validateWhylyTutorRequest(
     errors.push("解説スタイルを正しく選択してください。");
   }
 
+  let tutorUrgency: TutorUrgency | undefined;
+  if (raw.tutorUrgency !== undefined) {
+    if (!isOneOf(raw.tutorUrgency, VALID_TUTOR_URGENCIES)) {
+      errors.push("時期・期限を正しく選択してください。");
+    } else {
+      tutorUrgency = raw.tutorUrgency;
+    }
+  }
+
+  let tutorLevel: TutorCurrentLevel | undefined;
+  if (raw.tutorLevel !== undefined) {
+    if (!isOneOf(raw.tutorLevel, VALID_TUTOR_LEVELS)) {
+      errors.push("今の理解度を正しく選択してください。");
+    } else {
+      tutorLevel = raw.tutorLevel;
+    }
+  }
+
   let note = "";
   if (raw.note !== undefined) {
     if (typeof raw.note !== "string") {
@@ -258,6 +312,8 @@ export function validateWhylyTutorRequest(
       topic,
       stuckPattern: raw.stuckPattern as StuckPattern,
       explanationStyle: raw.explanationStyle as ExplanationStyle,
+      ...(tutorUrgency !== undefined ? { tutorUrgency } : {}),
+      ...(tutorLevel !== undefined ? { tutorLevel } : {}),
       note,
     },
   };
@@ -783,14 +839,29 @@ export function buildRuleBasedWhylyTutorPlan(
       ? `「${input.note}」という点も踏まえて整理しています。`
       : "焦って全部を一気に埋めなくても大丈夫です。";
 
+  const urgencyNextStep =
+    input.tutorUrgency === "exam_tomorrow"
+      ? "明日のテスト直前なので、全部を浅く触らず配点が大きい・得意で伸びそうな1〜2単元に割り切りましょう。確認ミニ問題ができたら早めに寝て本番の集中力を残してください。"
+      : input.tutorUrgency === "exam_soon"
+        ? "確認ミニ問題をヒントなしで解けたあと、ワークの基本問題を印付きで2〜3問だけ解き直し、テスト3日前に自分の言葉でもう1回説明できるか試しましょう。"
+        : input.tutorUrgency === "homework"
+          ? "まず5〜10分だけ考えて手が止まったらヒントを見て前に進めます。今日は『基本1問＋確認ミニ問題』が終われば十分です。"
+          : "まずは下の確認ミニ問題を、ヒントを見る前に10秒だけ考えてみてください。当たったら、教科書の基本例題を同じ理由説明で1問だけ解けば今日は十分です。";
+
+  const levelPrefix =
+    input.tutorLevel === "beginner"
+      ? "まずは用語と土台からゆっくり入っています。"
+      : input.tutorLevel === "apply_gap"
+        ? "基本は押さえられているので、応用へつなぐ1行目の見方に絞って整理しています。"
+        : "";
+
   return {
     rootCause: getRootCauseMessage(input),
     corePrinciple: content.principle,
     steps,
     miniQuiz: content.miniQuiz,
-    nextStep:
-      "まずは下の確認ミニ問題を、ヒントを見る前に10秒だけ考えてみてください。当たったら、教科書の基本例題を同じ理由説明で1問だけ解けば今日は十分です。",
-    tutorAdvice: `${noteLine}答えを丸暗記するより、「ああ、そういうことか」を1個つかむほうがずっと忘れにくいかなと思います。ピンとこなければ、もう1段やさしく言い換えましょう。`,
+    nextStep: urgencyNextStep,
+    tutorAdvice: `${levelPrefix}${noteLine}答えを丸暗記するより、「ああ、そういうことか」を1個つかむほうがずっと忘れにくいかなと思います。ピンとこなければ、もう1段やさしく言い換えましょう。`,
   };
 }
 

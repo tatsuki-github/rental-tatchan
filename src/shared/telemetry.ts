@@ -39,6 +39,8 @@ export type TrackedStep =
   | "ask_tutor_topic"
   | "ask_tutor_stuck"
   | "ask_tutor_style"
+  | "ask_tutor_urgency"
+  | "ask_tutor_level"
   | "ask_tutor_note"
   | "ask_auto_domain"
   | "ask_auto_scale"
@@ -46,9 +48,12 @@ export type TrackedStep =
   | "ask_auto_pain"
   | "ask_auto_comfort"
   | "ask_auto_budget"
+  | "ask_auto_frequency"
+  | "ask_auto_risk"
   | "ask_auto_note"
   | "ask_life_topic"
   | "ask_life_load"
+  | "ask_life_energy"
   | "ask_life_worry"
   | "ask_life_goal"
   | "ask_life_tone"
@@ -82,6 +87,8 @@ export const VALID_STEPS: readonly TrackedStep[] = [
   "ask_tutor_topic",
   "ask_tutor_stuck",
   "ask_tutor_style",
+  "ask_tutor_urgency",
+  "ask_tutor_level",
   "ask_tutor_note",
   "ask_auto_domain",
   "ask_auto_scale",
@@ -89,9 +96,12 @@ export const VALID_STEPS: readonly TrackedStep[] = [
   "ask_auto_pain",
   "ask_auto_comfort",
   "ask_auto_budget",
+  "ask_auto_frequency",
+  "ask_auto_risk",
   "ask_auto_note",
   "ask_life_topic",
   "ask_life_load",
+  "ask_life_energy",
   "ask_life_worry",
   "ask_life_goal",
   "ask_life_tone",

@@ -51,6 +51,8 @@ function getOptionKey(option: QuickReplyOption): string {
     case "set_tutor_topic":
     case "set_tutor_stuck":
     case "set_tutor_style":
+    case "set_tutor_urgency":
+    case "set_tutor_level":
     case "set_tutor_note":
     case "set_auto_domain":
     case "set_auto_scale":
@@ -58,9 +60,12 @@ function getOptionKey(option: QuickReplyOption): string {
     case "set_auto_pain":
     case "set_auto_comfort":
     case "set_auto_budget":
+    case "set_auto_frequency":
+    case "set_auto_risk":
     case "set_auto_note":
     case "set_life_topic":
     case "set_life_load":
+    case "set_life_energy":
     case "set_life_worry":
     case "set_life_goal":
     case "set_life_tone":
@@ -92,6 +97,8 @@ const GRID_LAYOUT_STEPS: ReadonlySet<ChatStep> = new Set([
   "ask_tutor_topic",
   "ask_tutor_stuck",
   "ask_tutor_style",
+  "ask_tutor_urgency",
+  "ask_tutor_level",
   "ask_tutor_note",
   "ask_auto_domain",
   "ask_auto_scale",
@@ -99,9 +106,12 @@ const GRID_LAYOUT_STEPS: ReadonlySet<ChatStep> = new Set([
   "ask_auto_pain",
   "ask_auto_comfort",
   "ask_auto_budget",
+  "ask_auto_frequency",
+  "ask_auto_risk",
   "ask_auto_note",
   "ask_life_topic",
   "ask_life_load",
+  "ask_life_energy",
   "ask_life_worry",
   "ask_life_goal",
   "ask_life_tone",

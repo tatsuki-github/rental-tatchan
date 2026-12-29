@@ -214,4 +214,22 @@ describe("automation-engineer domain", () => {
       false,
     );
   });
+
+  it("adapts subtraction advice and human approval guard for frequency and dataRisk", () => {
+    const lowFreqPii = buildRuleBasedAutomationBlueprint({
+      ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+      frequency: "monthly",
+      dataRisk: "pii_money",
+    });
+    expect(lowFreqPii.engineerAdvice).toContain("引き算");
+    expect(lowFreqPii.keepManual).toContain("個人情報/お金");
+
+    expect(
+      validateAutomationEngineerRequest({
+        ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+        frequency: "every_decade",
+        dataRisk: "secret",
+      }).ok,
+    ).toBe(false);
+  });
 });

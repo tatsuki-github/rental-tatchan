@@ -83,6 +83,8 @@ test.describe("rental-tatchan E2E", () => {
       .getByRole("button", { name: "公式やルールの意味がしっくりこない" })
       .click();
     await page.getByRole("button", { name: "1ステップずつ順番に" }).click();
+    await page.getByRole("button", { name: "ふだんの予習・復習" }).click();
+    await page.getByRole("button", { name: "授業は聞いたけど曖昧" }).click();
     await page.getByRole("button", { name: "特になし（おまかせ）" }).click();
 
     await expect(
@@ -123,6 +125,11 @@ test.describe("rental-tatchan E2E", () => {
     await page.getByRole("button", { name: "疲れ・燃え尽き" }).click();
     await page
       .getByRole("button", { name: "かなり疲れていて、限界に近い" })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "睡眠や食欲など生活の土台が崩れ始めている",
+      })
       .click();
     await page
       .getByRole("button", {

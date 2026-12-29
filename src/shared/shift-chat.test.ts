@@ -220,7 +220,7 @@ describe("shift-chat unified state machine", () => {
       },
       SHIFT_ROLES,
     ).state;
-    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 5 });
+    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 7 });
 
     state = applyQuickReply(
       state,
@@ -251,6 +251,24 @@ describe("shift-chat unified state machine", () => {
         kind: "set_tutor_style",
         label: "1ステップずつ順番に",
         value: "step_by_step",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_tutor_urgency",
+        label: "ふだんの予習・復習",
+        value: "regular",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_tutor_level",
+        label: "授業は聞いたけど曖昧",
+        value: "shaky",
       },
       SHIFT_ROLES,
     ).state;
@@ -305,7 +323,7 @@ describe("shift-chat unified state machine", () => {
       },
       SHIFT_ROLES,
     ).state;
-    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 7 });
+    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 9 });
 
     state = applyQuickReply(
       state,
@@ -368,6 +386,24 @@ describe("shift-chat unified state machine", () => {
       },
       SHIFT_ROLES,
     ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_auto_frequency",
+        label: "週に数回（30分〜2時間）",
+        value: "weekly",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_auto_risk",
+        label: "チーム内・自分だけのメモ",
+        value: "internal_only",
+      },
+      SHIFT_ROLES,
+    ).state;
 
     const gen = applyQuickReply(
       state,
@@ -418,7 +454,7 @@ describe("shift-chat unified state machine", () => {
       },
       SHIFT_ROLES,
     ).state;
-    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 6 });
+    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 7 });
 
     state = applyQuickReply(
       state,
@@ -431,6 +467,15 @@ describe("shift-chat unified state machine", () => {
         kind: "set_life_load",
         label: "かなり疲れていて、限界に近い",
         value: "exhausted",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_life_energy",
+        label: "睡眠や食欲など生活の土台が崩れ始めている",
+        value: "foundation_slipping",
       },
       SHIFT_ROLES,
     ).state;
@@ -586,6 +631,24 @@ describe("shift-chat unified state machine", () => {
         kind: "set_tutor_style",
         label: "順番",
         value: "step_by_step",
+      },
+      SHIFT_ROLES,
+    ).state;
+    atGen = applyQuickReply(
+      atGen,
+      {
+        kind: "set_tutor_urgency",
+        label: "ふだんの予習・復習",
+        value: "regular",
+      },
+      SHIFT_ROLES,
+    ).state;
+    atGen = applyQuickReply(
+      atGen,
+      {
+        kind: "set_tutor_level",
+        label: "授業は聞いたけど曖昧",
+        value: "shaky",
       },
       SHIFT_ROLES,
     ).state;
@@ -849,7 +912,7 @@ describe("shift-chat unified state machine", () => {
     expect(sample.isSample).toBe(true);
     expect(sample.roleId).toBe("running-coach");
     expect(getShiftQuickMeta("running-coach").questionCount).toBe(10);
-    expect(getShiftQuickMeta("automation-engineer").questionCount).toBe(7);
+    expect(getShiftQuickMeta("automation-engineer").questionCount).toBe(9);
 
     const previewed = showSampleDeliverable(initial, sample);
     expect(previewed.step).toBe("delivered");

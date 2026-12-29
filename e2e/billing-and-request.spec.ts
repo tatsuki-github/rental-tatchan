@@ -55,6 +55,11 @@ test.describe("billing, legal, and direct request flows", () => {
     await page
       .getByRole("button", { name: "かなり疲れていて、限界に近い" })
       .click();
+    await page
+      .getByRole("button", {
+        name: "睡眠や食欲など生活の土台が崩れ始めている",
+      })
+      .click();
     await page.getByRole("button", { name: /今の仕事を続けるか/ }).click();
     await page.getByRole("button", { name: "頭の中を整理したい" }).click();
     await page.getByRole("button", { name: "温かく整理してほしい" }).click();

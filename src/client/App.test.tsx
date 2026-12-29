@@ -134,6 +134,9 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "迷っていて決断できない" }),
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: "眠れていて生活リズムは大丈夫" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
     fireEvent.change(screen.getByLabelText("いま一番ひっかかっていること"), {
       target: { value: "今の働き方を見直したい" },
@@ -216,6 +219,11 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(screen.getByRole("button", { name: "疲れ・燃え尽き" }));
     fireEvent.click(
       screen.getByRole("button", { name: "かなり疲れていて、限界に近い" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "睡眠や食欲など生活の土台が崩れ始めている",
+      }),
     );
     fireEvent.click(
       screen.getByRole("button", {
@@ -303,6 +311,10 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     fireEvent.click(
       screen.getByRole("button", { name: "1ステップずつ順番に" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "ふだんの予習・復習" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "授業は聞いたけど曖昧" }),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
@@ -394,6 +406,12 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     fireEvent.click(
       screen.getByRole("button", { name: "まずは無料枠だけで始めたい" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "週に数回（30分〜2時間）" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "チーム内・自分だけのメモ" }),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
@@ -684,6 +702,9 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(screen.getByRole("button", { name: "仕事・キャリア" }));
     fireEvent.click(
       screen.getByRole("button", { name: "迷っていて決断できない" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "眠れていて生活リズムは大丈夫" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
     fireEvent.change(screen.getByLabelText("いま一番ひっかかっていること"), {
@@ -983,6 +1004,10 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "1ステップずつ順番に" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "ふだんの予習・復習" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "授業は聞いたけど曖昧" }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
     );
@@ -1103,6 +1128,10 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "1ステップずつ順番に" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "ふだんの予習・復習" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "授業は聞いたけど曖昧" }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
     );
@@ -1210,6 +1239,9 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "迷っていて決断できない" }),
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: "眠れていて生活リズムは大丈夫" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
     fireEvent.change(screen.getByLabelText("いま一番ひっかかっていること"), {
       target: { value: "今の働き方を見直したい" },
@@ -1252,6 +1284,12 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     fireEvent.click(
       screen.getByRole("button", { name: "まずは無料枠だけで始めたい" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "週に数回（30分〜2時間）" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "チーム内・自分だけのメモ" }),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
@@ -1379,6 +1417,10 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     fireEvent.click(
       screen.getByRole("button", { name: "1ステップずつ順番に" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "ふだんの予習・復習" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "授業は聞いたけど曖昧" }),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
@@ -1603,11 +1645,16 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         name: "相談役のたっちゃん",
       }),
     );
-    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
+    expect(screen.getByText("質問 1 / 7")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "疲れ・燃え尽き" }));
     fireEvent.click(
       screen.getByRole("button", { name: "かなり疲れていて、限界に近い" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "睡眠や食欲など生活の土台が崩れ始めている",
+      }),
     );
     fireEvent.click(
       screen.getByRole("button", {
@@ -1761,7 +1808,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /で新しく相談する（履歴/ }),
     );
-    expect(screen.getByText("質問 1 / 7")).toBeInTheDocument();
+    expect(screen.getByText("質問 1 / 9")).toBeInTheDocument();
     expect(tracked).toContainEqual(
       expect.objectContaining({
         event: "role_selected",

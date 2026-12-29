@@ -31,9 +31,15 @@ export type CounselingTone =
   | "balanced_organize"
   | "encouraging_push";
 
+export type LifeEnergyFoundation =
+  | "solid"
+  | "low_sleep"
+  | "foundation_slipping";
+
 export interface LifeCounselorRequest {
   readonly topic: LifeTopic;
   readonly emotionalLoad: EmotionalLoad;
+  readonly lifeEnergy?: LifeEnergyFoundation;
   readonly currentWorry: string;
   readonly goal: CounselingGoal;
   readonly tone: CounselingTone;
@@ -108,6 +114,20 @@ const VALID_TONES: readonly CounselingTone[] = [
   "balanced_organize",
   "encouraging_push",
 ];
+
+const VALID_LIFE_ENERGIES: readonly LifeEnergyFoundation[] = [
+  "solid",
+  "low_sleep",
+  "foundation_slipping",
+];
+
+export const LIFE_ENERGY_LABELS: Readonly<
+  Record<LifeEnergyFoundation, string>
+> = {
+  solid: "眠れていて生活リズムは大丈夫",
+  low_sleep: "少し寝不足・気力が落ち気味",
+  foundation_slipping: "睡眠や食欲など生活の土台が崩れ始めている",
+};
 
 export const MAX_LIFE_WORRY_LENGTH = 120;
 export const MAX_LIFE_NOTE_LENGTH = 300;
@@ -223,7 +243,7 @@ export const HIGH_DISTRESS_SAFETY_NOTICE =
 
 export type DistressCheckContext = Pick<
   LifeCounselorRequest,
-  "topic" | "emotionalLoad" | "currentWorry" | "note"
+  "topic" | "emotionalLoad" | "lifeEnergy" | "currentWorry" | "note"
 >;
 
 export function buildLifeWorryPresets(
@@ -234,6 +254,9 @@ export function buildLifeWorryPresets(
 
 export function isHighDistressContext(input: DistressCheckContext): boolean {
   if (input.emotionalLoad === "exhausted") {
+    return true;
+  }
+  if (input.lifeEnergy === "foundation_slipping") {
     return true;
   }
   if (input.topic === "burnout" && input.emotionalLoad === "heavy") {
@@ -314,6 +337,15 @@ export function validateLifeCounselorRequest(
     errors.push("返し方のトーンを正しく選択してください。");
   }
 
+  let lifeEnergy: LifeEnergyFoundation | undefined;
+  if (raw.lifeEnergy !== undefined) {
+    if (!isOneOf(raw.lifeEnergy, VALID_LIFE_ENERGIES)) {
+      errors.push("生活の土台を正しく選択してください。");
+    } else {
+      lifeEnergy = raw.lifeEnergy;
+    }
+  }
+
   let note = "";
   if (raw.note !== undefined) {
     if (typeof raw.note !== "string") {
@@ -338,6 +370,7 @@ export function validateLifeCounselorRequest(
   const highDistress = isHighDistressContext({
     topic,
     emotionalLoad,
+    lifeEnergy,
     currentWorry,
     note,
   });
@@ -349,6 +382,7 @@ export function validateLifeCounselorRequest(
     data: {
       topic,
       emotionalLoad,
+      ...(lifeEnergy !== undefined ? { lifeEnergy } : {}),
       currentWorry,
       goal: raw.goal as CounselingGoal,
       tone,
@@ -469,13 +503,18 @@ export function buildRuleBasedLifeCounselorNote(
     ? "「ちゃんとしなきゃ」「今のうちに決めなきゃ」という思い込みは、いったん横に置いて大丈夫です。"
     : "「今ここで100点の正解を選ばないと取り返しがつかない」という思い込みです。あとから軌道修正できる選択肢のほうがずっと多いかなと思います。";
 
+  const lowSleepPrefix =
+    !highDistress && input.lifeEnergy === "low_sleep"
+      ? "少し寝不足で気力が落ちているときは、今すぐ答えを出さず翌朝考え直すくらいでちょうどいいです。"
+      : "";
+
   const counselorAdvice = highDistress
-    ? "しんどいときに一人で抱えなくて大丈夫です。整理ノートはいつでも開けますが、まずは体と心を休めること、頼れる人や窓口を頼ることを一番にしてみてください。"
+    ? "しんどいときに一人で抱えなくて大丈夫です。整理ノートはいつでも開けますが、まずは睡眠や食事など生活の土台を戻すこと、頼れる人や窓口を頼ることを一番にしてみてください。"
     : input.tone === "gentle_empathy"
-      ? "ここまで十分頑張っていると思います。焦らなくていいですし、迷う時間にもちゃんと意味があるので、今日は少しだけ肩の力を抜いて過ごしてみてください。"
+      ? `${lowSleepPrefix}ここまで十分頑張っていると思います。焦らなくていいですし、迷う時間にもちゃんと意味があるので、今日は少しだけ肩の力を抜いて過ごしてみてください。`
       : input.tone === "encouraging_push"
-        ? "完璧な準備ってなかなか揃わないので、小さく試せるほうから一歩だけ動いてみるのもありかなと思います。合わなければ戻せばいいので、まずは1週間試すくらいの感覚でいきましょう。"
-        : "人生の選択って、正解を当てるより選んだあとで調整するほうが大事かなと思っています。今の自分にとって少し呼吸しやすいほうから一緒に整えていきましょう。";
+        ? `${lowSleepPrefix}完璧な準備ってなかなか揃わないので、小さく試せるほうから一歩だけ動いてみるのもありかなと思います。合わなければ戻せばいいので、まずは1週間試すくらいの感覚でいきましょう。`
+        : `${lowSleepPrefix}人生の選択って、正解を当てるより選んだあとで調整するほうが大事かなと思っています。今の自分にとって少し呼吸しやすいほうから一緒に整えていきましょう。`;
 
   return enforceSafetyNotice(
     {
