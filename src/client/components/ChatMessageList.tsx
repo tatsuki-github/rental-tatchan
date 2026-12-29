@@ -176,11 +176,6 @@ export function ChatMessageList({
       return;
     }
 
-    if (lastMessageId === undefined && !isGenerating) {
-      updateScrollState();
-      return;
-    }
-
     const prefersReducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -197,6 +192,11 @@ export function ChatMessageList({
         });
         updateScrollState();
       }
+      return;
+    }
+
+    if (lastMessageId === undefined && !isGenerating) {
+      updateScrollState();
       return;
     }
 

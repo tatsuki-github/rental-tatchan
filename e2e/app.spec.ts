@@ -61,10 +61,12 @@ test.describe("rental-tatchan E2E", () => {
       "content",
       "https://rental.tatchan.app/og-image.png",
     );
-    await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
-      "href",
-      "/favicon.svg",
-    );
+    await expect(
+      page.locator('link[rel="icon"][type="image/svg+xml"]'),
+    ).toHaveAttribute("href", "/favicon.svg");
+    await expect(
+      page.locator('link[rel="icon"][type="image/png"]'),
+    ).toHaveAttribute("href", "/favicon.png");
 
     await assertViewportContained(page);
     expect(errors).toEqual([]);
