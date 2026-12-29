@@ -72,6 +72,7 @@ import {
 import {
   type ClientTelemetryEvent,
   type FeedbackReason,
+  type ShareChannel,
   getLengthBucket,
 } from "../shared/telemetry.ts";
 import {
@@ -389,13 +390,16 @@ export function App({
   const inFlightRef = useRef(false);
   const copyTokenRef = useRef(0);
   const isMountedRef = useRef(true);
+  const requestPrefillRef = useRef(requestPrefill);
+  requestPrefillRef.current = requestPrefill;
+  const lastTrackedRouteRef = useRef<AppRoute | null>(null);
 
-  const getSessionId = () => {
+  const getSessionId = useCallback(() => {
     if (sessionIdRef.current === null) {
       sessionIdRef.current = createSessionId();
     }
     return sessionIdRef.current;
-  };
+  }, []);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -465,6 +469,9 @@ export function App({
   const navigateTo = useCallback((route: AppRoute) => {
     suppressGuideFocusReturnRef.current = true;
     setIsGuideOpen(false);
+    if (route !== "/request") {
+      setRequestPrefill(null);
+    }
     setCurrentRoute(route);
     if (typeof window !== "undefined") {
       const nextUrl =
@@ -508,6 +515,69 @@ export function App({
   }, [currentRoute, refreshSubscription]);
 
   useEffect(() => {
+    if (lastTrackedRouteRef.current === currentRoute) {
+      return;
+    }
+    lastTrackedRouteRef.current = currentRoute;
+    if (currentRoute === "/pricing") {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "pricing_viewed",
+        sessionId: getSessionId(),
+      });
+    } else if (currentRoute === "/request") {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "request_page_viewed",
+        sessionId: getSessionId(),
+        roleId: requestPrefillRef.current?.roleId ?? null,
+      });
+    }
+  }, [currentRoute, getSessionId, onTrackEvent]);
+
+  const handleTrackShare = useCallback(
+    (roleId: ShiftRoleId, channel: ShareChannel) => {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "share_clicked",
+        sessionId: getSessionId(),
+        roleId,
+        channel,
+      });
+    },
+    [getSessionId, onTrackEvent],
+  );
+
+  const handleTrackPricingAction = useCallback(
+    (
+      event:
+        | "checkout_clicked"
+        | "portal_clicked"
+        | "sync_code_issued"
+        | "sync_code_restored",
+    ) => {
+      onTrackEvent({
+        schemaVersion: 1,
+        event,
+        sessionId: getSessionId(),
+      });
+    },
+    [getSessionId, onTrackEvent],
+  );
+
+  const handleTrackRequestSubmitted = useCallback(
+    (roleId: ShiftRoleId | null) => {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "request_submitted",
+        sessionId: getSessionId(),
+        roleId,
+      });
+    },
+    [getSessionId, onTrackEvent],
+  );
+
+  useEffect(() => {
     syncRouteMetadata(currentRoute);
   }, [currentRoute]);
 
@@ -519,7 +589,11 @@ export function App({
       suppressGuideFocusReturnRef.current = true;
       setIsGuideOpen(false);
       setIsHistoryOpen(false);
-      setCurrentRoute(resolveAppRouteFromPathname(window.location.pathname));
+      const nextRoute = resolveAppRouteFromPathname(window.location.pathname);
+      if (nextRoute !== "/request") {
+        setRequestPrefill(null);
+      }
+      setCurrentRoute(nextRoute);
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -1135,6 +1209,7 @@ export function App({
             onPrintDeliverable={handlePrintDeliverable}
             onExportCalendar={handleExportCalendar}
             onRequestDirect={handleRequestDirectFromDeliverable}
+            onTrackShare={handleTrackShare}
             onOpenPricing={() => navigateTo("/pricing")}
             onNavigate={navigateTo}
             feedbackByMessageId={feedbackByMessageId}
@@ -1179,6 +1254,7 @@ export function App({
         <PricingView
           subscription={subscription}
           onRefreshSubscription={refreshSubscription}
+          onTrackAction={handleTrackPricingAction}
           onNavigate={navigateTo}
         />
       ) : currentRoute === "/pricing/success" ? (
@@ -1190,6 +1266,7 @@ export function App({
         <DirectRequestView
           prefill={requestPrefill}
           onClearPrefill={() => setRequestPrefill(null)}
+          onRequestSubmitted={handleTrackRequestSubmitted}
           onNavigate={navigateTo}
         />
       ) : (

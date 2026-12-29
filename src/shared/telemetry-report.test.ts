@@ -403,4 +403,133 @@ describe("telemetry-report aggregator", () => {
     expect(report.degradedReasons).toEqual([]);
     expect(report.totalTokens).toBe(0);
   });
+
+  it("aggregates billing, direct request, quotaExceeded, and share funnel metrics into Markdown report", () => {
+    const sid = "550e8400-e29b-41d4-a716-446655440000";
+    const raw = [
+      JSON.stringify({
+        event: "client_telemetry",
+        payload: { schemaVersion: 1, event: "pricing_viewed", sessionId: sid },
+      }),
+      JSON.stringify({
+        event: "client_telemetry",
+        payload: {
+          schemaVersion: 1,
+          event: "checkout_clicked",
+          sessionId: sid,
+        },
+      }),
+      JSON.stringify({
+        event: "client_telemetry",
+        payload: { schemaVersion: 1, event: "portal_clicked", sessionId: sid },
+      }),
+      JSON.stringify({
+        event: "client_telemetry",
+        payload: {
+          schemaVersion: 1,
+          event: "sync_code_issued",
+          sessionId: sid,
+        },
+      }),
+      JSON.stringify({
+        event: "client_telemetry",
+        payload: {
+          schemaVersion: 1,
+          event: "sync_code_restored",
+          sessionId: sid,
+        },
+      }),
+      JSON.stringify({
+        event: "stripe_checkout_synced",
+        status: "active",
+        stripeSessionId: "cs_live_secret",
+        email: "user@example.com",
+      }),
+      JSON.stringify({
+        event: "shift_generation_completed",
+        roleId: "running-coach",
+        mode: "rule_based",
+        latencyMs: 12,
+        quotaExceeded: true,
+      }),
+      JSON.stringify({
+        event: "client_telemetry",
+        payload: {
+          schemaVersion: 1,
+          event: "request_page_viewed",
+          sessionId: sid,
+          roleId: "running-coach",
+        },
+      }),
+      JSON.stringify({
+        event: "client_telemetry",
+        payload: {
+          schemaVersion: 1,
+          event: "request_submitted",
+          sessionId: sid,
+          roleId: "running-coach",
+        },
+      }),
+      JSON.stringify({
+        event: "direct_request_sent",
+        roleId: "running-coach",
+        referenceId: "REQ-SECRET99",
+        email: "sender@example.com",
+      }),
+      JSON.stringify({
+        event: "client_telemetry",
+        payload: {
+          schemaVersion: 1,
+          event: "share_clicked",
+          sessionId: sid,
+          roleId: "running-coach",
+          channel: "x",
+        },
+      }),
+      JSON.stringify({
+        event: "share_clicked",
+        roleId: "life-counselor",
+        channel: "copy_link",
+      }),
+      JSON.stringify({
+        event: "share_clicked",
+        roleId: "life-counselor",
+        channel: "invalid_channel",
+      }),
+    ].join("\n");
+
+    const parsed = parseTelemetryLogs(raw);
+    const report = buildImprovementReport(parsed);
+
+    expect(report.funnel).toEqual({
+      pricingViewed: 1,
+      checkoutClicked: 1,
+      portalClicked: 1,
+      syncCodeIssued: 1,
+      syncCodeRestored: 1,
+      stripeCheckoutSynced: 1,
+      quotaExceededCount: 1,
+      requestPageViewed: 1,
+      requestSubmitted: 1,
+      directRequestSent: 1,
+      shareClicks: 3,
+      shareByChannel: [
+        { reason: "copy_link", count: 1 },
+        { reason: "x", count: 1 },
+      ],
+    });
+
+    const md = formatImprovementReportMarkdown(report);
+    expect(md).toContain("## 課金・直接依頼・共有ファネル");
+    expect(md).toContain("1 → 1 → 1 (Portal: 1, 引き継ぎ発行/復元: 1/1)");
+    expect(md).toContain("日次 AI 枠到達（ルールベース縮退）: 1");
+    expect(md).toContain(
+      "直接依頼画面表示 → 送信操作 → メール送信完了: 1 → 1 → 1",
+    );
+    expect(md).toContain("共有クリック: 3 (copy_link: 1, x: 1)");
+    expect(md).not.toContain("REQ-SECRET99");
+    expect(md).not.toContain("cs_live_secret");
+    expect(md).not.toContain("sender@example.com");
+    expect(md).not.toContain("user@example.com");
+  });
 });

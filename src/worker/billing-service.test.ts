@@ -208,7 +208,7 @@ describe("billing-repository & billing-service (in-memory D1 double)", () => {
       cancelAtPeriodEnd: false,
     });
 
-    // Unexpected price ID is ignored safely without mutating entitlements.
+    // Unexpected or empty price ID is ignored safely without mutating entitlements.
     vi.mocked(gateway.retrieveSubscription).mockResolvedValueOnce({
       id: "sub_other_product",
       customerId: "cus_123",
@@ -227,6 +227,32 @@ describe("billing-repository & billing-service (in-memory D1 double)", () => {
         data: { object: { id: "sub_other_product" } },
       } as unknown as Stripe.Event,
       expectedPriceId: "price_480",
+    });
+
+    vi.mocked(gateway.retrieveSubscription).mockResolvedValueOnce({
+      id: "sub_empty_price",
+      customerId: "cus_123",
+      priceId: "",
+      status: "active",
+      currentPeriodEnd: "2027-02-28T00:00:00.000Z",
+      cancelAtPeriodEnd: false,
+      metadataGuestId: "guest-1",
+    });
+    await handleStripeWebhookEvent({
+      store,
+      gateway,
+      event: {
+        id: "evt_empty_price",
+        type: "customer.subscription.created",
+        data: { object: { id: "sub_empty_price" } },
+      } as unknown as Stripe.Event,
+      expectedPriceId: "price_480",
+    });
+    expect(await getStoredSubscriptionSummary(db, "guest-1")).toEqual({
+      planTier: "plus",
+      status: "active",
+      currentPeriodEnd: "2027-01-29T00:00:00.000Z",
+      cancelAtPeriodEnd: false,
     });
 
     // Release event claim on transient error so retry succeeds.

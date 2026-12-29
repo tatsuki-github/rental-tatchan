@@ -3,6 +3,7 @@ import {
   type LifeCounselorResponse,
   isHighDistressContext,
 } from "../../shared/life-counselor.ts";
+import type { ShareChannel } from "../../shared/telemetry.ts";
 import { DeliverableCardShell } from "./DeliverableCardShell.tsx";
 
 interface LifeCounselorDeliverableCardProps {
@@ -13,6 +14,7 @@ interface LifeCounselorDeliverableCardProps {
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
   readonly onRequestDirect?: () => void;
+  readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
 }
 
@@ -24,6 +26,7 @@ export function LifeCounselorDeliverableCard({
   onCopy,
   onPrint,
   onRequestDirect,
+  onTrackShare,
   onOpenPricing,
 }: LifeCounselorDeliverableCardProps) {
   const { note } = response;
@@ -39,6 +42,7 @@ export function LifeCounselorDeliverableCard({
       onCopy={onCopy}
       onPrint={onPrint}
       onRequestDirect={onRequestDirect}
+      onTrackShare={onTrackShare}
       quotaExceeded={response.quotaExceeded}
       onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}

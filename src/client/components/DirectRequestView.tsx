@@ -23,6 +23,7 @@ import { ArrowLeftIcon, CheckIcon, MailIcon } from "./Icons.tsx";
 interface DirectRequestViewProps {
   readonly prefill: DirectRequestPrefill | null;
   readonly onClearPrefill: () => void;
+  readonly onRequestSubmitted?: (roleId: ShiftRoleId | null) => void;
   readonly onNavigate: (route: AppRoute) => void;
 }
 
@@ -59,6 +60,7 @@ function createRequestUuid(): string {
 export function DirectRequestView({
   prefill,
   onClearPrefill,
+  onRequestSubmitted,
   onNavigate,
 }: DirectRequestViewProps) {
   const [name, setName] = useState("");
@@ -174,6 +176,9 @@ export function DirectRequestView({
         duplicate: data.duplicate === true,
         highDistress: data.highDistress === true || highDistress,
       });
+      if (data.duplicate !== true) {
+        onRequestSubmitted?.(roleId);
+      }
       setShowSummary(false);
       onClearPrefill();
     } catch {

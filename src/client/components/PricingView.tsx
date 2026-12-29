@@ -22,6 +22,13 @@ import {
 interface PricingViewProps {
   readonly subscription: SubscriptionSummaryDto;
   readonly onRefreshSubscription: () => Promise<void>;
+  readonly onTrackAction?: (
+    event:
+      | "checkout_clicked"
+      | "portal_clicked"
+      | "sync_code_issued"
+      | "sync_code_restored",
+  ) => void;
   readonly onNavigate: (route: AppRoute) => void;
 }
 
@@ -40,6 +47,7 @@ function isAllowedStripeRedirectUrl(
 export function PricingView({
   subscription,
   onRefreshSubscription,
+  onTrackAction,
   onNavigate,
 }: PricingViewProps) {
   const [submitting, setSubmitting] = useState<"checkout" | "portal" | null>(
@@ -67,6 +75,7 @@ export function PricingView({
   const handleCheckout = async () => {
     setErrorMessage(null);
     setSubmitting("checkout");
+    onTrackAction?.("checkout_clicked");
     try {
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
@@ -99,6 +108,7 @@ export function PricingView({
   const handlePortal = async () => {
     setErrorMessage(null);
     setSubmitting("portal");
+    onTrackAction?.("portal_clicked");
     try {
       const res = await fetch("/api/stripe/portal", {
         method: "POST",
@@ -149,6 +159,7 @@ export function PricingView({
       }
       setIssuedCode(data.syncCode);
       setCodeCopied(false);
+      onTrackAction?.("sync_code_issued");
     } catch {
       setSyncMessage("通信に失敗しました。");
     } finally {
@@ -182,6 +193,7 @@ export function PricingView({
           : "端末を連携しました（現在のプラン: 無料）。",
       );
       setRestoreInput("");
+      onTrackAction?.("sync_code_restored");
       await onRefreshSubscription();
     } catch {
       setSyncMessage("通信に失敗しました。");
@@ -261,8 +273,18 @@ export function PricingView({
               <h3 className="text-base font-bold text-slate-900">
                 {PLUS_PLAN.name}
               </h3>
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
-                {isPlus ? "利用中" : "おすすめ"}
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  needsPaymentAttention
+                    ? "bg-amber-100 text-amber-950"
+                    : "bg-emerald-50 text-emerald-900"
+                }`}
+              >
+                {needsPaymentAttention
+                  ? "要確認"
+                  : isPlus
+                    ? "利用中"
+                    : "おすすめ"}
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-600">{PLUS_PLAN.tagline}</p>

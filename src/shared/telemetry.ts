@@ -117,6 +117,15 @@ export const FEEDBACK_REASON_CHOICES: readonly {
 export const VALID_FEEDBACK_REASONS: readonly FeedbackReason[] =
   FEEDBACK_REASON_CHOICES.map((choice) => choice.value);
 
+export type ShareChannel = "native" | "copy_link" | "x" | "line";
+
+export const VALID_SHARE_CHANNELS: readonly ShareChannel[] = [
+  "native",
+  "copy_link",
+  "x",
+  "line",
+];
+
 export const CLIENT_TELEMETRY_EVENT_NAMES: ReadonlySet<string> = new Set([
   "role_selected",
   "step_back",
@@ -127,6 +136,14 @@ export const CLIENT_TELEMETRY_EVENT_NAMES: ReadonlySet<string> = new Set([
   "role_restarted",
   "session_reset",
   "feedback_submitted",
+  "pricing_viewed",
+  "checkout_clicked",
+  "portal_clicked",
+  "sync_code_issued",
+  "sync_code_restored",
+  "request_page_viewed",
+  "request_submitted",
+  "share_clicked",
 ]);
 
 export const VALID_SHIFT_REJECT_REASONS: readonly string[] = [
@@ -216,6 +233,29 @@ export type ClientTelemetryEvent =
       readonly rating: FeedbackRating;
       readonly reason?: FeedbackReason;
       readonly responseId?: string;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event:
+        | "pricing_viewed"
+        | "checkout_clicked"
+        | "portal_clicked"
+        | "sync_code_issued"
+        | "sync_code_restored";
+      readonly sessionId: string;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event: "request_page_viewed" | "request_submitted";
+      readonly sessionId: string;
+      readonly roleId: ShiftRoleId | null;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event: "share_clicked";
+      readonly sessionId: string;
+      readonly roleId: ShiftRoleId;
+      readonly channel: ShareChannel;
     };
 
 export function isOpaqueSessionId(value: unknown): value is string {
@@ -414,6 +454,60 @@ export function validateClientTelemetryEvent(
         },
       };
     }
+
+    case "pricing_viewed":
+    case "checkout_clicked":
+    case "portal_clicked":
+    case "sync_code_issued":
+    case "sync_code_restored":
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+        },
+      };
+
+    case "request_page_viewed":
+    case "request_submitted": {
+      const roleId =
+        raw.roleId === null
+          ? null
+          : isOneOf(raw.roleId, VALID_ROLE_IDS)
+            ? raw.roleId
+            : undefined;
+      if (roleId === undefined) {
+        return { ok: false, errors: ["Invalid roleId."] };
+      }
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+          roleId,
+        },
+      };
+    }
+
+    case "share_clicked":
+      if (
+        !isOneOf(raw.roleId, VALID_ROLE_IDS) ||
+        !isOneOf(raw.channel, VALID_SHARE_CHANNELS)
+      ) {
+        return { ok: false, errors: ["Invalid share_clicked fields."] };
+      }
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+          roleId: raw.roleId,
+          channel: raw.channel,
+        },
+      };
 
     default:
       return { ok: false, errors: ["Unknown telemetry event."] };

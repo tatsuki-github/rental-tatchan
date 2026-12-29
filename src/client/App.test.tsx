@@ -1440,4 +1440,115 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("守る線")).toBeInTheDocument();
   });
+
+  it("opens public-safe share strip, copies canonical URL, tracks share_clicked, and closes on Escape", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const tracked: ClientTelemetryEvent[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
+      return createRunningResponse(body, "rule_based");
+    });
+
+    render(<App onTrackEvent={(event) => tracked.push(event)} />);
+    advanceRunningToNoteStep();
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("たっちゃんからの週間メニュー納品書"),
+      ).toBeInTheDocument();
+    });
+
+    const shareToggle = screen.getByRole("button", {
+      name: "たっちゃんからの週間メニュー納品書の案内リンクを共有",
+    });
+    fireEvent.click(shareToggle);
+
+    const shareGroup = screen.getByRole("group", { name: "共有メニュー" });
+    expect(shareGroup).toHaveTextContent(
+      "相談内容は共有されず、シフトの案内リンクのみ共有されます",
+    );
+    expect(screen.getByRole("link", { name: "Xで共有" })).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
+    expect(screen.getByRole("link", { name: "LINEで共有" })).toHaveAttribute(
+      "rel",
+      "noopener noreferrer",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "URLをコピー" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "URLをコピー済み" }),
+      ).toBeInTheDocument();
+    });
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/?role=running-coach`,
+    );
+    expect(tracked).toContainEqual(
+      expect.objectContaining({
+        event: "share_clicked",
+        roleId: "running-coach",
+        channel: "copy_link",
+      }),
+    );
+
+    fireEvent.keyDown(shareGroup, { key: "Escape", isComposing: true });
+    expect(
+      screen.getByRole("group", { name: "共有メニュー" }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(shareGroup, { key: "Escape" });
+    expect(
+      screen.queryByRole("group", { name: "共有メニュー" }),
+    ).not.toBeInTheDocument();
+    expect(shareToggle).toHaveFocus();
+
+    // Clipboard failure shows alert without emitting share_clicked.
+    const countBeforeFail = tracked.filter(
+      (e) => e.event === "share_clicked",
+    ).length;
+    writeText.mockRejectedValueOnce(new Error("Clipboard denied"));
+    fireEvent.click(shareToggle);
+    fireEvent.click(screen.getByRole("button", { name: "URLをコピー" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "リンクのコピーに失敗しました。",
+      );
+    });
+    expect(tracked.filter((e) => e.event === "share_clicked")).toHaveLength(
+      countBeforeFail,
+    );
+  });
+
+  it("tracks pricing_viewed and request_page_viewed lazily without firing on / mount and clears prefill on exit", () => {
+    const tracked: ClientTelemetryEvent[] = [];
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ configured: false, planTier: "free" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    render(<App onTrackEvent={(event) => tracked.push(event)} />);
+    expect(tracked.some((e) => e.event === "pricing_viewed")).toBe(false);
+    expect(tracked.some((e) => e.event === "request_page_viewed")).toBe(false);
+
+    fireEvent.click(screen.getByRole("link", { name: "料金プラン" }));
+    expect(tracked.filter((e) => e.event === "pricing_viewed")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "直接依頼フォームへ" }));
+    expect(tracked.filter((e) => e.event === "request_page_viewed")).toEqual([
+      expect.objectContaining({
+        event: "request_page_viewed",
+        roleId: null,
+      }),
+    ]);
+  });
 });

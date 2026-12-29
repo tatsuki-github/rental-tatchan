@@ -31,7 +31,7 @@
 4. **`ContactMailer` ポート＋Cloudflare `send_email` バインディング**
    - 宛先を事前検証済みの専用メールアドレス 1 件に固定することで、Workers Free プラン（¥0・API キー不要・オープンリレー不可）で運用する。
    - 依頼者への自動返信は Phase A では行わず画面上で受付番号を表示する（将来必要になれば Resend アダプタを同ポートへ追加）。
-- `Origin` / `Sec-Fetch-Site` 検証、レート制限（3/60s・global 20/60s・日次 3/日）、ハニーポット、JSON ボディの `idempotencyKey`（ハッシュ化して D1 記録）、CRLF/制御文字除去、HTML エスケープ、10 秒タイムアウト、`life-counselor` 要配慮タグ（`[要配慮]`）＆安全窓口表示を組み込む。D1 一時障害時は IP レート制限を効かせたまま fail-open でメール送信を継続するトレードオフを採用（日次上限超過時は `'pending'` 行を削除して `idempotencyKey` を汚染しない）。
+   - `Origin` / `Sec-Fetch-Site` 検証、レート制限（3/60s・global 20/60s・日次 3/日）、ハニーポット、JSON ボディの `idempotencyKey`（ハッシュ化して D1 記録）、CRLF/制御文字除去、HTML エスケープ、10 秒タイムアウト、`life-counselor` 要配慮タグ（`[要配慮]`）＆安全窓口表示を組み込む。D1 一時障害時は IP レート制限を効かせたまま fail-open でメール送信を継続するトレードオフを採用（日次上限超過時は `'pending'` 行を削除して `idempotencyKey` を汚染しない）。
 5. **SPA ルーティングと遅延ロード**
    - Vite SPA 構成を維持するため、依存ゼロの History API ルーター（`src/client/router.ts`）で `/pricing`, `/pricing/success`, `/request`, `/tokutei`, `/terms`, `/privacy`, `/contact` を提供。
    - `GET /api/stripe/subscription` は `/pricing` 表示時（および `/pricing/success` ポーリング時）のみ取得し、`/` の初期ロード負荷をゼロに保つ。

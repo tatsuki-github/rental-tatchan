@@ -310,7 +310,7 @@ export async function handleStripeWebhookEvent(params: {
   const { event, store, gateway, expectedPriceId } = params;
 
   const isPriceAllowed = (snapshot: StripeSubscriptionSnapshot): boolean => {
-    if (!expectedPriceId || !snapshot.priceId) {
+    if (!expectedPriceId) {
       return true;
     }
     if (snapshot.priceId !== expectedPriceId) {

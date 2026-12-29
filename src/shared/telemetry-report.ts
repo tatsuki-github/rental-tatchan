@@ -7,9 +7,11 @@ import type { ShiftRoleId } from "./shifts.ts";
 import {
   CLIENT_TELEMETRY_EVENT_NAMES,
   type FeedbackReason,
+  type ShareChannel,
   VALID_FEEDBACK_REASONS,
   VALID_GEMINI_FALLBACK_REASONS,
   VALID_ROLE_IDS,
+  VALID_SHARE_CHANNELS,
   VALID_SHIFT_REJECT_REASONS,
   VALID_STEPS,
   validateClientTelemetryEvent,
@@ -33,6 +35,8 @@ export interface TelemetryLogRecord {
   readonly promptTokens?: number;
   readonly outputTokens?: number;
   readonly totalTokens?: number;
+  readonly quotaExceeded?: boolean;
+  readonly channel?: ShareChannel;
 }
 
 export interface ReasonCount {
@@ -71,6 +75,21 @@ export interface RoleMetrics {
   readonly topReasons: readonly ReasonCount[];
 }
 
+export interface FunnelMetrics {
+  readonly pricingViewed: number;
+  readonly checkoutClicked: number;
+  readonly portalClicked: number;
+  readonly syncCodeIssued: number;
+  readonly syncCodeRestored: number;
+  readonly stripeCheckoutSynced: number;
+  readonly quotaExceededCount: number;
+  readonly requestPageViewed: number;
+  readonly requestSubmitted: number;
+  readonly directRequestSent: number;
+  readonly shareClicks: number;
+  readonly shareByChannel: readonly ReasonCount[];
+}
+
 export interface ImprovementReport {
   readonly totalEvents: number;
   readonly byRole: Readonly<Record<ShiftRoleId, RoleMetrics>>;
@@ -78,6 +97,7 @@ export interface ImprovementReport {
   readonly fallbackReasons: readonly ReasonCount[];
   readonly cacheStatuses: readonly ReasonCount[];
   readonly degradedReasons: readonly ReasonCount[];
+  readonly funnel: FunnelMetrics;
   readonly totalPromptTokens: number;
   readonly totalOutputTokens: number;
   readonly totalTokens: number;
@@ -104,6 +124,8 @@ const SERVER_EVENTS: ReadonlySet<string> = new Set([
   "shift_generation_rejected",
   "gemini_fallback",
   "gemini_call_completed",
+  "direct_request_sent",
+  "stripe_checkout_synced",
   "worker_unhandled_error",
 ]);
 
@@ -144,6 +166,17 @@ function normalizeClientEvent(value: unknown): TelemetryLogRecord | null {
         rating: data.rating,
         ...(data.reason !== undefined ? { reason: data.reason } : {}),
       };
+    case "pricing_viewed":
+    case "checkout_clicked":
+    case "portal_clicked":
+    case "sync_code_issued":
+    case "sync_code_restored":
+      return { event: data.event };
+    case "request_page_viewed":
+    case "request_submitted":
+      return { event: data.event, roleId: data.roleId };
+    case "share_clicked":
+      return { event: data.event, roleId: data.roleId, channel: data.channel };
   }
 }
 
@@ -173,6 +206,11 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
       isOneOf(value.reason, VALID_FEEDBACK_REASONS)
         ? value.reason
         : undefined;
+    const channel =
+      value.event === "share_clicked" &&
+      isOneOf(value.channel, VALID_SHARE_CHANNELS)
+        ? value.channel
+        : undefined;
 
     return {
       event: value.event,
@@ -182,6 +220,7 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
         : {}),
       ...(step !== undefined ? { step } : {}),
       ...(reason !== undefined ? { reason } : {}),
+      ...(channel !== undefined ? { channel } : {}),
       ...(value.rating === "helpful" || value.rating === "needs_work"
         ? { rating: value.rating }
         : {}),
@@ -218,6 +257,10 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
       : {}),
     ...(typeof value.highDistress === "boolean"
       ? { highDistress: value.highDistress }
+      : {}),
+    ...(value.event === "shift_generation_completed" &&
+    typeof value.quotaExceeded === "boolean"
+      ? { quotaExceeded: value.quotaExceeded }
       : {}),
     ...(typeof value.contextVersion === "string" &&
     CONTEXT_VERSION_RE.test(value.contextVersion)
@@ -498,6 +541,18 @@ export function buildImprovementReport(
   const fallbackReasonsMap = new Map<string, number>();
   const cacheStatusesMap = new Map<string, number>();
   const degradedReasonsMap = new Map<string, number>();
+  const shareChannelMap = new Map<string, number>();
+  let pricingViewed = 0;
+  let checkoutClicked = 0;
+  let portalClicked = 0;
+  let syncCodeIssued = 0;
+  let syncCodeRestored = 0;
+  let stripeCheckoutSynced = 0;
+  let quotaExceededCount = 0;
+  let requestPageViewed = 0;
+  let requestSubmitted = 0;
+  let directRequestSent = 0;
+  let shareClicks = 0;
   let totalPromptTokens = 0;
   let totalOutputTokens = 0;
   let totalTokens = 0;
@@ -559,6 +614,9 @@ export function buildImprovementReport(
             record.degradedReason,
             (degradedReasonsMap.get(record.degradedReason) ?? 0) + 1,
           );
+        }
+        if (record.quotaExceeded === true) {
+          quotaExceededCount += 1;
         }
         break;
       case "gemini_call_completed":
@@ -641,6 +699,42 @@ export function buildImprovementReport(
           }
         }
         break;
+      case "pricing_viewed":
+        pricingViewed += 1;
+        break;
+      case "checkout_clicked":
+        checkoutClicked += 1;
+        break;
+      case "portal_clicked":
+        portalClicked += 1;
+        break;
+      case "sync_code_issued":
+        syncCodeIssued += 1;
+        break;
+      case "sync_code_restored":
+        syncCodeRestored += 1;
+        break;
+      case "stripe_checkout_synced":
+        stripeCheckoutSynced += 1;
+        break;
+      case "request_page_viewed":
+        requestPageViewed += 1;
+        break;
+      case "request_submitted":
+        requestSubmitted += 1;
+        break;
+      case "direct_request_sent":
+        directRequestSent += 1;
+        break;
+      case "share_clicked":
+        shareClicks += 1;
+        if (isOneOf(record.channel, VALID_SHARE_CHANNELS)) {
+          shareChannelMap.set(
+            record.channel,
+            (shareChannelMap.get(record.channel) ?? 0) + 1,
+          );
+        }
+        break;
       case "worker_unhandled_error":
         unhandledErrorCount += 1;
         break;
@@ -709,6 +803,20 @@ export function buildImprovementReport(
   const fallbackReasons = sortCounts(fallbackReasonsMap);
   const cacheStatuses = sortCounts(cacheStatusesMap);
   const degradedReasons = sortCounts(degradedReasonsMap);
+  const funnel: FunnelMetrics = {
+    pricingViewed,
+    checkoutClicked,
+    portalClicked,
+    syncCodeIssued,
+    syncCodeRestored,
+    stripeCheckoutSynced,
+    quotaExceededCount,
+    requestPageViewed,
+    requestSubmitted,
+    directRequestSent,
+    shareClicks,
+    shareByChannel: sortCounts(shareChannelMap),
+  };
   const recommendations = buildRecommendations(
     byRole,
     stepFriction,
@@ -722,6 +830,7 @@ export function buildImprovementReport(
     fallbackReasons,
     cacheStatuses,
     degradedReasons,
+    funnel,
     totalPromptTokens,
     totalOutputTokens,
     totalTokens,
@@ -799,6 +908,23 @@ export function formatImprovementReportMarkdown(
   lines.push(`- 負荷制御による劣化内訳: ${degradedSummary}`);
   lines.push(
     `- トークン合計 (入力/出力/合計): ${report.totalPromptTokens} / ${report.totalOutputTokens} / ${report.totalTokens}`,
+  );
+
+  const f = report.funnel;
+  const shareSummary =
+    f.shareByChannel.length > 0
+      ? f.shareByChannel
+          .map((item) => `${escapeMarkdownText(item.reason)}: ${item.count}`)
+          .join(", ")
+      : "該当なし";
+  lines.push(
+    "",
+    "## 課金・直接依頼・共有ファネル",
+    "",
+    `- 料金ページ表示 → Checkout 押下 → 同期完了: ${f.pricingViewed} → ${f.checkoutClicked} → ${f.stripeCheckoutSynced} (Portal: ${f.portalClicked}, 引き継ぎ発行/復元: ${f.syncCodeIssued}/${f.syncCodeRestored})`,
+    `- 日次 AI 枠到達（ルールベース縮退）: ${f.quotaExceededCount}`,
+    `- 直接依頼画面表示 → 送信操作 → メール送信完了: ${f.requestPageViewed} → ${f.requestSubmitted} → ${f.directRequestSent}`,
+    `- 共有クリック: ${f.shareClicks} (${shareSummary})`,
   );
 
   lines.push("", "## ステップ別フリクション", "");

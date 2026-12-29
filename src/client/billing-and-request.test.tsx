@@ -16,7 +16,15 @@ afterEach(() => {
 });
 
 describe("PricingView & DirectRequestView", () => {
-  it("exposes Customer Portal button on past_due even when checkout is disabled", () => {
+  it("exposes Customer Portal button and 要確認 badge on past_due even when checkout is disabled", async () => {
+    const onTrackAction = vi.fn();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ url: "https://evil.example/portal" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
     render(
       <PricingView
         subscription={{
@@ -27,17 +35,26 @@ describe("PricingView & DirectRequestView", () => {
           status: "past_due",
         }}
         onRefreshSubscription={async () => undefined}
+        onTrackAction={onTrackAction}
         onNavigate={() => undefined}
       />,
     );
 
+    expect(screen.getByText("要確認")).toBeInTheDocument();
+    expect(screen.queryByText("おすすめ")).not.toBeInTheDocument();
     expect(screen.getByText(/お支払いの確認が必要です/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "お支払い方法を更新・契約管理" }),
-    ).toBeInTheDocument();
+    const portalBtn = screen.getByRole("button", {
+      name: "お支払い方法を更新・契約管理",
+    });
+    expect(portalBtn).toBeInTheDocument();
+    fireEvent.click(portalBtn);
+    await waitFor(() => {
+      expect(onTrackAction).toHaveBeenCalledWith("portal_clicked");
+    });
   });
 
-  it("rejects non-Stripe redirect URLs returned from checkout API", async () => {
+  it("rejects non-Stripe redirect URLs returned from checkout API and tracks checkout_clicked", async () => {
+    const onTrackAction = vi.fn();
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(JSON.stringify({ url: "https://evil.example/steal" }), {
         status: 200,
@@ -52,6 +69,7 @@ describe("PricingView & DirectRequestView", () => {
           configured: true,
         }}
         onRefreshSubscription={async () => undefined}
+        onTrackAction={onTrackAction}
         onNavigate={() => undefined}
       />,
     );
@@ -64,9 +82,11 @@ describe("PricingView & DirectRequestView", () => {
         "決済画面を開けませんでした",
       );
     });
+    expect(onTrackAction).toHaveBeenCalledWith("checkout_clicked");
   });
 
-  it("keeps summary textarea when cleared by backspace and preserves idempotencyKey across network error retries", async () => {
+  it("keeps summary textarea when cleared by backspace, tracks request_submitted once, and preserves idempotencyKey across network error retries", async () => {
+    const onRequestSubmitted = vi.fn();
     const sentKeys: string[] = [];
     vi.spyOn(globalThis, "fetch")
       .mockImplementationOnce(async (_url, init) => {
@@ -95,6 +115,7 @@ describe("PricingView & DirectRequestView", () => {
           summary: "A",
         }}
         onClearPrefill={() => undefined}
+        onRequestSubmitted={onRequestSubmitted}
         onNavigate={() => undefined}
       />,
     );
@@ -119,12 +140,111 @@ describe("PricingView & DirectRequestView", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("通信に失敗しました");
     });
+    expect(onRequestSubmitted).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "専用窓口へ送信する" }));
     await waitFor(() => {
       expect(screen.getByText("REQ-RETRY001")).toBeInTheDocument();
     });
+    expect(onRequestSubmitted).toHaveBeenCalledTimes(1);
+    expect(onRequestSubmitted).toHaveBeenCalledWith("running-coach");
     expect(sentKeys).toHaveLength(2);
     expect(sentKeys[0]).toBe(sentKeys[1]);
+  });
+
+  it("suppresses request_submitted on duplicate responses and tracks sync code actions only on success", async () => {
+    const onRequestSubmitted = vi.fn();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          accepted: true,
+          duplicate: true,
+          referenceId: "REQ-DUP01",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(
+      <DirectRequestView
+        prefill={null}
+        onClearPrefill={() => undefined}
+        onRequestSubmitted={onRequestSubmitted}
+        onNavigate={() => undefined}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/お名前/), {
+      target: { value: "たなか" },
+    });
+    fireEvent.change(screen.getByLabelText(/返信用メールアドレス/), {
+      target: { value: "tanaka@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/相談・依頼内容/), {
+      target: { value: "重複送信時のテレメトリ抑止テストです。" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "専用窓口へ送信する" }));
+    await waitFor(() => {
+      expect(screen.getByText("REQ-DUP01")).toBeInTheDocument();
+    });
+    expect(onRequestSubmitted).not.toHaveBeenCalled();
+
+    cleanup();
+    const onTrackAction = vi.fn();
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { message: "失敗" } }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ syncCode: "RTCH-AAAA-BBBB-CCCC-DDDD" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ restored: true, planTier: "plus" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+
+    render(
+      <PricingView
+        subscription={{
+          ...DEFAULT_SUBSCRIPTION_SUMMARY,
+          syncConfigured: true,
+        }}
+        onRefreshSubscription={async () => undefined}
+        onTrackAction={onTrackAction}
+        onNavigate={() => undefined}
+      />,
+    );
+
+    const issueBtn = screen.getByRole("button", {
+      name: "引き継ぎコードを発行する",
+    });
+    fireEvent.click(issueBtn);
+    await waitFor(() => {
+      expect(
+        screen.queryByText("RTCH-AAAA-BBBB-CCCC-DDDD"),
+      ).not.toBeInTheDocument();
+    });
+    expect(onTrackAction).not.toHaveBeenCalledWith("sync_code_issued");
+
+    fireEvent.click(issueBtn);
+    await waitFor(() => {
+      expect(screen.getByText("RTCH-AAAA-BBBB-CCCC-DDDD")).toBeInTheDocument();
+    });
+    expect(onTrackAction).toHaveBeenCalledWith("sync_code_issued");
+
+    fireEvent.change(screen.getByLabelText("引き継ぎコード"), {
+      target: { value: "RTCH-AAAA-BBBB-CCCC-DDDD" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "復元" }));
+    await waitFor(() => {
+      expect(onTrackAction).toHaveBeenCalledWith("sync_code_restored");
+    });
   });
 });

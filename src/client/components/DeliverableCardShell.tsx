@@ -1,7 +1,14 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { AppliedPrinciple } from "../../shared/knowledge-context.ts";
+import {
+  buildLineShareUrl,
+  buildShiftShareText,
+  buildShiftShareUrl,
+  buildXShareUrl,
+} from "../../shared/share.ts";
 import type { CoachGenerationMode } from "../../shared/shift-common.ts";
 import type { ShiftRoleId } from "../../shared/shifts.ts";
+import type { ShareChannel } from "../../shared/telemetry.ts";
 import { getShiftTheme } from "../shift-theme.ts";
 import {
   CheckIcon,
@@ -9,6 +16,7 @@ import {
   CopyIcon,
   MailIcon,
   PrinterIcon,
+  ShareIcon,
   ShiftRoleIcon,
 } from "./Icons.tsx";
 
@@ -31,6 +39,8 @@ interface DeliverableCardShellProps {
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
   readonly onRequestDirect?: () => void;
+  readonly onTrackShare?: (channel: ShareChannel) => void;
+  readonly showShare?: boolean;
   readonly quotaExceeded?: boolean;
   readonly onOpenPricing?: () => void;
   readonly extraActions?: ReactNode;
@@ -49,6 +59,8 @@ export function DeliverableCardShell({
   onCopy,
   onPrint,
   onRequestDirect,
+  onTrackShare,
+  showShare,
   quotaExceeded = false,
   onOpenPricing,
   extraActions,
@@ -56,6 +68,99 @@ export function DeliverableCardShell({
   children,
 }: DeliverableCardShellProps) {
   const theme = getShiftTheme(roleId);
+  const sharePanelId = useId();
+  const shareToggleRef = useRef<HTMLButtonElement | null>(null);
+  const shareCopyResetRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const [shareUrlStatus, setShareUrlStatus] = useState<
+    "idle" | "copied" | "failed"
+  >("idle");
+  const shareVisible = showShare ?? onTrackShare !== undefined;
+
+  const shareOrigin =
+    typeof window !== "undefined" ? window.location.origin : undefined;
+  const shareUrl = buildShiftShareUrl(roleId, shareOrigin);
+  const shareText = buildShiftShareText(roleId);
+  const xShareUrl = buildXShareUrl(roleId, shareOrigin);
+  const lineShareUrl = buildLineShareUrl(roleId, shareOrigin);
+  const canNativeShare =
+    typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  const clearShareCopyTimer = () => {
+    if (shareCopyResetRef.current !== null) {
+      window.clearTimeout(shareCopyResetRef.current);
+      shareCopyResetRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (shareCopyResetRef.current !== null) {
+        window.clearTimeout(shareCopyResetRef.current);
+        shareCopyResetRef.current = null;
+      }
+    };
+  }, []);
+
+  const closeSharePanel = (returnFocus: boolean) => {
+    clearShareCopyTimer();
+    setIsShareOpen(false);
+    setShareUrlStatus("idle");
+    if (returnFocus) {
+      shareToggleRef.current?.focus();
+    }
+  };
+
+  const handleCopyShareUrl = async () => {
+    clearShareCopyTimer();
+    if (
+      typeof navigator === "undefined" ||
+      typeof navigator.clipboard?.writeText !== "function"
+    ) {
+      setShareUrlStatus("failed");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      if (!isMountedRef.current) {
+        return;
+      }
+      setShareUrlStatus("copied");
+      onTrackShare?.("copy_link");
+      clearShareCopyTimer();
+      shareCopyResetRef.current = window.setTimeout(() => {
+        if (isMountedRef.current) {
+          setShareUrlStatus("idle");
+        }
+        shareCopyResetRef.current = null;
+      }, 2500);
+    } catch {
+      if (!isMountedRef.current) {
+        return;
+      }
+      clearShareCopyTimer();
+      setShareUrlStatus("failed");
+    }
+  };
+
+  const handleNativeShare = async () => {
+    if (!canNativeShare) {
+      return;
+    }
+    try {
+      await navigator.share({
+        title: "レンタルたっちゃん",
+        text: shareText,
+        url: shareUrl,
+      });
+      onTrackShare?.("native");
+    } catch {
+      // User cancellation (AbortError) or unsupported target should fail silently.
+    }
+  };
 
   return (
     <article
@@ -90,7 +195,11 @@ export function DeliverableCardShell({
             </span>
           </div>
 
-          {(onCopy || onPrint || onRequestDirect || extraActions) && (
+          {(onCopy ||
+            onPrint ||
+            onRequestDirect ||
+            shareVisible ||
+            extraActions) && (
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 print:hidden">
               {onCopy && (
                 <button
@@ -131,6 +240,31 @@ export function DeliverableCardShell({
                 </button>
               )}
 
+              {shareVisible && (
+                <button
+                  ref={shareToggleRef}
+                  type="button"
+                  aria-expanded={isShareOpen}
+                  aria-controls={isShareOpen ? sharePanelId : undefined}
+                  aria-label={`${title}の案内リンクを共有`}
+                  onClick={() => {
+                    if (isShareOpen) {
+                      closeSharePanel(false);
+                    } else {
+                      setIsShareOpen(true);
+                    }
+                  }}
+                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border bg-white px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} ${
+                    isShareOpen
+                      ? `${theme.accentBadgeBorder} ${theme.accentBadgeText}`
+                      : "border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                >
+                  <ShareIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>共有</span>
+                </button>
+              )}
+
               {onRequestDirect && (
                 <button
                   type="button"
@@ -147,6 +281,92 @@ export function DeliverableCardShell({
             </div>
           )}
         </div>
+
+        {isShareOpen && shareVisible && (
+          <fieldset
+            id={sharePanelId}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Escape" &&
+                !event.nativeEvent.isComposing &&
+                event.keyCode !== 229
+              ) {
+                event.preventDefault();
+                closeSharePanel(true);
+              }
+            }}
+            className="relative mt-2.5 min-w-0 rounded-xl border border-slate-200/80 bg-white/95 p-3 print:hidden"
+          >
+            <legend className="sr-only">共有メニュー</legend>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleCopyShareUrl();
+                  }}
+                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${theme.focusOutline} ${
+                    shareUrlStatus === "copied"
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {shareUrlStatus === "copied" ? (
+                    <>
+                      <CheckIcon className="h-3.5 w-3.5 shrink-0" />
+                      <span>URLをコピー済み</span>
+                    </>
+                  ) : (
+                    <>
+                      <CopyIcon className="h-3.5 w-3.5 shrink-0" />
+                      <span>URLをコピー</span>
+                    </>
+                  )}
+                </button>
+
+                <a
+                  href={xShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onTrackShare?.("x")}
+                  className={`inline-flex min-h-11 shrink-0 items-center rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 ${theme.focusOutline}`}
+                >
+                  Xで共有
+                </a>
+
+                <a
+                  href={lineShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onTrackShare?.("line")}
+                  className={`inline-flex min-h-11 shrink-0 items-center rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 ${theme.focusOutline}`}
+                >
+                  LINEで共有
+                </a>
+
+                {canNativeShare && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleNativeShare();
+                    }}
+                    className={`inline-flex min-h-11 shrink-0 items-center rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 ${theme.focusOutline}`}
+                  >
+                    端末で共有
+                  </button>
+                )}
+              </div>
+              {shareUrlStatus === "failed" && (
+                <p role="alert" className="text-xs font-medium text-rose-700">
+                  リンクのコピーに失敗しました。
+                </p>
+              )}
+              <p className="text-[11px] leading-relaxed text-slate-600">
+                ※ 相談内容は共有されず、シフトの案内リンクのみ共有されます
+              </p>
+            </div>
+          </fieldset>
+        )}
 
         {copyFailed && (
           <p role="alert" className="mt-2 text-xs font-medium text-rose-700">

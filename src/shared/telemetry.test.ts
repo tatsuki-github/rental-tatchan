@@ -118,4 +118,103 @@ describe("telemetry schema", () => {
     ).toBe(false);
     expect(MAX_TELEMETRY_EVENT_BYTES).toBeGreaterThan(256);
   });
+
+  it("validates funnel and share events while rejecting invalid channel/roleId and stripping extra keys", () => {
+    const simpleEvents = [
+      "pricing_viewed",
+      "checkout_clicked",
+      "portal_clicked",
+      "sync_code_issued",
+      "sync_code_restored",
+    ] as const;
+
+    for (const event of simpleEvents) {
+      const res = validateClientTelemetryEvent({
+        schemaVersion: 1,
+        event,
+        sessionId: VALID_SESSION_ID,
+        stripeSessionId: "cs_live_secret",
+        email: "user@example.com",
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.data).toEqual({
+          schemaVersion: 1,
+          event,
+          sessionId: VALID_SESSION_ID,
+        });
+      }
+    }
+
+    const reqView = validateClientTelemetryEvent({
+      schemaVersion: 1,
+      event: "request_page_viewed",
+      sessionId: VALID_SESSION_ID,
+      roleId: null,
+      message: "秘密の相談本文",
+    });
+    expect(reqView.ok).toBe(true);
+    if (reqView.ok) {
+      expect(reqView.data).toEqual({
+        schemaVersion: 1,
+        event: "request_page_viewed",
+        sessionId: VALID_SESSION_ID,
+        roleId: null,
+      });
+    }
+
+    const reqSub = validateClientTelemetryEvent({
+      schemaVersion: 1,
+      event: "request_submitted",
+      sessionId: VALID_SESSION_ID,
+      roleId: "running-coach",
+      referenceId: "REQ-SECRET",
+    });
+    expect(reqSub.ok).toBe(true);
+    if (reqSub.ok) {
+      expect(reqSub.data).toEqual({
+        schemaVersion: 1,
+        event: "request_submitted",
+        sessionId: VALID_SESSION_ID,
+        roleId: "running-coach",
+      });
+    }
+    expect(
+      validateClientTelemetryEvent({
+        schemaVersion: 1,
+        event: "request_submitted",
+        sessionId: VALID_SESSION_ID,
+        roleId: "unknown-role",
+      }).ok,
+    ).toBe(false);
+
+    const shareOk = validateClientTelemetryEvent({
+      schemaVersion: 1,
+      event: "share_clicked",
+      sessionId: VALID_SESSION_ID,
+      roleId: "life-counselor",
+      channel: "x",
+      note: "shared text must be dropped",
+    });
+    expect(shareOk.ok).toBe(true);
+    if (shareOk.ok) {
+      expect(shareOk.data).toEqual({
+        schemaVersion: 1,
+        event: "share_clicked",
+        sessionId: VALID_SESSION_ID,
+        roleId: "life-counselor",
+        channel: "x",
+      });
+    }
+
+    expect(
+      validateClientTelemetryEvent({
+        schemaVersion: 1,
+        event: "share_clicked",
+        sessionId: VALID_SESSION_ID,
+        roleId: "life-counselor",
+        channel: "evil_channel",
+      }).ok,
+    ).toBe(false);
+  });
 });

@@ -1,4 +1,5 @@
 import type { AutomationEngineerResponse } from "../../shared/automation-engineer.ts";
+import type { ShareChannel } from "../../shared/telemetry.ts";
 import { getShiftTheme } from "../shift-theme.ts";
 import { DeliverableCardShell } from "./DeliverableCardShell.tsx";
 
@@ -9,6 +10,7 @@ interface AutomationDeliverableCardProps {
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
   readonly onRequestDirect?: () => void;
+  readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
 }
 
@@ -19,6 +21,7 @@ export function AutomationDeliverableCard({
   onCopy,
   onPrint,
   onRequestDirect,
+  onTrackShare,
   onOpenPricing,
 }: AutomationDeliverableCardProps) {
   const { blueprint } = response;
@@ -34,6 +37,7 @@ export function AutomationDeliverableCard({
       onCopy={onCopy}
       onPrint={onPrint}
       onRequestDirect={onRequestDirect}
+      onTrackShare={onTrackShare}
       quotaExceeded={response.quotaExceeded}
       onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}

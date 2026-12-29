@@ -6,7 +6,7 @@ import type {
   DeliverableChatMessage,
 } from "../../shared/shift-chat.ts";
 import type { ShiftRole, ShiftRoleId } from "../../shared/shifts.ts";
-import type { FeedbackReason } from "../../shared/telemetry.ts";
+import type { FeedbackReason, ShareChannel } from "../../shared/telemetry.ts";
 import type { AppRoute } from "../router.ts";
 import { getShiftTheme } from "../shift-theme.ts";
 import { AppFooter } from "./AppFooter.tsx";
@@ -38,6 +38,7 @@ interface ChatMessageListProps {
   readonly onPrintDeliverable?: (message: DeliverableChatMessage) => void;
   readonly onExportCalendar?: (message: DeliverableChatMessage) => void;
   readonly onRequestDirect?: (message: DeliverableChatMessage) => void;
+  readonly onTrackShare?: (roleId: ShiftRoleId, channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
   readonly onNavigate?: (route: AppRoute) => void;
   readonly feedbackByMessageId?: Readonly<Record<string, FeedbackUiState>>;
@@ -66,6 +67,7 @@ function renderDeliverable(
   onPrint?: () => void,
   onExportCalendar?: () => void,
   onRequestDirect?: () => void,
+  onTrackShare?: (channel: ShareChannel) => void,
   onOpenPricing?: () => void,
 ) {
   switch (deliverable.roleId) {
@@ -79,6 +81,7 @@ function renderDeliverable(
           onPrint={onPrint}
           onExportCalendar={onExportCalendar}
           onRequestDirect={onRequestDirect}
+          onTrackShare={onTrackShare}
           onOpenPricing={onOpenPricing}
         />
       );
@@ -91,6 +94,7 @@ function renderDeliverable(
           onCopy={onCopy}
           onPrint={onPrint}
           onRequestDirect={onRequestDirect}
+          onTrackShare={onTrackShare}
           onOpenPricing={onOpenPricing}
         />
       );
@@ -103,6 +107,7 @@ function renderDeliverable(
           onCopy={onCopy}
           onPrint={onPrint}
           onRequestDirect={onRequestDirect}
+          onTrackShare={onTrackShare}
           onOpenPricing={onOpenPricing}
         />
       );
@@ -116,6 +121,7 @@ function renderDeliverable(
           onCopy={onCopy}
           onPrint={onPrint}
           onRequestDirect={onRequestDirect}
+          onTrackShare={onTrackShare}
           onOpenPricing={onOpenPricing}
         />
       );
@@ -141,6 +147,7 @@ export function ChatMessageList({
   onPrintDeliverable,
   onExportCalendar,
   onRequestDirect,
+  onTrackShare,
   onOpenPricing,
   onNavigate,
   feedbackByMessageId,
@@ -404,6 +411,10 @@ export function ChatMessageList({
                       : undefined,
                     onRequestDirect
                       ? () => onRequestDirect(message)
+                      : undefined,
+                    onTrackShare
+                      ? (channel) =>
+                          onTrackShare(message.deliverable.roleId, channel)
                       : undefined,
                     onOpenPricing,
                   )}

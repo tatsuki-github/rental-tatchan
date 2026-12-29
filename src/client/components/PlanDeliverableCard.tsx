@@ -2,6 +2,7 @@ import type {
   RunningCoachResponse,
   WorkoutIntensity,
 } from "../../shared/running-coach.ts";
+import type { ShareChannel } from "../../shared/telemetry.ts";
 import { DeliverableCardShell } from "./DeliverableCardShell.tsx";
 import { CalendarIcon } from "./Icons.tsx";
 
@@ -50,6 +51,7 @@ interface PlanDeliverableCardProps {
   readonly onPrint?: () => void;
   readonly onExportCalendar?: () => void;
   readonly onRequestDirect?: () => void;
+  readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
 }
 
@@ -61,6 +63,7 @@ export function PlanDeliverableCard({
   onPrint,
   onExportCalendar,
   onRequestDirect,
+  onTrackShare,
   onOpenPricing,
 }: PlanDeliverableCardProps) {
   return (
@@ -73,6 +76,7 @@ export function PlanDeliverableCard({
       onCopy={onCopy}
       onPrint={onPrint}
       onRequestDirect={onRequestDirect}
+      onTrackShare={onTrackShare}
       quotaExceeded={response.quotaExceeded}
       onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}

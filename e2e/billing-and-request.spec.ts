@@ -62,6 +62,33 @@ test.describe("billing, legal, and direct request flows", () => {
 
     await page
       .getByRole("button", {
+        name: "人生相談たっちゃんの整理ノートの案内リンクを共有",
+      })
+      .click();
+    const shareGroup = page.getByRole("group", { name: "共有メニュー" });
+    await expect(shareGroup).toContainText(
+      "相談内容は共有されず、シフトの案内リンクのみ共有されます",
+    );
+    const xHref = await shareGroup
+      .getByRole("link", { name: "Xで共有" })
+      .getAttribute("href");
+    const lineHref = await shareGroup
+      .getByRole("link", { name: "LINEで共有" })
+      .getAttribute("href");
+    expect(xHref).toContain("role%3Dlife-counselor");
+    expect(xHref).not.toContain("0120");
+    expect(lineHref).toContain("role%3Dlife-counselor");
+    expect(lineHref).not.toContain("0120");
+    const shareOverflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(shareOverflow.scrollWidth).toBeLessThanOrEqual(
+      shareOverflow.clientWidth,
+    );
+
+    await page
+      .getByRole("button", {
         name: /人生相談たっちゃんの整理ノートの内容で本人に直接依頼する/,
       })
       .click();
