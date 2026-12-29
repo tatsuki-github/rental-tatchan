@@ -1,7 +1,7 @@
 import type { MemoryEntry } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v5";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v6";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).

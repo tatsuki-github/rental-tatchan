@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { containsForbiddenSeedPattern } from "./knowledge-context.ts";
 import { SHIFT_ROLES } from "./shifts.ts";
 import {
   TATCHAN_PERSONA,
   buildTatchanVoicePromptBlock,
+  buildTrustedVoiceBlock,
 } from "./tatchan-persona.ts";
 
 describe("tatchan-persona", () => {
@@ -26,5 +28,22 @@ describe("tatchan-persona", () => {
   it("includes subtraction-first mindset for automation-engineer", () => {
     const block = buildTatchanVoicePromptBlock("automation-engineer");
     expect(block).toContain("引き算");
+  });
+
+  it("emits a distinct, PII-free, calm Few-shot voice exemplar per shift", () => {
+    const seen = new Set<string>();
+    for (const role of SHIFT_ROLES) {
+      const exemplar = TATCHAN_PERSONA.voiceExemplars[role.id];
+      expect(seen.has(exemplar)).toBe(false);
+      seen.add(exemplar);
+      expect(Array.from(exemplar).length).toBeLessThanOrEqual(140);
+      expect(exemplar).not.toContain("！");
+      expect(exemplar).not.toContain("!");
+      expect(containsForbiddenSeedPattern(exemplar)).toBe(false);
+
+      const block = buildTrustedVoiceBlock(role.id);
+      expect(block).toContain("返し方の手本");
+      expect(block).toContain(exemplar);
+    }
   });
 });
