@@ -121,9 +121,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       });
 
     render(<App onTrackEvent={vi.fn()} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: /相談役のたっちゃん/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /相談役のたっちゃん/ }));
     fireEvent.click(screen.getByRole("button", { name: "仕事・キャリア" }));
     fireEvent.click(
       screen.getByRole("button", { name: "迷っていて決断できない" }),
@@ -162,18 +160,18 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       screen.getByRole("button", { name: "もっと優しく受け止める" }),
     );
     await waitFor(() => {
-      expect(
-        screen.getAllByText("相談役たっちゃんの整理ノート"),
-      ).toHaveLength(2);
+      expect(screen.getAllByText("相談役たっちゃんの整理ノート")).toHaveLength(
+        2,
+      );
     });
 
     fireEvent.click(
       screen.getByRole("button", { name: "もっと小さな一歩にする" }),
     );
     await waitFor(() => {
-      expect(
-        screen.getAllByText("相談役たっちゃんの整理ノート"),
-      ).toHaveLength(3);
+      expect(screen.getAllByText("相談役たっちゃんの整理ノート")).toHaveLength(
+        3,
+      );
     });
     expect(fetchSpy).toHaveBeenCalledTimes(3);
     expect(
@@ -206,9 +204,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     });
 
     render(<App onTrackEvent={vi.fn()} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: /相談役のたっちゃん/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /相談役のたっちゃん/ }));
     fireEvent.click(screen.getByRole("button", { name: "疲れ・燃え尽き" }));
     fireEvent.click(
       screen.getByRole("button", { name: "かなり疲れていて、限界に近い" }),
@@ -677,9 +673,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     });
 
     render(<App onTrackEvent={(event) => tracked.push(event)} />);
-    fireEvent.click(
-      screen.getByRole("button", { name: /相談役のたっちゃん/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /相談役のたっちゃん/ }));
     fireEvent.click(screen.getByRole("button", { name: "仕事・キャリア" }));
     fireEvent.click(
       screen.getByRole("button", { name: "迷っていて決断できない" }),
@@ -1198,9 +1192,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(screen.getByRole("button", { name: "履歴パネルを閉じる" }));
 
     // life-counselor must NOT be saved.
-    fireEvent.click(
-      screen.getByRole("button", { name: /相談役のたっちゃん/ }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /相談役のたっちゃん/ }));
     fireEvent.click(screen.getByRole("button", { name: "仕事・キャリア" }));
     fireEvent.click(
       screen.getByRole("button", { name: "迷っていて決断できない" }),
