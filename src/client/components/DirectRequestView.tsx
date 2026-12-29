@@ -1,6 +1,7 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import {
   DIRECT_REQUEST_KINDS,
+  DIRECT_REQUEST_MENUS,
   type DirectRequestKind,
   type DirectRequestPrefill,
   MAX_DIRECT_REQUEST_EMAIL_LENGTH,
@@ -78,6 +79,7 @@ export function DirectRequestView({
     Boolean(prefill?.summary && prefill.summary.length > 0),
   );
   const [message, setMessage] = useState("");
+  const lastAutoStarterRef = useRef<string | null>(null);
   const [website, setWebsite] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
     createRequestUuid(),
@@ -295,6 +297,51 @@ export function DirectRequestView({
                 />
               </div>
 
+              <fieldset className="min-w-0 space-y-2">
+                <legend className="text-xs font-bold text-slate-800">
+                  代表的な依頼メニュー（選ぶと下の項目に反映）
+                </legend>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {DIRECT_REQUEST_MENUS.map((menu) => {
+                    const selected =
+                      roleId === menu.roleId && kind === menu.kind;
+                    return (
+                      <button
+                        key={menu.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setRoleId(menu.roleId);
+                          setKind(menu.kind);
+                          if (
+                            message.trim().length === 0 ||
+                            message === lastAutoStarterRef.current
+                          ) {
+                            setMessage(menu.starterMessage);
+                            lastAutoStarterRef.current = menu.starterMessage;
+                          }
+                        }}
+                        className={`flex h-full min-h-11 flex-col rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                          selected
+                            ? "border-emerald-500 bg-emerald-50/70"
+                            : "border-slate-200 bg-slate-50/60 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="text-xs font-bold text-slate-900">
+                          {menu.title}
+                        </span>
+                        <span className="mt-1 flex-1 text-[11px] leading-relaxed text-slate-600">
+                          {menu.description}
+                        </span>
+                        <span className="mt-2 inline-block text-[11px] font-semibold text-emerald-800">
+                          {menu.estimateNote}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="block space-y-1.5">
                   <span className="text-xs font-bold text-slate-800">
@@ -439,7 +486,10 @@ export function DirectRequestView({
                   rows={5}
                   maxLength={MAX_DIRECT_REQUEST_MESSAGE_LENGTH}
                   value={message}
-                  onChange={(event) => setMessage(event.target.value)}
+                  onChange={(event) => {
+                    lastAutoStarterRef.current = null;
+                    setMessage(event.target.value);
+                  }}
                   placeholder="どんなことを一緒に進めたいか・困っている点・希望時期などを自由にお書きください。"
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
                 />

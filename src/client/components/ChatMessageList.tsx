@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isHighDistressContext } from "../../shared/life-counselor.ts";
 import type {
   ChatDeliverable,
   ChatMessage,
@@ -11,6 +12,7 @@ import type { AppRoute } from "../router.ts";
 import { getShiftTheme } from "../shift-theme.ts";
 import { AppFooter } from "./AppFooter.tsx";
 import { AutomationDeliverableCard } from "./AutomationDeliverableCard.tsx";
+import { CrossShiftSuggestion } from "./CrossShiftSuggestion.tsx";
 import { FeedbackBar, type FeedbackUiState } from "./FeedbackBar.tsx";
 import { GeneratingSkeletonCard } from "./GeneratingSkeletonCard.tsx";
 import { ArrowDownIcon } from "./Icons.tsx";
@@ -435,6 +437,19 @@ export function ChatMessageList({
                         onSubmitReason={(reason) =>
                           onSubmitFeedbackReason(message, reason)
                         }
+                      />
+                    )}
+                  {isLastDeliverable &&
+                    !isGenerating &&
+                    onSelectRole &&
+                    !(
+                      message.deliverable.roleId === "life-counselor" &&
+                      isHighDistressContext(message.deliverable.request)
+                    ) && (
+                      <CrossShiftSuggestion
+                        currentRoleId={message.deliverable.roleId}
+                        roles={roles}
+                        onSelectRole={onSelectRole}
                       />
                     )}
                 </div>

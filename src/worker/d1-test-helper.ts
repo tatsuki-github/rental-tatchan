@@ -554,6 +554,42 @@ export function createSqliteD1Adapter(): D1DatabaseLike {
       return { meta: { changes: 1 } };
     }
 
+    if (sql === "DELETE FROM usage_counters WHERE expires_at < ?1") {
+      const cutoff = String(values[0]);
+      let changes = 0;
+      for (const [key, row] of state.usageCounters.entries()) {
+        if (row.expires_at < cutoff) {
+          state.usageCounters.delete(key);
+          changes += 1;
+        }
+      }
+      return { meta: { changes } };
+    }
+
+    if (sql === "DELETE FROM stripe_webhook_events WHERE processed_at < ?1") {
+      const cutoff = String(values[0]);
+      let changes = 0;
+      for (const [key, row] of state.webhookEvents.entries()) {
+        if (row.processed_at < cutoff) {
+          state.webhookEvents.delete(key);
+          changes += 1;
+        }
+      }
+      return { meta: { changes } };
+    }
+
+    if (sql === "DELETE FROM direct_requests WHERE created_at < ?1") {
+      const cutoff = String(values[0]);
+      let changes = 0;
+      for (const [key, row] of state.directRequests.entries()) {
+        if (row.created_at < cutoff) {
+          state.directRequests.delete(key);
+          changes += 1;
+        }
+      }
+      return { meta: { changes } };
+    }
+
     throw new Error(`Unsupported D1 test double run() SQL: ${sql}`);
   };
 

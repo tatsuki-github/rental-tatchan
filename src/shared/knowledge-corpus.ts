@@ -1,0 +1,273 @@
+import { stripInvisibleAndControlChars } from "./knowledge-context.ts";
+import type { ShiftRoleId } from "./shifts.ts";
+
+export interface KnowledgeCorpusEntry {
+  readonly id: string;
+  readonly roleScopes: readonly ShiftRoleId[];
+  readonly sourceLabel: string;
+  readonly content: string;
+  readonly keywords: readonly string[];
+  readonly updatedAt: string;
+}
+
+const DEFAULT_QUERY_MAX_TOKENS = 16;
+const DEFAULT_INDEX_MAX_TOKENS = 256;
+const FTS_RESERVED_WORDS = new Set(["and", "or", "not", "near"]);
+const FILLER_BIGRAMS = new Set([
+  "です",
+  "ます",
+  "した",
+  "して",
+  "する",
+  "ない",
+  "いる",
+  "ある",
+  "こと",
+  "もの",
+  "よう",
+  "から",
+  "まで",
+  "ため",
+  "より",
+  "ーの",
+  "のシ",
+  "てい",
+  "って",
+]);
+const ASCII_WORD_RE = /[a-z][a-z0-9]{1,31}/g;
+const DIGIT_RUN_RE = /\d{2,10}/g;
+const CJK_RUN_RE =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]{2,}/gu;
+
+/**
+ * Produces space-separated lowercase ASCII words, Japanese 2-gram bigrams, and numeric tokens
+ * (prioritizing semantic words over bare numbers) so SQLite FTS5 BM25 retrieves Japanese notes
+ * accurately without ICU/MeCab extensions.
+ */
+export function tokenizeForJapaneseSearch(
+  rawText: string,
+  maxTokens: number = DEFAULT_INDEX_MAX_TOKENS,
+): readonly string[] {
+  const normalized = stripInvisibleAndControlChars(rawText)
+    .normalize("NFKC")
+    .toLowerCase();
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  const pushToken = (token: string) => {
+    if (
+      token.length < 2 ||
+      token.length > 32 ||
+      FTS_RESERVED_WORDS.has(token) ||
+      FILLER_BIGRAMS.has(token) ||
+      seen.has(token)
+    ) {
+      return;
+    }
+    seen.add(token);
+    out.push(token);
+  };
+
+  for (const match of normalized.matchAll(CJK_RUN_RE)) {
+    const chars = Array.from(match[0]);
+    for (let i = 0; i < chars.length - 1; i += 1) {
+      if (out.length >= maxTokens) return out;
+      pushToken(`${chars[i]}${chars[i + 1]}`);
+    }
+  }
+
+  for (const match of normalized.matchAll(ASCII_WORD_RE)) {
+    if (out.length >= maxTokens) return out;
+    pushToken(match[0]);
+  }
+
+  for (const match of normalized.matchAll(DIGIT_RUN_RE)) {
+    if (out.length >= maxTokens) return out;
+    pushToken(match[0]);
+  }
+
+  return out;
+}
+
+export function buildKnowledgeIndexTokens(entry: KnowledgeCorpusEntry): string {
+  // Put curated keywords and sourceLabel first so they are always indexed ahead of prose.
+  return tokenizeForJapaneseSearch(
+    [...entry.keywords, entry.sourceLabel, entry.content].join(" "),
+    DEFAULT_INDEX_MAX_TOKENS,
+  ).join(" ");
+}
+
+export function buildSafeFtsMatchQuery(rawText: string): string | null {
+  const tokens = tokenizeForJapaneseSearch(rawText, DEFAULT_QUERY_MAX_TOKENS);
+  if (tokens.length === 0) {
+    return null;
+  }
+  return tokens.map((token) => `"${token.replaceAll('"', "")}"`).join(" OR ");
+}
+
+/**
+ * Publicly safe knowledge corpus curated exclusively from owner-memory principles and shift methodology.
+ * Zero private details, employer names, birthdates, or unverified claims.
+ */
+export const KNOWLEDGE_CORPUS_SEED: readonly KnowledgeCorpusEntry[] = [
+  {
+    id: "chk-rc-001",
+    roleScopes: ["running-coach"],
+    sourceLabel: "練習調整と疲労管理",
+    content:
+      "予定していた練習を休んだ日は、翌日に距離や本数を取り返そうとせず、元の計画に戻るか強度を1段落とす。張りや違和感が出たら『まだ走れるか』ではなく『悪化させず明日も走れるか』で止める判断を優先する。",
+    keywords: [
+      "疲労",
+      "張り",
+      "痛み",
+      "違和感",
+      "休養",
+      "取り返す",
+      "ケガ予防",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-rc-002",
+    roleScopes: ["running-coach"],
+    sourceLabel: "実戦メニューの引き出し",
+    content:
+      "45秒疾走/15秒リカバリーのショートインターバルや、レースペース+20〜30秒から後半に上げる時間走・ビルドアップ走を使い分ける。コース試走ではタイムを測りすぎずジョグで起伏やリズムの感覚を確認し、大崩れしない安定感を育てる。",
+    keywords: [
+      "インターバル",
+      "45/15",
+      "ビルドアップ",
+      "時間走",
+      "試走",
+      "ペース",
+      "トラック",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-rc-003",
+    roleScopes: ["running-coach"],
+    sourceLabel: "中学生・生活両立の指導軸",
+    content:
+      "中学段階では厳しく追い込むより走る楽しさと継続を最優先にし、当日の脚の軽さや調子を聞いて本数を調整する。市民ランナーも速い人の練習をそのまま真似せず、睡眠・仕事・学業のリズムで無理なく続く量に合わせる。",
+    keywords: [
+      "中学生",
+      "クラブ",
+      "部活",
+      "仕事",
+      "睡眠",
+      "両立",
+      "市民ランナー",
+      "Garmin",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-wt-001",
+    roleScopes: ["whyly-tutor"],
+    sourceLabel: "Whyly式つまずき診断",
+    content:
+      "いきなり教え始めず、『どこまでわかって、どこからモヤッとしたか』を切り分けてから解説に入る。応用問題で止まったら演習量を増やす前に、土台の基本1問を自分の言葉・理由込みで説明できるかへ戻る。",
+    keywords: [
+      "つまずき",
+      "わからない",
+      "応用",
+      "基本",
+      "基礎",
+      "理由",
+      "丸暗記",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-wt-002",
+    roleScopes: ["whyly-tutor"],
+    sourceLabel: "ヒントと学習ペース",
+    content:
+      "わからない問題に1人で抱え込みすぎず、5〜10分考えて手が止まったらヒントを見て前に進める。やる気が出るのを待たず、まずは短く1問だけ手をつけてから気持ちがついてくるのを待つ。",
+    keywords: [
+      "ヒント",
+      "やる気",
+      "集中",
+      "時間",
+      "テスト",
+      "復習",
+      "宿題",
+      "苦手",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-ae-001",
+    roleScopes: ["automation-engineer"],
+    sourceLabel: "引き算の仕組み化",
+    content:
+      "ツール選びから入らず、まず手作業の流れを紙やテキストで3〜5行に分解してから道具を選ぶ。人の判断や気持ちの温度が乗る連絡・相談はむやみに自動化せず、運用で逃がす余白として残す。",
+    keywords: [
+      "自動化",
+      "手作業",
+      "フロー",
+      "自動化しない",
+      "ツール選び",
+      "引き算",
+      "連絡",
+      "運用",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-ae-002",
+    roleScopes: ["automation-engineer"],
+    sourceLabel: "最小構成・低固定費",
+    content:
+      "固定費ゼロ〜最小（Cloudflare Workers、Googleフォーム・スプレッドシート、生成AI・MCP連携など）と、現場の人が引き継げるシンプルさを優先する。小さく作るときでもセキュリティとバグ品質には細心の注意を払い、1回実運用して使われない項目を削る。",
+    keywords: [
+      "無料",
+      "低コスト",
+      "Cloudflare",
+      "スプレッドシート",
+      "MCP",
+      "AI",
+      "引き継ぎ",
+      "セキュリティ",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-lc-001",
+    roleScopes: ["life-counselor"],
+    sourceLabel: "迷い・選択の整理軸",
+    content:
+      "大きな選択で迷ったら『今日ぜんぶ決めなくていい。小さく試して戻せる案は？』と可逆性を見る。最悪うまくいかなかったときのリカバリーのしやすさを確認し、余力が足りないときは『やらないこと』を先に1つ決める。",
+    keywords: [
+      "仕事",
+      "転職",
+      "キャリア",
+      "迷い",
+      "決断",
+      "リスク",
+      "可逆",
+      "やらないこと",
+      "優先順位",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-lc-002",
+    roleScopes: ["life-counselor"],
+    sourceLabel: "人間関係と境界線",
+    content:
+      "相手の機嫌や反応まで自分の責任として抱え込まず、ほどよい境界線を引く。モヤッとした違和感はすぐ白黒つけずに少し距離を取って様子を見て、言いたいことがあるときは相手を責めずに『自分はどう感じたか』で伝える。",
+    keywords: [
+      "人間関係",
+      "上司",
+      "職場",
+      "距離感",
+      "境界線",
+      "違和感",
+      "疲れ",
+      "ストレス",
+    ],
+    updatedAt: "2026-12-29",
+  },
+];

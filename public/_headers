@@ -22,6 +22,26 @@
   Cross-Origin-Resource-Policy: cross-origin
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+/og-running-coach.png
+  ! Cross-Origin-Resource-Policy
+  Cross-Origin-Resource-Policy: cross-origin
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/og-whyly-tutor.png
+  ! Cross-Origin-Resource-Policy
+  Cross-Origin-Resource-Policy: cross-origin
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/og-automation-engineer.png
+  ! Cross-Origin-Resource-Policy
+  Cross-Origin-Resource-Policy: cross-origin
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/og-life-counselor.png
+  ! Cross-Origin-Resource-Policy
+  Cross-Origin-Resource-Policy: cross-origin
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /favicon.svg
   ! Cross-Origin-Resource-Policy
   Cross-Origin-Resource-Policy: cross-origin

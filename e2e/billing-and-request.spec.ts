@@ -157,4 +157,35 @@ test.describe("billing, legal, and direct request flows", () => {
       });
     }
   });
+
+  test("/?role= rewrites OGP title and image metadata dynamically on the Worker edge with security headers", async ({
+    page,
+  }) => {
+    const rootRes = await page.request.get("/");
+    expect(rootRes.status()).toBe(200);
+    expect(rootRes.headers()["content-security-policy"]).toContain(
+      "script-src 'self'",
+    );
+    expect(rootRes.headers()["x-content-type-options"]).toBe("nosniff");
+    expect(rootRes.headers()["cache-control"]).toBe("no-cache");
+
+    const res = await page.request.get("/?role=running-coach");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-security-policy"]).toContain(
+      "script-src 'self'",
+    );
+    expect(res.headers()["strict-transport-security"]).toContain("max-age=");
+    expect(res.headers()["cache-control"]).toBe("no-cache");
+    expect(res.headers().etag).toBeUndefined();
+    const html = await res.text();
+    expect(html).toContain("陸上コーチのたっちゃん | レンタルたっちゃん");
+    expect(html).toContain("og-running-coach.png");
+    expect(html).toContain("?role=running-coach");
+
+    const ogImgRes = await page.request.get("/og-running-coach.png");
+    expect(ogImgRes.status()).toBe(200);
+    expect(ogImgRes.headers()["cross-origin-resource-policy"]).toBe(
+      "cross-origin",
+    );
+  });
 });

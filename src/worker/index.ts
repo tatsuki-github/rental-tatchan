@@ -51,6 +51,10 @@ import type {
   CoachGenerationMode,
   ValidationResult,
 } from "../shared/shift-common.ts";
+import {
+  getShiftOgpMeta,
+  resolveShiftRoleIdFromParam,
+} from "../shared/shift-ogp.ts";
 import { SHIFT_ROLES, type ShiftRoleId } from "../shared/shifts.ts";
 import {
   MAX_TELEMETRY_EVENT_BYTES,
@@ -81,6 +85,7 @@ import {
   type D1DatabaseLike,
   attachDeviceTokenToGuest,
   claimDirectRequest,
+  cleanupExpiredOperationalRows,
   consumeDailyUsage,
   createGuestWithTokenHash,
   deletePendingDirectRequest,
@@ -128,8 +133,13 @@ import {
   signGuestToken,
   verifySignedGuestToken,
 } from "./guest-auth.ts";
-import { defaultKnowledgeProvider } from "./knowledge-provider.ts";
+import { createHybridRagKnowledgeProvider } from "./hybrid-rag-provider.ts";
+import {
+  createCompositeKnowledgeProvider,
+  defaultKnowledgeProvider,
+} from "./knowledge-provider.ts";
 import { generateLifeCounselorNoteWithGemini } from "./life-counselor-ai.ts";
+import { createOpsAlertSender } from "./ops-alerts.ts";
 import { generateRunningPlanWithGemini } from "./running-coach-ai.ts";
 import {
   createStripeClient,
@@ -144,6 +154,7 @@ export interface RateLimitBinding {
 }
 
 export interface WorkerEnv {
+  readonly ASSETS?: { fetch(request: Request): Promise<Response> };
   readonly ENVIRONMENT?: string;
   readonly GEMINI_API_KEY?: string;
   readonly GEMINI_MODEL?: string;
@@ -573,6 +584,7 @@ interface ShiftHandlerConfig<TReq, TResult, TRes> {
   ) => TRes;
   readonly isHighDistress?: (input: TReq) => boolean;
   readonly extractQueryTerms: (input: TReq) => readonly string[];
+  readonly extractFreeTextQuery?: (input: TReq) => string;
   readonly getCacheSpec?: (input: TReq) => {
     readonly normalizedInput: Readonly<Record<string, string | number>>;
     readonly ttlSeconds: number;
@@ -878,12 +890,25 @@ function createShiftHandler<TReq, TResult, TRes>(
             concurrencyAcquired = true;
 
             let localBundle: KnowledgeContextBundle | undefined;
+            const freeTextQuery =
+              cacheKey === null
+                ? (config.extractFreeTextQuery?.(validation.data).trim() ?? "")
+                : "";
             const provider =
-              config.knowledgeProvider ?? defaultKnowledgeProvider;
+              config.knowledgeProvider ??
+              (c.env?.DB && freeTextQuery.length > 0
+                ? createCompositeKnowledgeProvider([
+                    defaultKnowledgeProvider,
+                    createHybridRagKnowledgeProvider({ db: c.env.DB }),
+                  ])
+                : defaultKnowledgeProvider);
             try {
               localBundle = await provider.retrieve({
                 roleId: config.roleId,
                 queryTerms,
+                ...(freeTextQuery.length > 0
+                  ? { queryText: freeTextQuery }
+                  : {}),
               });
             } catch (err: unknown) {
               console.warn(
@@ -1050,6 +1075,157 @@ app.use("/api/*", async (c, next) => {
   applyApiSecurityHeaders(c);
 });
 
+interface HtmlElementLike {
+  setInnerContent(content: string): void;
+  setAttribute(name: string, value: string): void;
+}
+
+interface HtmlRewriterLike {
+  on(
+    selector: string,
+    handler: { readonly element: (el: HtmlElementLike) => void },
+  ): HtmlRewriterLike;
+  transform(response: Response): Response;
+}
+
+function getHtmlRewriterConstructor(): (new () => HtmlRewriterLike) | null {
+  const candidate = (
+    globalThis as { readonly HTMLRewriter?: new () => HtmlRewriterLike }
+  ).HTMLRewriter;
+  return typeof candidate === "function" ? candidate : null;
+}
+
+function applyDocumentSecurityHeaders(headers: Headers): void {
+  headers.set(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests",
+  );
+  headers.set(
+    "Strict-Transport-Security",
+    "max-age=31536000; includeSubDomains",
+  );
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  );
+  headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  headers.set("Cache-Control", "no-cache");
+}
+
+function withDocumentSecurityHeaders(response: Response): Response {
+  const headers = new Headers(response.headers);
+  applyDocumentSecurityHeaders(headers);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+app.get("/", async (c) => {
+  const assets = c.env?.ASSETS;
+  if (!assets) {
+    return c.notFound();
+  }
+  const roleId = resolveShiftRoleIdFromParam(c.req.query("role"));
+  const fetchReq = (() => {
+    if (!roleId) {
+      return c.req.raw;
+    }
+    const headers = new Headers(c.req.raw.headers);
+    headers.delete("if-none-match");
+    headers.delete("if-modified-since");
+    return new Request(c.req.raw.url, {
+      method: c.req.raw.method,
+      headers,
+    });
+  })();
+  const assetResponse = await assets.fetch(fetchReq);
+  const contentType = assetResponse.headers.get("content-type") ?? "";
+  const RewriterCtor = getHtmlRewriterConstructor();
+  if (!roleId || !RewriterCtor || !contentType.includes("text/html")) {
+    return withDocumentSecurityHeaders(assetResponse);
+  }
+
+  const ogp = getShiftOgpMeta(
+    roleId,
+    resolveAllowedAppOrigin(c.env, c.req.url),
+  );
+  const transformed = new RewriterCtor()
+    .on("title", {
+      element(el: HtmlElementLike) {
+        el.setInnerContent(ogp.title);
+      },
+    })
+    .on('link[rel="canonical"]', {
+      element(el: HtmlElementLike) {
+        el.setAttribute("href", ogp.url);
+      },
+    })
+    .on('meta[name="description"]', {
+      element(el: HtmlElementLike) {
+        el.setAttribute("content", ogp.description);
+      },
+    })
+    .on('meta[property="og:title"]', {
+      element(el: HtmlElementLike) {
+        el.setAttribute("content", ogp.title);
+      },
+    })
+    .on('meta[property="og:description"]', {
+      element(el: HtmlElementLike) {
+        el.setAttribute("content", ogp.description);
+      },
+    })
+    .on('meta[property="og:url"]', {
+      element(el: HtmlElementLike) {
+        el.setAttribute("content", ogp.url);
+      },
+    })
+    .on('meta[property="og:image"]', {
+      element(el: HtmlElementLike) {
+        el.setAttribute("content", ogp.imageUrl);
+      },
+    })
+    .on('meta[property="og:image:alt"]', {
+      element(el: HtmlElementLike) {
+        el.setAttribute("content", ogp.imageAlt);
+      },
+    })
+    .on('meta[name="twitter:title"]', {
+      element(el: HtmlElementLike) {
+        el.setAttribute("content", ogp.title);
+      },
+    })
+    .on('meta[name="twitter:description"]', {
+      element(el: HtmlElementLike) {
+        el.setAttribute("content", ogp.description);
+      },
+    })
+    .on('meta[name="twitter:image"]', {
+      element(el: HtmlElementLike) {
+        el.setAttribute("content", ogp.imageUrl);
+      },
+    })
+    .transform(assetResponse);
+
+  const headers = new Headers(transformed.headers);
+  // Avoid validator/length collisions across / and the 4 /?role= variants.
+  headers.delete("etag");
+  headers.delete("last-modified");
+  headers.delete("content-length");
+  applyDocumentSecurityHeaders(headers);
+  return new Response(transformed.body, {
+    status: transformed.status,
+    statusText: transformed.statusText,
+    headers,
+  });
+});
+
 app.get("/api/health", (c) => {
   return c.json({
     status: "ok" as const,
@@ -1198,6 +1374,7 @@ app.post(
       input.fatigueLevel,
       ...(input.fatigueLevel === "high" ? ["fatigue", "injury", "safety"] : []),
     ],
+    extractFreeTextQuery: (input) => `${input.note} ${input.currentLevel}`,
     getCacheSpec: (input) => {
       if (input.note.length > 0) {
         return null;
@@ -1242,6 +1419,7 @@ app.post(
       input.stuckPattern,
       input.explanationStyle,
     ],
+    extractFreeTextQuery: (input) => `${input.note} ${input.topic}`,
     getCacheSpec: (input) => {
       if (input.note.length > 0) {
         return null;
@@ -1286,6 +1464,7 @@ app.post(
       input.techComfort,
       input.budgetPolicy,
     ],
+    extractFreeTextQuery: (input) => `${input.note} ${input.painPoint}`,
     getCacheSpec: (input) => {
       if (input.note.length > 0) {
         return null;
@@ -1331,6 +1510,7 @@ app.post(
       input.goal,
       input.tone,
     ],
+    extractFreeTextQuery: (input) => `${input.note} ${input.currentWorry}`,
     getCacheSpec: (input) => {
       if (input.note.length > 0 || isHighDistressContext(input)) {
         return null;
@@ -1979,11 +2159,24 @@ app.post("/api/stripe/webhook", async (c) => {
     );
   }
 
+  const alertBinding = c.env?.CONTACT_EMAIL;
+  const alertFrom = c.env?.CONTACT_FROM_ADDRESS?.trim();
+  const alertTo = c.env?.CONTACT_TO_ADDRESS?.trim();
+  const onOpsAlert =
+    alertBinding && alertFrom && alertTo
+      ? createOpsAlertSender({
+          binding: alertBinding,
+          fromAddress: alertFrom,
+          toAddress: alertTo,
+        })
+      : undefined;
+
   const result = await handleStripeWebhookEvent({
     store: createD1BillingStore(db),
     gateway: createStripeGateway(stripe),
     event,
     expectedPriceId: c.env?.STRIPE_PRICE_ID?.trim(),
+    onOpsAlert,
   });
 
   return c.json({ received: true as const, ...result }, 200);
@@ -2189,6 +2382,41 @@ app.onError((err, c) => {
   );
 });
 
+export async function handleScheduled(
+  _controller: unknown,
+  env: WorkerEnv,
+  ctx?: { readonly waitUntil?: (promise: Promise<unknown>) => void },
+): Promise<void> {
+  const db = env?.DB;
+  if (!db) {
+    return;
+  }
+  const task = cleanupExpiredOperationalRows(db)
+    .then((counts) => {
+      console.info(
+        JSON.stringify({
+          event: "scheduled_cleanup_completed",
+          ...counts,
+        }),
+      );
+    })
+    .catch((err: unknown) => {
+      console.warn(
+        JSON.stringify({
+          event: "scheduled_cleanup_failed",
+          errorName: err instanceof Error ? err.name : "UnknownError",
+        }),
+      );
+    });
+  if (typeof ctx?.waitUntil === "function") {
+    ctx.waitUntil(task);
+  } else {
+    await task;
+  }
+}
+
 export type AppType = typeof app;
 
-export default app;
+const worker = Object.assign(app, { scheduled: handleScheduled });
+
+export default worker;

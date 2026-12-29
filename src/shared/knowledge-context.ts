@@ -209,6 +209,7 @@ export interface KnowledgeChunk {
 export interface KnowledgeQuery {
   readonly roleId: ShiftRoleId;
   readonly queryTerms: readonly string[];
+  readonly queryText?: string;
   readonly userScope?: {
     readonly authenticatedUserId: string | null;
   };

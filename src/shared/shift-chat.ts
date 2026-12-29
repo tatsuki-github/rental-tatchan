@@ -1772,6 +1772,7 @@ function startRoleState(
 const VALID_ROLE_SELECT_STEPS: ReadonlySet<ChatStep> = new Set([
   "select_role",
   "coming_soon",
+  "delivered",
 ]);
 
 const VALID_BACK_TO_ROLES_STEPS: ReadonlySet<ChatStep> = new Set([

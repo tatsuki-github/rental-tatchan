@@ -14,6 +14,7 @@ interface HistoryDrawerProps {
   readonly onClose: () => void;
   readonly onToggleEnabled: (nextEnabled: boolean) => void;
   readonly onOpenEntry: (entry: SavedHistoryEntry) => void;
+  readonly onStartFreshRole?: (roleId: SavedHistoryEntry["roleId"]) => void;
   readonly onRemoveEntry: (id: string) => void;
   readonly onClearAll: () => void;
 }
@@ -41,6 +42,7 @@ export function HistoryDrawer({
   onClose,
   onToggleEnabled,
   onOpenEntry,
+  onStartFreshRole,
   onRemoveEntry,
   onClearAll,
 }: HistoryDrawerProps) {
@@ -261,7 +263,7 @@ export function HistoryDrawer({
                     <p className="mt-2 break-words text-sm font-semibold leading-snug text-slate-900">
                       {entry.title}
                     </p>
-                    <div className="mt-3">
+                    <div className="mt-3 flex flex-col gap-2">
                       <button
                         type="button"
                         aria-label={`「${entry.title}」をひらいて見返す`}
@@ -270,6 +272,16 @@ export function HistoryDrawer({
                       >
                         この回答をひらいて見返す
                       </button>
+                      {onStartFreshRole && (
+                        <button
+                          type="button"
+                          aria-label={`${role?.title ?? entry.roleId}で新しく相談する（履歴「${entry.title}」）`}
+                          onClick={() => onStartFreshRole(entry.roleId)}
+                          className={`inline-flex min-h-11 w-full items-center justify-center rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 ${theme.focusOutline}`}
+                        >
+                          このシフトで新しく相談する
+                        </button>
+                      )}
                     </div>
                   </li>
                 );

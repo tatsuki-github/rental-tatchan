@@ -18,6 +18,9 @@ export interface D1RunResultLike {
 export interface D1PreparedStatementLike {
   bind(...values: readonly unknown[]): D1PreparedStatementLike;
   first<T = Record<string, unknown>>(): Promise<T | null>;
+  all?<T = Record<string, unknown>>(): Promise<{
+    readonly results?: readonly T[];
+  }>;
   run(): Promise<D1RunResultLike>;
 }
 
@@ -510,4 +513,48 @@ export async function deletePendingDirectRequest(
     .prepare("DELETE FROM direct_requests WHERE id = ?1 AND status = 'pending'")
     .bind(id)
     .run();
+}
+
+export interface OperationalCleanupResult {
+  readonly usageCounters: number;
+  readonly webhookEvents: number;
+  readonly directRequests: number;
+}
+
+const DEFAULT_AUDIT_RETENTION_DAYS = 90;
+
+/**
+ * Deletes expired daily usage buckets and prunes old idempotency/webhook metadata rows
+ * while retaining 90 days for Stripe replay safety and operational trend counts.
+ */
+export async function cleanupExpiredOperationalRows(
+  db: D1DatabaseLike,
+  nowMs: number = Date.now(),
+  retentionDays: number = DEFAULT_AUDIT_RETENTION_DAYS,
+): Promise<OperationalCleanupResult> {
+  const nowIso = new Date(nowMs).toISOString();
+  const cutoffIso = new Date(
+    nowMs - Math.max(1, retentionDays) * 24 * 60 * 60 * 1000,
+  ).toISOString();
+
+  const [usageRes, webhookRes, requestRes] = await Promise.all([
+    db
+      .prepare("DELETE FROM usage_counters WHERE expires_at < ?1")
+      .bind(nowIso)
+      .run(),
+    db
+      .prepare("DELETE FROM stripe_webhook_events WHERE processed_at < ?1")
+      .bind(cutoffIso)
+      .run(),
+    db
+      .prepare("DELETE FROM direct_requests WHERE created_at < ?1")
+      .bind(cutoffIso)
+      .run(),
+  ]);
+
+  return {
+    usageCounters: usageRes.meta?.changes ?? 0,
+    webhookEvents: webhookRes.meta?.changes ?? 0,
+    directRequests: requestRes.meta?.changes ?? 0,
+  };
 }

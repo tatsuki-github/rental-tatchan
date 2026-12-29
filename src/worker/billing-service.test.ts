@@ -2,6 +2,7 @@ import type Stripe from "stripe";
 import { describe, expect, it, vi } from "vitest";
 import {
   claimDirectRequest,
+  cleanupExpiredOperationalRows,
   consumeDailyUsage,
   createGuestWithTokenHash,
   deletePendingDirectRequest,
@@ -287,6 +288,141 @@ describe("billing-repository & billing-service (in-memory D1 double)", () => {
       planTier: "free",
       status: "canceled",
       cancelAtPeriodEnd: true,
+    });
+  });
+
+  it("fires best-effort ops alerts on checkout/deleted/payment_failed and cleans up expired rows", async () => {
+    const db = createSqliteD1Adapter();
+    await createGuestWithTokenHash(db, "guest-alert", "tok-alert");
+    const store = createD1BillingStore(db);
+    const onOpsAlert = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("ALERT_TEMP_FAIL"))
+      .mockResolvedValue(undefined);
+
+    const gateway: BillingStripeGateway = {
+      createCustomer: vi.fn().mockResolvedValue("cus_alert"),
+      createCheckoutSession: vi
+        .fn()
+        .mockResolvedValue("https://checkout.stripe.com/x"),
+      createPortalSession: vi
+        .fn()
+        .mockResolvedValue("https://billing.stripe.com/x"),
+      retrieveSubscription: vi.fn().mockResolvedValue({
+        id: "sub_alert",
+        customerId: "cus_alert",
+        priceId: "price_480",
+        status: "active",
+        currentPeriodEnd: "2027-02-01T00:00:00.000Z",
+        cancelAtPeriodEnd: false,
+        metadataGuestId: "guest-alert",
+      }),
+    };
+
+    await handleStripeWebhookEvent({
+      store,
+      gateway,
+      event: {
+        id: "evt_alert_1",
+        type: "checkout.session.completed",
+        data: {
+          object: {
+            subscription: "sub_alert",
+            client_reference_id: "guest-alert",
+          },
+        },
+      } as unknown as Stripe.Event,
+      expectedPriceId: "price_480",
+      onOpsAlert,
+    });
+
+    vi.mocked(gateway.retrieveSubscription).mockResolvedValueOnce({
+      id: "sub_alert",
+      customerId: "cus_alert",
+      priceId: "price_480",
+      status: "canceled",
+      currentPeriodEnd: "2027-02-01T00:00:00.000Z",
+      cancelAtPeriodEnd: true,
+      metadataGuestId: "guest-alert",
+    });
+    await handleStripeWebhookEvent({
+      store,
+      gateway,
+      event: {
+        id: "evt_alert_2",
+        type: "customer.subscription.deleted",
+        data: { object: { id: "sub_alert" } },
+      } as unknown as Stripe.Event,
+      expectedPriceId: "price_480",
+      onOpsAlert,
+    });
+
+    vi.mocked(gateway.retrieveSubscription).mockResolvedValueOnce({
+      id: "sub_alert",
+      customerId: "cus_alert",
+      priceId: "price_480",
+      status: "past_due",
+      currentPeriodEnd: "2027-02-01T00:00:00.000Z",
+      cancelAtPeriodEnd: false,
+      metadataGuestId: "guest-alert",
+    });
+    await handleStripeWebhookEvent({
+      store,
+      gateway,
+      event: {
+        id: "evt_alert_3",
+        type: "invoice.payment_failed",
+        data: {
+          object: {
+            parent: { subscription_details: { subscription: "sub_alert" } },
+          },
+        },
+      } as unknown as Stripe.Event,
+      expectedPriceId: "price_480",
+      onOpsAlert,
+    });
+
+    expect(onOpsAlert).toHaveBeenNthCalledWith(1, {
+      kind: "stripe_checkout_synced",
+      status: "active",
+    });
+    expect(onOpsAlert).toHaveBeenNthCalledWith(2, {
+      kind: "stripe_subscription_deleted",
+      status: "canceled",
+    });
+    expect(onOpsAlert).toHaveBeenNthCalledWith(3, {
+      kind: "stripe_invoice_payment_failed",
+      status: "past_due",
+    });
+
+    await consumeDailyUsage(db, "ai:old", 3, "2026-01-01T00:00:00.000Z");
+    await consumeDailyUsage(db, "ai:fresh", 3, "2027-12-31T00:00:00.000Z");
+    await claimDirectRequest(db, {
+      id: "REQ-OLD",
+      idempotencyKeyHash: "hash-old",
+      guestId: null,
+      roleId: "running-coach",
+      requestKind: "coaching",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    await claimDirectRequest(db, {
+      id: "REQ-NEW",
+      idempotencyKeyHash: "hash-new",
+      guestId: null,
+      roleId: "running-coach",
+      requestKind: "coaching",
+      createdAt: "2026-12-20T00:00:00.000Z",
+    });
+
+    const cleaned = await cleanupExpiredOperationalRows(
+      db,
+      Date.parse("2026-12-29T12:00:00.000Z"),
+      90,
+    );
+    expect(cleaned).toEqual({
+      usageCounters: 1,
+      webhookEvents: 0,
+      directRequests: 1,
     });
   });
 });

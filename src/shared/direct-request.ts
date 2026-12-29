@@ -43,6 +43,51 @@ export const DIRECT_REQUEST_KINDS: readonly {
   { value: "legal_disclosure", label: "特商法情報の開示請求" },
 ];
 
+export interface DirectRequestMenu {
+  readonly id: string;
+  readonly title: string;
+  readonly roleId: ShiftRoleId;
+  readonly kind: DirectRequestKind;
+  readonly estimateNote: string;
+  readonly description: string;
+  readonly starterMessage: string;
+}
+
+export const DIRECT_REQUEST_MENUS: readonly DirectRequestMenu[] = [
+  {
+    id: "menu-coaching",
+    title: "練習メニュー添削・相談",
+    roleId: "running-coach",
+    kind: "coaching",
+    estimateNote: "事前相談無料・個別実施時はお見積り",
+    description:
+      "目標レースや今の疲労感に合わせたメニュー見直し・継続ペースの相談。",
+    starterMessage:
+      "目標レースと今の週間練習ペースを踏まえて、メニューの添削・見直しを相談したいです。",
+  },
+  {
+    id: "menu-tutoring",
+    title: "学習・家庭教師スポット相談",
+    roleId: "whyly-tutor",
+    kind: "tutoring",
+    estimateNote: "事前相談無料・個別実施時はお見積り",
+    description: "つまずきやすい単元の整理や、自宅学習の進め方づくり。",
+    starterMessage:
+      "つまずきやすい単元と学習の進め方について、一度相談したいです。",
+  },
+  {
+    id: "menu-automation",
+    title: "業務自動化・ミニ仕組み化設計",
+    roleId: "automation-engineer",
+    kind: "automation",
+    estimateNote: "事前相談無料・個別実施時はお見積り",
+    description:
+      "手作業の棚卸しから最小構成プロトタイプ設計・AI/MCP 連携まで。",
+    starterMessage:
+      "今の手作業フローを整理し、最小構成で自動化できるか相談したいです。",
+  },
+];
+
 export const PREFERRED_CONTACT_FORMATS: readonly {
   readonly value: PreferredContactFormat;
   readonly label: string;

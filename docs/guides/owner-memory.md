@@ -32,6 +32,6 @@
 
 呼び出し元（`src/worker/index.ts` および各 `*-ai.ts`）は `KnowledgeContextProvider` ポートのみに依存しているため、以下の順で安全に拡張できます。
 
-- **Phase 2（Hybrid RAG）**: D1 FTS5（BM25）+ Vectorize + Rerank を実装する `HybridRagProvider` を作成し、`createCompositeKnowledgeProvider([defaultKnowledgeProvider, hybridRagProvider])` で合成します。検索クエリ内で必ず `roleId` / ACL フィルタを強制してください。
+- **Phase 2（Hybrid RAG — D1 FTS5 実装済み + Vectorize 差し替え口）**: `migrations/0002_knowledge_chunks_fts.sql` と `src/worker/hybrid-rag-provider.ts`（日本語 2-gram + BM25 + RRF）を実装済み。自由記述を含むリクエスト時のみ `createCompositeKnowledgeProvider([defaultKnowledgeProvider, createHybridRagKnowledgeProvider({ db })])` で合成し `<retrieved_knowledge>` に注入します。Cloudflare Vectorize を追加する場合は `VectorSearchPort` 実装を渡すだけで拡張できます。
 - **Phase 3（Agentic RAG）**: 読取専用の検索ツール群のみを `maxSteps`・タイムアウト・ループ検知付きで回す `AgenticRetrievalOrchestrator` を実装し、同ポートを実装して差し込みます。
 - **Phase 4（User Memory — AuthN 導入後）**: `UserMemoryRepository` を実装する前に、認証基盤・明示オプトイン同意 UI・閲覧/編集/全削除（`deleteAllForUser`）UI を整備します。`SHIFT_USER_MEMORY_POLICY` に従い、`whyly-tutor` と `life-counselor` はデフォルト無効を維持してください。

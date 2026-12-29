@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -1550,5 +1551,123 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         roleId: null,
       }),
     ]);
+  });
+
+  it("shows cross-shift suggestions after normal delivery, switches role cleanly, and hides them on high-distress life-counselor", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
+        return createRunningResponse(body, "rule_based");
+      })
+      .mockImplementationOnce(async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as LifeCounselorRequest;
+        return new Response(
+          JSON.stringify({
+            note: buildRuleBasedLifeCounselorNote(body),
+            mode: "rule_based",
+            generatedAt: "2026-12-29T12:00:00.000Z",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+    render(<App onTrackEvent={vi.fn()} />);
+    advanceRunningToNoteStep();
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("たっちゃんからの週間メニュー納品書"),
+      ).toBeInTheDocument();
+    });
+
+    const suggestionNav = screen.getByRole("complementary", {
+      name: "ほかのシフトも試す",
+    });
+    fireEvent.click(
+      within(suggestionNav).getByRole("button", {
+        name: "人生相談のたっちゃん",
+      }),
+    );
+    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "疲れ・燃え尽き" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "かなり疲れていて、限界に近い" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "気力が湧かず、好きだったことにも手が伸びない",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "まずは話を聞いてほしい" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "温かく整理してほしい" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("人生相談たっちゃんの整理ノート"),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole("complementary", { name: "ほかのシフトも試す" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lets HistoryDrawer start a fresh consultation for a saved shift even from mid-intake", async () => {
+    window.localStorage.setItem("rental_tatchan_history_enabled_v1", "true");
+    window.localStorage.setItem(
+      "rental_tatchan_history_v1",
+      JSON.stringify([
+        {
+          schemaVersion: 1,
+          id: "hist-1",
+          roleId: "automation-engineer",
+          title: "最小自動化プラン",
+          savedAt: "2026-12-29T01:00:00.000Z",
+          response: {
+            mode: "rule_based",
+            generatedAt: "2026-12-29T01:00:00.000Z",
+            blueprint: buildRuleBasedAutomationBlueprint({
+              domain: "dev_mcp",
+              teamScale: "solo",
+              currentTool: "manual_code",
+              painPoint: "手動デプロイ",
+              techComfort: "developer",
+              budgetPolicy: "free_first",
+              note: "",
+            }),
+          },
+        },
+      ]),
+    );
+    const tracked: ClientTelemetryEvent[] = [];
+    render(<App onTrackEvent={(event) => tracked.push(event)} />);
+
+    // Enter running-coach Q2 (mid-intake) where normal select_role quick replies are blocked.
+    fireEvent.click(
+      screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
+    expect(screen.getByText("質問 2 / 6")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /履歴/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /で新しく相談する（履歴/ }),
+    );
+    expect(screen.getByText("質問 1 / 7")).toBeInTheDocument();
+    expect(tracked).toContainEqual(
+      expect.objectContaining({
+        event: "role_selected",
+        roleId: "automation-engineer",
+      }),
+    );
   });
 });

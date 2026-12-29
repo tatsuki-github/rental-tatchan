@@ -1285,6 +1285,34 @@ export function App({
           handleOpenHistoryEntry(entry);
           navigateTo("/");
         }}
+        onStartFreshRole={(roleId) => {
+          const role = findShiftRoleById(roles, roleId);
+          setIsHistoryOpen(false);
+          if (!role) {
+            navigateTo("/");
+            return;
+          }
+          abortControllerRef.current?.abort();
+          abortControllerRef.current = null;
+          inFlightRef.current = false;
+          copyTokenRef.current += 1;
+          const fresh = createInitialChatState(roles, role.id);
+          stateRef.current = fresh;
+          navigateTo("/");
+          setChatState(fresh);
+          setCustomInput("");
+          setCustomError(null);
+          setCopiedMessageId(null);
+          setCopyFailedTarget(null);
+          feedbackRef.current = {};
+          setFeedbackByMessageId({});
+          onTrackEvent({
+            schemaVersion: 1,
+            event: "role_selected",
+            sessionId: getSessionId(),
+            roleId: role.id,
+          });
+        }}
         onRemoveEntry={handleRemoveHistoryEntry}
         onClearAll={handleClearHistory}
       />

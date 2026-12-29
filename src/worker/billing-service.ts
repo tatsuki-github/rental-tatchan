@@ -16,6 +16,7 @@ import {
   saveStripeCustomer,
   upsertSubscriptionAndSyncPlanTier,
 } from "./billing-repository.ts";
+import type { OpsAlertPayload } from "./ops-alerts.ts";
 import {
   extractSubscriptionPeriodEndIso,
   isSubscriptionCancelScheduled,
@@ -306,8 +307,9 @@ export async function handleStripeWebhookEvent(params: {
   readonly gateway: BillingStripeGateway;
   readonly event: Stripe.Event;
   readonly expectedPriceId?: string;
+  readonly onOpsAlert?: (alert: OpsAlertPayload) => Promise<void>;
 }): Promise<WebhookProcessResult> {
-  const { event, store, gateway, expectedPriceId } = params;
+  const { event, store, gateway, expectedPriceId, onOpsAlert } = params;
 
   const isPriceAllowed = (snapshot: StripeSubscriptionSnapshot): boolean => {
     if (!expectedPriceId) {
@@ -387,6 +389,16 @@ export async function handleStripeWebhookEvent(params: {
             status: snapshot.status,
           }),
         );
+        if (onOpsAlert) {
+          try {
+            await onOpsAlert({
+              kind: "stripe_checkout_synced",
+              status: snapshot.status,
+            });
+          } catch {
+            // Best-effort ops alert must never break Stripe webhook acknowledgement.
+          }
+        }
         return { handled: true, duplicate: false, eventType: event.type };
       }
 
@@ -425,6 +437,16 @@ export async function handleStripeWebhookEvent(params: {
             status: snapshot.status,
           }),
         );
+        if (onOpsAlert && event.type === "customer.subscription.deleted") {
+          try {
+            await onOpsAlert({
+              kind: "stripe_subscription_deleted",
+              status: snapshot.status,
+            });
+          } catch {
+            // Best-effort ops alert must never break Stripe webhook acknowledgement.
+          }
+        }
         return { handled: true, duplicate: false, eventType: event.type };
       }
 
@@ -455,6 +477,16 @@ export async function handleStripeWebhookEvent(params: {
               status: snapshot.status,
             }),
           );
+          if (onOpsAlert) {
+            try {
+              await onOpsAlert({
+                kind: "stripe_invoice_payment_failed",
+                status: snapshot.status,
+              });
+            } catch {
+              // Best-effort ops alert must never break Stripe webhook acknowledgement.
+            }
+          }
         }
         return { handled: true, duplicate: false, eventType: event.type };
       }

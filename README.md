@@ -164,6 +164,7 @@ rental-tatchan/
 - [ADR-017: 適用した判断基準の可視化（根拠チップ）と「たっちゃんのトリセツ」](docs/adr/017-applied-principles-and-tatchan-guide.md)
 - [ADR-018: Stripe 課金基盤（whyly 準拠）と「本人に直接依頼する」メール送信](docs/adr/018-billing-and-direct-request.md)
 - [ADR-019: 課金・直接依頼・共有ファネル計測と公開安全シェア導線](docs/adr/019-funnel-telemetry-and-share.md)
+- [ADR-020: シフト別動的 OGP・ゼロ PII 運用通知・Cron 掃除・Phase 2 Hybrid RAG（FTS5）＋ Live Eval・依頼メニュー/横断導線](docs/adr/020-dynamic-ogp-ops-alerts-hybrid-rag.md)
 
 ## 運用・拡張ガイド
 

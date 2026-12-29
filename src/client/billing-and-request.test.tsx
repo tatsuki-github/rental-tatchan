@@ -247,4 +247,38 @@ describe("PricingView & DirectRequestView", () => {
       expect(onTrackAction).toHaveBeenCalledWith("sync_code_restored");
     });
   });
+
+  it("applies direct request menu card to kind/role and fills starter message only when empty", () => {
+    render(
+      <DirectRequestView
+        prefill={null}
+        onClearPrefill={() => undefined}
+        onNavigate={() => undefined}
+      />,
+    );
+
+    const messageBox = screen.getByLabelText(/相談・依頼内容/);
+    fireEvent.click(
+      screen.getByRole("button", { name: /業務自動化・ミニ仕組み化設計/ }),
+    );
+    expect(messageBox).toHaveValue(
+      "今の手作業フローを整理し、最小構成で自動化できるか相談したいです。",
+    );
+
+    // Switching menu before manual edit replaces the untouched starter message cleanly.
+    fireEvent.click(
+      screen.getByRole("button", { name: /学習・家庭教師スポット相談/ }),
+    );
+    expect(messageBox).toHaveValue(
+      "つまずきやすい単元と学習の進め方について、一度相談したいです。",
+    );
+
+    fireEvent.change(messageBox, {
+      target: { value: "自分が書いた具体的な相談文です。" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /練習メニュー添削・相談/ }),
+    );
+    expect(messageBox).toHaveValue("自分が書いた具体的な相談文です。");
+  });
 });
