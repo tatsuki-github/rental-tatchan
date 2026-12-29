@@ -19,7 +19,7 @@ import {
 } from "./billing-service.ts";
 import { createSqliteD1Adapter } from "./d1-test-helper.ts";
 
-describe("billing-repository & billing-service (real SQLite migration)", () => {
+describe("billing-repository & billing-service (in-memory D1 double)", () => {
   it("enforces atomic daily usage cap, refund release, and direct_requests idempotency", async () => {
     const db = createSqliteD1Adapter();
     await createGuestWithTokenHash(db, "g-1", "tok-hash-1");
