@@ -1,9 +1,25 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import {
   type AutomationEngineerResponse,
   isAutomationBlueprint,
 } from "../shared/automation-engineer.ts";
+import {
+  DEFAULT_SUBSCRIPTION_SUMMARY,
+  type SubscriptionSummaryDto,
+  isSubscriptionSummaryDto,
+} from "../shared/billing.ts";
+import {
+  type DirectRequestPrefill,
+  MAX_DIRECT_REQUEST_SUMMARY_LENGTH,
+  roleIdToRequestKind,
+} from "../shared/direct-request.ts";
 import {
   type AppliedPrinciple,
   isAppliedPrincipleArray,
@@ -64,6 +80,8 @@ import {
 } from "../shared/whyly-tutor.ts";
 import { downloadRunningPlanIcs } from "./calendar-download.ts";
 import { ChatMessageList } from "./components/ChatMessageList.tsx";
+import { CheckoutSuccessView } from "./components/CheckoutSuccessView.tsx";
+import { DirectRequestView } from "./components/DirectRequestView.tsx";
 import type { FeedbackUiState } from "./components/FeedbackBar.tsx";
 import { HistoryDrawer } from "./components/HistoryDrawer.tsx";
 import {
@@ -71,6 +89,8 @@ import {
   HistoryIcon,
   RotateCcwIcon,
 } from "./components/Icons.tsx";
+import { LegalPageView } from "./components/LegalPageView.tsx";
+import { PricingView } from "./components/PricingView.tsx";
 import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
 import { TatchanAvatar } from "./components/TatchanAvatar.tsx";
 import { TatchanGuideModal } from "./components/TatchanGuideModal.tsx";
@@ -84,6 +104,11 @@ import {
   removeHistoryEntry,
   toDeliverableFromHistory,
 } from "./history-storage.ts";
+import {
+  type AppRoute,
+  resolveAppRouteFromPathname,
+  syncRouteMetadata,
+} from "./router.ts";
 import { getShiftTheme } from "./shift-theme.ts";
 import { createSessionId, sendTelemetryEvent } from "./telemetry.ts";
 
@@ -176,6 +201,7 @@ function parseRunningCoachResponse(
     mode: value.mode,
     generatedAt: value.generatedAt,
     ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
+    ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
   };
 }
 
@@ -194,6 +220,7 @@ function parseWhylyTutorResponse(value: unknown): WhylyTutorResponse | null {
     mode: value.mode,
     generatedAt: value.generatedAt,
     ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
+    ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
   };
 }
 
@@ -214,6 +241,7 @@ function parseAutomationResponse(
     mode: value.mode,
     generatedAt: value.generatedAt,
     ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
+    ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
   };
 }
 
@@ -235,6 +263,7 @@ function parseLifeCounselorResponse(
     mode: value.mode,
     generatedAt: value.generatedAt,
     ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
+    ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
   };
 }
 
@@ -300,12 +329,26 @@ export function App({
   onTrackEvent = sendTelemetryEvent,
 }: AppProps) {
   const [chatState, setChatState] = useState(() => {
-    const initialRoleId =
+    const initialRoute =
       typeof window !== "undefined"
+        ? resolveAppRouteFromPathname(window.location.pathname)
+        : "/";
+    const initialRoleId =
+      typeof window !== "undefined" && initialRoute === "/"
         ? resolveInitialRoleFromSearch(window.location.search, roles)
         : null;
     return createInitialChatState(roles, initialRoleId);
   });
+  const [currentRoute, setCurrentRoute] = useState<AppRoute>(() =>
+    typeof window !== "undefined"
+      ? resolveAppRouteFromPathname(window.location.pathname)
+      : "/",
+  );
+  const [requestPrefill, setRequestPrefill] =
+    useState<DirectRequestPrefill | null>(null);
+  const [subscription, setSubscription] = useState<SubscriptionSummaryDto>(
+    DEFAULT_SUBSCRIPTION_SUMMARY,
+  );
   const [customInput, setCustomInput] = useState("");
   const [customError, setCustomError] = useState<string | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -337,6 +380,7 @@ export function App({
   const guideButtonRef = useRef<HTMLButtonElement | null>(null);
   const guideReturnFocusRef = useRef<HTMLElement | null>(null);
   const wasGuideOpenRef = useRef(false);
+  const suppressGuideFocusReturnRef = useRef(false);
   const closedPrintDetailsRef = useRef<HTMLDetailsElement[]>([]);
   const feedbackRef = useRef(feedbackByMessageId);
   feedbackRef.current = feedbackByMessageId;
@@ -391,16 +435,21 @@ export function App({
 
   useEffect(() => {
     if (wasGuideOpenRef.current && !isGuideOpen) {
-      const target = guideReturnFocusRef.current?.isConnected
-        ? guideReturnFocusRef.current
-        : guideButtonRef.current;
-      target?.focus();
+      if (suppressGuideFocusReturnRef.current) {
+        suppressGuideFocusReturnRef.current = false;
+      } else {
+        const target = guideReturnFocusRef.current?.isConnected
+          ? guideReturnFocusRef.current
+          : guideButtonRef.current;
+        target?.focus();
+      }
       guideReturnFocusRef.current = null;
     }
     wasGuideOpenRef.current = isGuideOpen;
   }, [isGuideOpen]);
 
   const handleOpenGuide = (trigger?: HTMLElement | null) => {
+    suppressGuideFocusReturnRef.current = false;
     guideReturnFocusRef.current =
       trigger ??
       (document.activeElement instanceof HTMLElement
@@ -413,11 +462,91 @@ export function App({
     setIsGuideOpen(false);
   };
 
+  const navigateTo = useCallback((route: AppRoute) => {
+    suppressGuideFocusReturnRef.current = true;
+    setIsGuideOpen(false);
+    setCurrentRoute(route);
+    if (typeof window !== "undefined") {
+      const nextUrl =
+        route === "/" &&
+        stateRef.current.step !== "select_role" &&
+        stateRef.current.selectedRoleId !== null
+          ? buildUrlWithRole("/", "", "", stateRef.current.selectedRoleId)
+          : route;
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (nextUrl !== currentUrl) {
+        try {
+          window.history.pushState(window.history.state, "", nextUrl);
+        } catch {
+          // Ignore sandboxed/opaque origin history errors safely.
+        }
+      }
+    }
+  }, []);
+
+  const refreshSubscription = useCallback(async () => {
+    try {
+      const res = await fetch("/api/stripe/subscription", {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        return;
+      }
+      const raw = (await res.json()) as unknown;
+      if (isSubscriptionSummaryDto(raw) && isMountedRef.current) {
+        setSubscription(raw);
+      }
+    } catch {
+      // Keep default free summary silently when offline or unconfigured.
+    }
+  }, []);
+
   useEffect(() => {
+    if (currentRoute === "/pricing") {
+      void refreshSubscription();
+    }
+  }, [currentRoute, refreshSubscription]);
+
+  useEffect(() => {
+    syncRouteMetadata(currentRoute);
+  }, [currentRoute]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handlePopState = () => {
+      suppressGuideFocusReturnRef.current = true;
+      setIsGuideOpen(false);
+      setIsHistoryOpen(false);
+      setCurrentRoute(resolveAppRouteFromPathname(window.location.pathname));
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (currentRoute !== "/") {
+      return;
+    }
     syncRoleQueryParam(
       chatState.step === "select_role" ? null : chatState.selectedRoleId,
     );
-  }, [chatState.step, chatState.selectedRoleId]);
+  }, [currentRoute, chatState.step, chatState.selectedRoleId]);
+
+  const handleRequestDirectFromDeliverable = (
+    message: DeliverableChatMessage,
+  ) => {
+    const summaryText = Array.from(formatDeliverableAsText(message.deliverable))
+      .slice(0, MAX_DIRECT_REQUEST_SUMMARY_LENGTH)
+      .join("");
+    setRequestPrefill({
+      roleId: message.deliverable.roleId,
+      kind: roleIdToRequestKind(message.deliverable.roleId),
+      summary: summaryText,
+    });
+    navigateTo("/request");
+  };
 
   const handleExportCalendar = (message: DeliverableChatMessage) => {
     if (message.deliverable.roleId !== "running-coach") {
@@ -971,7 +1100,7 @@ export function App({
                 </span>
               )}
             </button>
-            {showResetButton && (
+            {showResetButton && currentRoute === "/" && (
               <button
                 type="button"
                 onClick={handleReset}
@@ -985,61 +1114,87 @@ export function App({
         </div>
       </header>
 
-      <ChatMessageList
-        messages={chatState.messages}
-        step={chatState.step}
-        roles={roles}
-        selectedRoleId={chatState.selectedRoleId}
-        isGenerating={chatState.step === "generating"}
-        copiedMessageId={copiedMessageId}
-        copyFailedMessageId={
-          copyFailedTarget?.source === "card" ? copyFailedTarget.id : null
-        }
-        printingMessageId={printingMessageId}
-        onSelectRole={handleSelectRoleFromWelcome}
-        onOpenGuide={handleOpenGuide}
-        onCopyDeliverable={(message) => {
-          void handleCopyDeliverable(message, "card");
-        }}
-        onPrintDeliverable={handlePrintDeliverable}
-        onExportCalendar={handleExportCalendar}
-        feedbackByMessageId={feedbackByMessageId}
-        onRateHelpful={handleRateHelpful}
-        onOpenFeedbackReasons={handleOpenFeedbackReasons}
-        onCancelFeedbackReasons={handleCancelFeedbackReasons}
-        onSubmitFeedbackReason={handleSubmitFeedbackReason}
-      />
+      {currentRoute === "/" ? (
+        <>
+          <ChatMessageList
+            messages={chatState.messages}
+            step={chatState.step}
+            roles={roles}
+            selectedRoleId={chatState.selectedRoleId}
+            isGenerating={chatState.step === "generating"}
+            copiedMessageId={copiedMessageId}
+            copyFailedMessageId={
+              copyFailedTarget?.source === "card" ? copyFailedTarget.id : null
+            }
+            printingMessageId={printingMessageId}
+            onSelectRole={handleSelectRoleFromWelcome}
+            onOpenGuide={handleOpenGuide}
+            onCopyDeliverable={(message) => {
+              void handleCopyDeliverable(message, "card");
+            }}
+            onPrintDeliverable={handlePrintDeliverable}
+            onExportCalendar={handleExportCalendar}
+            onRequestDirect={handleRequestDirectFromDeliverable}
+            onOpenPricing={() => navigateTo("/pricing")}
+            onNavigate={navigateTo}
+            feedbackByMessageId={feedbackByMessageId}
+            onRateHelpful={handleRateHelpful}
+            onOpenFeedbackReasons={handleOpenFeedbackReasons}
+            onCancelFeedbackReasons={handleCancelFeedbackReasons}
+            onSubmitFeedbackReason={handleSubmitFeedbackReason}
+          />
 
-      {chatState.step === "error" && chatState.lastError.length > 0 && (
-        <div role="alert" className="sr-only">
-          {chatState.lastError.join(" ")}
-        </div>
+          {chatState.step === "error" && chatState.lastError.length > 0 && (
+            <div role="alert" className="sr-only">
+              {chatState.lastError.join(" ")}
+            </div>
+          )}
+
+          <QuickReplyDock
+            step={chatState.step}
+            selectedRoleId={chatState.selectedRoleId}
+            options={quickReplies}
+            intakeProgress={intakeProgress}
+            summaryChips={summaryChips}
+            hasWelcomeGrid={roles.length > 0}
+            canGoBack={canGoBack}
+            customInputConfig={customInputConfig}
+            isCustomInputOpen={chatState.isCustomInputOpen}
+            customInputValue={customInput}
+            customInputError={customError}
+            copyStatus={dockCopyStatus}
+            onSelectOption={handleSelectOption}
+            onGoBack={handleGoBack}
+            onCustomInputChange={(value) => {
+              setCustomInput(value);
+              if (customError !== null) {
+                setCustomError(null);
+              }
+            }}
+            onCustomInputSubmit={handleCustomInputSubmit}
+            onCloseCustomInput={handleCloseCustomInput}
+          />
+        </>
+      ) : currentRoute === "/pricing" ? (
+        <PricingView
+          subscription={subscription}
+          onRefreshSubscription={refreshSubscription}
+          onNavigate={navigateTo}
+        />
+      ) : currentRoute === "/pricing/success" ? (
+        <CheckoutSuccessView
+          onSubscriptionUpdated={setSubscription}
+          onNavigate={navigateTo}
+        />
+      ) : currentRoute === "/request" ? (
+        <DirectRequestView
+          prefill={requestPrefill}
+          onClearPrefill={() => setRequestPrefill(null)}
+          onNavigate={navigateTo}
+        />
+      ) : (
+        <LegalPageView route={currentRoute} onNavigate={navigateTo} />
       )}
-
-      <QuickReplyDock
-        step={chatState.step}
-        selectedRoleId={chatState.selectedRoleId}
-        options={quickReplies}
-        intakeProgress={intakeProgress}
-        summaryChips={summaryChips}
-        hasWelcomeGrid={roles.length > 0}
-        canGoBack={canGoBack}
-        customInputConfig={customInputConfig}
-        isCustomInputOpen={chatState.isCustomInputOpen}
-        customInputValue={customInput}
-        customInputError={customError}
-        copyStatus={dockCopyStatus}
-        onSelectOption={handleSelectOption}
-        onGoBack={handleGoBack}
-        onCustomInputChange={(value) => {
-          setCustomInput(value);
-          if (customError !== null) {
-            setCustomError(null);
-          }
-        }}
-        onCustomInputSubmit={handleCustomInputSubmit}
-        onCloseCustomInput={handleCloseCustomInput}
-      />
 
       <HistoryDrawer
         isOpen={isHistoryOpen}
@@ -1049,7 +1204,10 @@ export function App({
         storageError={historyStorageError}
         onClose={handleCloseHistory}
         onToggleEnabled={handleToggleHistoryEnabled}
-        onOpenEntry={handleOpenHistoryEntry}
+        onOpenEntry={(entry) => {
+          handleOpenHistoryEntry(entry);
+          navigateTo("/");
+        }}
         onRemoveEntry={handleRemoveHistoryEntry}
         onClearAll={handleClearHistory}
       />
@@ -1058,6 +1216,7 @@ export function App({
         isOpen={isGuideOpen}
         roles={roles}
         onClose={handleCloseGuide}
+        onNavigate={navigateTo}
       />
     </div>
   );

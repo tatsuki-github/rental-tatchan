@@ -49,6 +49,8 @@ interface PlanDeliverableCardProps {
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
   readonly onExportCalendar?: () => void;
+  readonly onRequestDirect?: () => void;
+  readonly onOpenPricing?: () => void;
 }
 
 export function PlanDeliverableCard({
@@ -58,6 +60,8 @@ export function PlanDeliverableCard({
   onCopy,
   onPrint,
   onExportCalendar,
+  onRequestDirect,
+  onOpenPricing,
 }: PlanDeliverableCardProps) {
   return (
     <DeliverableCardShell
@@ -68,6 +72,9 @@ export function PlanDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
+      onRequestDirect={onRequestDirect}
+      quotaExceeded={response.quotaExceeded}
+      onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}
       extraActions={
         onExportCalendar ? (

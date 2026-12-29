@@ -8,6 +8,18 @@ import {
   validateAutomationEngineerRequest,
 } from "../shared/automation-engineer.ts";
 import {
+  DEFAULT_SUBSCRIPTION_SUMMARY,
+  type PlanTier,
+  type SubscriptionSummaryDto,
+  getDailyAiLimitForPlan,
+  isBillingCheckoutFlagEnabled,
+} from "../shared/billing.ts";
+import {
+  MAX_DIRECT_REQUEST_BYTES,
+  shouldFlagDirectRequestDistress,
+  validateDirectRequest,
+} from "../shared/direct-request.ts";
+import {
   CHUNK_ID_RE,
   type KnowledgeContextBundle,
   type KnowledgeContextProvider,
@@ -66,12 +78,63 @@ import {
 } from "./ai-resilience.ts";
 import { generateAutomationBlueprintWithGemini } from "./automation-engineer-ai.ts";
 import {
+  type D1DatabaseLike,
+  attachDeviceTokenToGuest,
+  claimDirectRequest,
+  consumeDailyUsage,
+  createGuestWithTokenHash,
+  deletePendingDirectRequest,
+  findGuestIdBySyncCodeHash,
+  findGuestIdByTokenHash,
+  getDailyUsageCount,
+  getGuestPlanTier,
+  getStoredSubscriptionSummary,
+  getUtcDateKey,
+  getUtcNextDayIso,
+  hasBillingCustomerOrSubscription,
+  releaseDailyUsage,
+  saveGuestSyncCodeHash,
+  touchGuestLastActive,
+  updateDirectRequestStatus,
+} from "./billing-repository.ts";
+import {
+  BillingError,
+  createD1BillingStore,
+  createStripeGateway,
+  handleStripeWebhookEvent,
+  startCheckoutSession,
+  startPortalSession,
+} from "./billing-service.ts";
+import {
+  type SendEmailBindingLike,
+  createCloudflareContactMailer,
+} from "./contact-mailer.ts";
+import {
   type GeminiClientOptions,
   resolveGeminiModelName,
 } from "./gemini-client.ts";
+import {
+  GUEST_COOKIE_NAME,
+  buildGuestCookieHeader,
+  generateGuestToken,
+  generateSyncCode,
+  hashGuestToken,
+  hashIdempotencyKey,
+  hashRateLimitIdentifier,
+  hashSyncCode,
+  isValidSessionSecret,
+  normalizeSyncCode,
+  parseCookieHeader,
+  signGuestToken,
+  verifySignedGuestToken,
+} from "./guest-auth.ts";
 import { defaultKnowledgeProvider } from "./knowledge-provider.ts";
 import { generateLifeCounselorNoteWithGemini } from "./life-counselor-ai.ts";
 import { generateRunningPlanWithGemini } from "./running-coach-ai.ts";
+import {
+  createStripeClient,
+  verifyStripeWebhookEvent,
+} from "./stripe-client.ts";
 import { generateWhylyTutorPlanWithGemini } from "./whyly-tutor-ai.ts";
 
 export interface RateLimitBinding {
@@ -88,13 +151,31 @@ export interface WorkerEnv {
   readonly EVENT_RATE_LIMITER?: RateLimitBinding;
   readonly GLOBAL_AI_RATE_LIMITER?: RateLimitBinding;
   readonly GLOBAL_EVENT_RATE_LIMITER?: RateLimitBinding;
+  readonly CONTACT_RATE_LIMITER?: RateLimitBinding;
+  readonly GLOBAL_CONTACT_RATE_LIMITER?: RateLimitBinding;
+  readonly SYNC_RATE_LIMITER?: RateLimitBinding;
+  readonly DB?: D1DatabaseLike;
+  readonly CONTACT_EMAIL?: SendEmailBindingLike;
+  readonly SESSION_SECRET?: string;
+  readonly STRIPE_SECRET_KEY?: string;
+  readonly STRIPE_WEBHOOK_SECRET?: string;
+  readonly STRIPE_PRICE_ID?: string;
+  readonly BILLING_CHECKOUT_ENABLED?: string;
+  readonly APP_ORIGIN?: string;
+  readonly CONTACT_FROM_ADDRESS?: string;
+  readonly CONTACT_TO_ADDRESS?: string;
 }
 
 const RATE_LIMIT_MAX_REQUESTS = 10;
 const EVENT_RATE_LIMIT_MAX_REQUESTS = 60;
+const CONTACT_RATE_LIMIT_MAX_REQUESTS = 3;
+const CONTACT_DAILY_MAX_REQUESTS = 3;
+const SYNC_RATE_LIMIT_MAX_REQUESTS = 10;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_RATE_LIMIT_BUCKETS = 1000;
 const MAX_REQUEST_BODY_BYTES = 16 * 1024;
+const MAX_BILLING_BODY_BYTES = 2 * 1024;
+const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
 const MAX_CONCURRENT_GEMINI_CALLS = 8;
 const STANDARD_PRESET_CACHE_TTL_SECONDS = 3600;
 const LIFE_PRESET_CACHE_TTL_SECONDS = 1800;
@@ -150,6 +231,10 @@ const shiftRateLimiter = createSlidingRateLimiter(RATE_LIMIT_MAX_REQUESTS);
 const eventRateLimiter = createSlidingRateLimiter(
   EVENT_RATE_LIMIT_MAX_REQUESTS,
 );
+const contactRateLimiter = createSlidingRateLimiter(
+  CONTACT_RATE_LIMIT_MAX_REQUESTS,
+);
+const syncRateLimiter = createSlidingRateLimiter(SYNC_RATE_LIMIT_MAX_REQUESTS);
 const aiCircuitBreaker = createCircuitBreaker({
   failureThreshold: 5,
   rateLimitThreshold: 2,
@@ -168,6 +253,8 @@ export function resetResilienceState(): void {
 export function resetRateLimitStore(): void {
   shiftRateLimiter.clear();
   eventRateLimiter.clear();
+  contactRateLimiter.clear();
+  syncRateLimiter.clear();
   resetResilienceState();
 }
 
@@ -205,7 +292,7 @@ function tryWaitUntil(
 
 async function allowGlobalBudget(
   binding: RateLimitBinding | undefined,
-  scope: "global_ai" | "global_event",
+  scope: "global_ai" | "global_event" | "global_contact",
 ): Promise<boolean> {
   if (!binding) {
     return true;
@@ -344,7 +431,7 @@ async function checkRateLimit(
   binding: RateLimitBinding | undefined,
   fallback: ReturnType<typeof createSlidingRateLimiter>,
   clientKey: string,
-  scope: "shift" | "event",
+  scope: "shift" | "event" | "contact" | "sync",
 ): Promise<boolean> {
   if (binding) {
     try {
@@ -361,6 +448,96 @@ async function checkRateLimit(
     }
   }
   return fallback.check(clientKey, Date.now());
+}
+
+function resolveAllowedAppOrigin(
+  env: WorkerEnv | undefined,
+  requestUrl: string,
+): string {
+  const configured = env?.APP_ORIGIN?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  try {
+    const parsed = new URL(requestUrl);
+    if (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost") {
+      return parsed.origin;
+    }
+  } catch {
+    // Fallback to production canonical origin.
+  }
+  return "https://rental.tatchan.app";
+}
+
+function isStripeSecretsReady(env: WorkerEnv | undefined): boolean {
+  return Boolean(
+    env?.DB &&
+      isValidSessionSecret(env?.SESSION_SECRET) &&
+      env?.STRIPE_SECRET_KEY?.trim() &&
+      env?.STRIPE_WEBHOOK_SECRET?.trim() &&
+      env?.STRIPE_PRICE_ID?.trim(),
+  );
+}
+
+function isHttpsRequest(requestUrl: string): boolean {
+  try {
+    return new URL(requestUrl).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+async function resolveGuestIdReadOnly(
+  c: Context<{ Bindings: WorkerEnv }>,
+): Promise<string | null> {
+  const db = c.env?.DB;
+  const secret = c.env?.SESSION_SECRET;
+  if (!db || !isValidSessionSecret(secret)) {
+    return null;
+  }
+  const signed = parseCookieHeader(
+    c.req.header("cookie") ?? null,
+    GUEST_COOKIE_NAME,
+  );
+  const token = await verifySignedGuestToken(signed, secret);
+  if (!token) {
+    return null;
+  }
+  return findGuestIdByTokenHash(db, await hashGuestToken(token));
+}
+
+async function resolveOrCreateGuestSession(
+  c: Context<{ Bindings: WorkerEnv }>,
+): Promise<{ readonly guestId: string; readonly setCookieHeader?: string }> {
+  const db = c.env?.DB;
+  const secret = c.env?.SESSION_SECRET;
+  if (!db || !isValidSessionSecret(secret)) {
+    throw new Error("GUEST_SESSION_NOT_CONFIGURED");
+  }
+  const existingId = await resolveGuestIdReadOnly(c);
+  if (existingId) {
+    await touchGuestLastActive(db, existingId).catch(() => undefined);
+    return { guestId: existingId };
+  }
+  const token = generateGuestToken();
+  const tokenHash = await hashGuestToken(token);
+  const guestId = crypto.randomUUID();
+  await createGuestWithTokenHash(db, guestId, tokenHash);
+  const signed = await signGuestToken(token, secret);
+  return {
+    guestId,
+    setCookieHeader: buildGuestCookieHeader(signed, isHttpsRequest(c.req.url)),
+  };
+}
+
+function buildAiUsageBucketKey(
+  dateKey: string,
+  planTier: PlanTier,
+  guestId: string | null,
+  ipHash: string,
+): string {
+  // Enforce IP-scoped quota for free tier so rotating anonymous guest cookies cannot bypass 3/day cap.
+  return `ai:${dateKey}:${planTier === "plus" && guestId ? `g:${guestId}` : `ip:${ipHash}`}`;
 }
 
 function getOptionalSessionId(
@@ -576,6 +753,7 @@ function createShiftHandler<TReq, TResult, TRes>(
     let contextBundle: KnowledgeContextBundle | undefined;
     let cacheStatus: CacheStatus = "bypass";
     let degradedReason: DegradedReason | undefined;
+    let quotaExceeded = false;
 
     if (apiKey) {
       // Only preset-only requests with empty free-text notes are eligible for shared caching/coalescing.
@@ -622,7 +800,44 @@ function createShiftHandler<TReq, TResult, TRes>(
         }
       }
 
-      if (aiResult === null) {
+      let reservedQuotaBucketKey: string | null = null;
+      if (aiResult === null && c.env?.DB) {
+        try {
+          const guestId = await resolveGuestIdReadOnly(c);
+          const planTier = guestId
+            ? await getGuestPlanTier(c.env.DB, guestId)
+            : "free";
+          const dailyLimit = getDailyAiLimitForPlan(planTier);
+          const ipHash = await hashRateLimitIdentifier(getClientKey(c));
+          const bucketKey = buildAiUsageBucketKey(
+            getUtcDateKey(),
+            planTier,
+            guestId,
+            ipHash,
+          );
+          const usage = await consumeDailyUsage(
+            c.env.DB,
+            bucketKey,
+            dailyLimit,
+            getUtcNextDayIso(),
+          );
+          if (!usage.allowed) {
+            quotaExceeded = true;
+          } else {
+            reservedQuotaBucketKey = bucketKey;
+          }
+        } catch (err: unknown) {
+          console.warn(
+            JSON.stringify({
+              event: "usage_quota_degraded",
+              roleId: config.roleId,
+              errorName: err instanceof Error ? err.name : "UnknownError",
+            }),
+          );
+        }
+      }
+
+      if (aiResult === null && !quotaExceeded) {
         const runUpstream = async (): Promise<{
           readonly result: TResult | null;
           readonly contextBundle?: KnowledgeContextBundle;
@@ -759,6 +974,18 @@ function createShiftHandler<TReq, TResult, TRes>(
         if (aiResult !== null) {
           mode = "ai";
         }
+        // Refund the reserved AI credit if upstream failed, shed load, or served a cached/coalesced result.
+        if (
+          reservedQuotaBucketKey !== null &&
+          c.env?.DB &&
+          (aiResult === null ||
+            cacheStatus === "hit_memory" ||
+            cacheStatus === "coalesced")
+        ) {
+          await releaseDailyUsage(c.env.DB, reservedQuotaBucketKey).catch(
+            () => undefined,
+          );
+        }
       }
     }
 
@@ -776,6 +1003,7 @@ function createShiftHandler<TReq, TResult, TRes>(
         ...(degradedReason !== undefined ? { degradedReason } : {}),
         ...(sessionId !== undefined ? { sessionId } : {}),
         ...(highDistress !== undefined ? { highDistress } : {}),
+        ...(quotaExceeded ? { quotaExceeded: true } : {}),
         ...(contextBundle !== undefined
           ? {
               ...(typeof contextBundle.contextVersion === "string" &&
@@ -808,6 +1036,7 @@ function createShiftHandler<TReq, TResult, TRes>(
       {
         ...config.buildResponse(finalResult, mode, new Date().toISOString()),
         ...(appliedPrinciples.length > 0 ? { appliedPrinciples } : {}),
+        ...(quotaExceeded ? { quotaExceeded: true } : {}),
       },
       200,
     );
@@ -1125,6 +1354,806 @@ app.post(
     },
   }),
 );
+
+app.post("/api/contact", async (c) => {
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
+  if (
+    !(await checkRateLimit(
+      c.env?.CONTACT_RATE_LIMITER,
+      contactRateLimiter,
+      getClientKey(c),
+      "contact",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message:
+            "送信が集中しています。しばらく時間をおいてからもう一度お試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  if (
+    !(await allowGlobalBudget(
+      c.env?.GLOBAL_CONTACT_RATE_LIMITER,
+      "global_contact",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message:
+            "現在お問い合わせが集中しています。時間をおいてお試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(
+    c,
+    MAX_DIRECT_REQUEST_BYTES,
+  );
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code:
+            bodyResult.reason === "payload_too_large"
+              ? "PAYLOAD_TOO_LARGE"
+              : "INVALID_JSON",
+          message:
+            bodyResult.reason === "payload_too_large"
+              ? "送信内容が大きすぎます。"
+              : "JSON形式が正しくありません。",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = JSON.parse(bodyResult.text);
+  } catch {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "JSON形式が正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  const validation = validateDirectRequest(rawBody);
+  if (!validation.ok) {
+    return c.json(
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "入力内容を確認してください。",
+          details: validation.errors,
+        },
+      },
+      400,
+    );
+  }
+
+  const input = validation.data;
+  if (input.website.length > 0) {
+    // Honeypot filled by bot: return neutral 202 without sending email or storing state.
+    return c.json({ accepted: true as const, referenceId: "ignored" }, 202);
+  }
+
+  const emailBinding = c.env?.CONTACT_EMAIL;
+  const fromAddress = c.env?.CONTACT_FROM_ADDRESS?.trim();
+  const toAddress = c.env?.CONTACT_TO_ADDRESS?.trim();
+  if (!emailBinding || !fromAddress || !toAddress) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message:
+            "メール送信窓口は現在準備中です。お問い合わせページの専用メールアドレスより直接ご連絡ください。",
+        },
+      },
+      503,
+    );
+  }
+
+  const db = c.env?.DB;
+  const highDistress = shouldFlagDirectRequestDistress(input);
+  const referenceId = `REQ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+
+  if (db) {
+    const ipHash = await hashRateLimitIdentifier(getClientKey(c));
+    const idempotencyKeyHash = await hashIdempotencyKey(input.idempotencyKey);
+    const guestId = await resolveGuestIdReadOnly(c).catch(() => null);
+
+    try {
+      const claim = await claimDirectRequest(db, {
+        id: referenceId,
+        idempotencyKeyHash,
+        guestId,
+        roleId: input.roleId,
+        requestKind: input.kind,
+      });
+      if (!claim.claimed) {
+        if (claim.existingStatus === "failed") {
+          return c.json(
+            {
+              error: {
+                code: "EMAIL_DELIVERY_FAILED",
+                message:
+                  "前回の送信に失敗しています。ページを少し待ってから再度送信してください。",
+              },
+            },
+            502,
+          );
+        }
+        return c.json(
+          {
+            accepted: true as const,
+            duplicate: true as const,
+            referenceId: claim.existingId ?? referenceId,
+          },
+          200,
+        );
+      }
+
+      const dailyUsage = await consumeDailyUsage(
+        db,
+        `contact:${getUtcDateKey()}:${ipHash}`,
+        CONTACT_DAILY_MAX_REQUESTS,
+        getUtcNextDayIso(),
+      );
+      if (!dailyUsage.allowed) {
+        await deletePendingDirectRequest(db, referenceId);
+        return c.json(
+          {
+            error: {
+              code: "RATE_LIMIT_EXCEEDED",
+              message:
+                "本日の送信上限に達しました。お急ぎの場合はお問い合わせページのメールアドレス宛にご連絡ください。",
+            },
+          },
+          429,
+        );
+      }
+    } catch (err: unknown) {
+      console.warn(
+        JSON.stringify({
+          event: "direct_request_db_degraded",
+          errorName: err instanceof Error ? err.name : "UnknownError",
+        }),
+      );
+    }
+  }
+
+  try {
+    const mailer = createCloudflareContactMailer({
+      binding: emailBinding,
+      fromAddress,
+      toAddress,
+    });
+    await mailer.send({ input, referenceId, highDistress });
+    if (db) {
+      await updateDirectRequestStatus(db, referenceId, "sent").catch(
+        () => undefined,
+      );
+    }
+    console.info(
+      JSON.stringify({
+        event: "direct_request_sent",
+        referenceId,
+        roleId: input.roleId,
+        kind: input.kind,
+        highDistress,
+      }),
+    );
+    return c.json(
+      {
+        accepted: true as const,
+        referenceId,
+        highDistress,
+      },
+      202,
+    );
+  } catch (err: unknown) {
+    if (db) {
+      await updateDirectRequestStatus(db, referenceId, "failed").catch(
+        () => undefined,
+      );
+    }
+    console.error(
+      JSON.stringify({
+        event: "direct_request_failed",
+        referenceId,
+        roleId: input.roleId,
+        kind: input.kind,
+        errorName: err instanceof Error ? err.name : "UnknownError",
+      }),
+    );
+    return c.json(
+      {
+        error: {
+          code: "EMAIL_DELIVERY_FAILED",
+          message:
+            "送信に失敗しました。時間をおいてもう一度お試しいただくか、専用メールアドレスへ直接ご連絡ください。",
+        },
+      },
+      502,
+    );
+  }
+});
+
+app.get("/api/stripe/subscription", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const syncConfigured = Boolean(
+    c.env?.DB && isValidSessionSecret(c.env?.SESSION_SECRET),
+  );
+  const configured =
+    isBillingCheckoutFlagEnabled(c.env?.BILLING_CHECKOUT_ENABLED) &&
+    isStripeSecretsReady(c.env);
+
+  const db = c.env?.DB;
+  if (!db) {
+    const payload: SubscriptionSummaryDto = {
+      ...DEFAULT_SUBSCRIPTION_SUMMARY,
+      configured,
+      syncConfigured,
+    };
+    return c.json(payload, 200);
+  }
+
+  try {
+    const guestId = await resolveGuestIdReadOnly(c);
+    const ipHash = await hashRateLimitIdentifier(getClientKey(c));
+    if (!guestId) {
+      const dailyAiUsed = await getDailyUsageCount(
+        db,
+        buildAiUsageBucketKey(getUtcDateKey(), "free", null, ipHash),
+      );
+      const payload: SubscriptionSummaryDto = {
+        configured,
+        syncConfigured,
+        planTier: "free",
+        status: "none",
+        currentPeriodEnd: null,
+        cancelAtPeriodEnd: false,
+        dailyAiUsed,
+        dailyAiLimit: getDailyAiLimitForPlan("free"),
+      };
+      return c.json(payload, 200);
+    }
+
+    const stored = await getStoredSubscriptionSummary(db, guestId);
+    const dailyAiUsed = await getDailyUsageCount(
+      db,
+      buildAiUsageBucketKey(getUtcDateKey(), stored.planTier, guestId, ipHash),
+    );
+    const payload: SubscriptionSummaryDto = {
+      configured,
+      syncConfigured,
+      ...stored,
+      dailyAiUsed,
+      dailyAiLimit: getDailyAiLimitForPlan(stored.planTier),
+    };
+    return c.json(payload, 200);
+  } catch (err: unknown) {
+    console.warn(
+      JSON.stringify({
+        event: "subscription_summary_degraded",
+        errorName: err instanceof Error ? err.name : "UnknownError",
+      }),
+    );
+    return c.json(
+      {
+        ...DEFAULT_SUBSCRIPTION_SUMMARY,
+        configured,
+        syncConfigured,
+      } satisfies SubscriptionSummaryDto,
+      200,
+    );
+  }
+});
+
+app.post("/api/stripe/checkout", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
+  if (
+    !isBillingCheckoutFlagEnabled(c.env?.BILLING_CHECKOUT_ENABLED) ||
+    !isStripeSecretsReady(c.env)
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message:
+            "決済機能は現在準備中です。無料プランはそのままお使いいただけます。",
+        },
+      },
+      503,
+    );
+  }
+
+  if (
+    !(await checkRateLimit(
+      c.env?.SYNC_RATE_LIMITER,
+      syncRateLimiter,
+      getClientKey(c),
+      "sync",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "操作が集中しています。少し時間をおいてお試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(c, MAX_BILLING_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code:
+            bodyResult.reason === "payload_too_large"
+              ? "PAYLOAD_TOO_LARGE"
+              : "INVALID_JSON",
+          message: "リクエストの形式が正しくありません。",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  let returnPath: unknown;
+  if (bodyResult.text.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(bodyResult.text) as Record<string, unknown>;
+      returnPath = parsed?.returnPath;
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_JSON",
+            message: "JSON形式が正しくありません。",
+          },
+        },
+        400,
+      );
+    }
+  }
+
+  const db = c.env.DB as D1DatabaseLike;
+  const secretKey = (c.env.STRIPE_SECRET_KEY as string).trim();
+  const priceId = (c.env.STRIPE_PRICE_ID as string).trim();
+
+  try {
+    const guest = await resolveOrCreateGuestSession(c);
+    const stripe = createStripeClient(secretKey);
+    const url = await startCheckoutSession({
+      store: createD1BillingStore(db),
+      gateway: createStripeGateway(stripe),
+      guestId: guest.guestId,
+      priceId,
+      appOrigin: resolveAllowedAppOrigin(c.env, c.req.url),
+      returnPath,
+    });
+    if (guest.setCookieHeader) {
+      c.header("Set-Cookie", guest.setCookieHeader);
+    }
+    return c.json({ url }, 200);
+  } catch (err: unknown) {
+    if (err instanceof BillingError) {
+      return c.json(
+        { error: { code: err.code, message: err.userMessage } },
+        err.status,
+      );
+    }
+    console.error(
+      JSON.stringify({
+        event: "stripe_checkout_failed",
+        errorName: err instanceof Error ? err.name : "UnknownError",
+      }),
+    );
+    return c.json(
+      {
+        error: {
+          code: "EXTERNAL_ERROR",
+          message: "決済画面の準備に失敗しました。時間をおいてお試しください。",
+        },
+      },
+      502,
+    );
+  }
+});
+
+app.post("/api/stripe/portal", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
+  if (!isStripeSecretsReady(c.env)) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: "契約管理機能は現在準備中です。",
+        },
+      },
+      503,
+    );
+  }
+
+  if (
+    !(await checkRateLimit(
+      c.env?.SYNC_RATE_LIMITER,
+      syncRateLimiter,
+      getClientKey(c),
+      "sync",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "操作が集中しています。少し時間をおいてお試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(c, MAX_BILLING_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "リクエストの形式が正しくありません。",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  let returnPath: unknown;
+  if (bodyResult.text.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(bodyResult.text) as Record<string, unknown>;
+      returnPath = parsed?.returnPath;
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_JSON",
+            message: "JSON形式が正しくありません。",
+          },
+        },
+        400,
+      );
+    }
+  }
+
+  const guestId = await resolveGuestIdReadOnly(c);
+  if (!guestId) {
+    return c.json(
+      {
+        error: {
+          code: "NOT_FOUND",
+          message:
+            "この端末には有料プランの契約情報が見つかりませんでした。別端末で申し込まれた場合は「引き継ぎコード」で復元してください。",
+        },
+      },
+      404,
+    );
+  }
+
+  try {
+    const stripe = createStripeClient(
+      (c.env.STRIPE_SECRET_KEY as string).trim(),
+    );
+    const url = await startPortalSession({
+      store: createD1BillingStore(c.env.DB as D1DatabaseLike),
+      gateway: createStripeGateway(stripe),
+      guestId,
+      appOrigin: resolveAllowedAppOrigin(c.env, c.req.url),
+      returnPath,
+    });
+    return c.json({ url }, 200);
+  } catch (err: unknown) {
+    if (err instanceof BillingError) {
+      return c.json(
+        { error: { code: err.code, message: err.userMessage } },
+        err.status,
+      );
+    }
+    console.error(
+      JSON.stringify({
+        event: "stripe_portal_failed",
+        errorName: err instanceof Error ? err.name : "UnknownError",
+      }),
+    );
+    return c.json(
+      {
+        error: {
+          code: "EXTERNAL_ERROR",
+          message: "管理画面の準備に失敗しました。時間をおいてお試しください。",
+        },
+      },
+      502,
+    );
+  }
+});
+
+app.post("/api/stripe/webhook", async (c) => {
+  // Server-to-server Stripe webhook: intentionally bypass Origin/Sec-Fetch-Site check and verify HMAC signature.
+  const secretKey = c.env?.STRIPE_SECRET_KEY?.trim();
+  const webhookSecret = c.env?.STRIPE_WEBHOOK_SECRET?.trim();
+  const db = c.env?.DB;
+  if (!secretKey || !webhookSecret || !db) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: "Webhook is not configured on this environment.",
+        },
+      },
+      503,
+    );
+  }
+
+  const signature = c.req.header("stripe-signature")?.trim();
+  if (!signature) {
+    return c.json(
+      {
+        error: {
+          code: "MISSING_SIGNATURE",
+          message: "stripe-signature header is required.",
+        },
+      },
+      400,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(
+    c,
+    MAX_STRIPE_WEBHOOK_BYTES,
+  );
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code:
+            bodyResult.reason === "payload_too_large"
+              ? "PAYLOAD_TOO_LARGE"
+              : "READ_ERROR",
+          message: "Invalid webhook payload.",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  const stripe = createStripeClient(secretKey);
+  let event: Awaited<ReturnType<typeof verifyStripeWebhookEvent>>;
+  try {
+    event = await verifyStripeWebhookEvent({
+      rawBody: bodyResult.text,
+      signature,
+      webhookSecret,
+      stripe,
+    });
+  } catch {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_SIGNATURE",
+          message: "Signature verification failed.",
+        },
+      },
+      400,
+    );
+  }
+
+  const result = await handleStripeWebhookEvent({
+    store: createD1BillingStore(db),
+    gateway: createStripeGateway(stripe),
+    event,
+    expectedPriceId: c.env?.STRIPE_PRICE_ID?.trim(),
+  });
+
+  return c.json({ received: true as const, ...result }, 200);
+});
+
+app.post("/api/sync/issue", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
+  if (!c.env?.DB || !isValidSessionSecret(c.env?.SESSION_SECRET)) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: "引き継ぎ機能は現在準備中です。",
+        },
+      },
+      503,
+    );
+  }
+
+  if (
+    !(await checkRateLimit(
+      c.env?.SYNC_RATE_LIMITER,
+      syncRateLimiter,
+      getClientKey(c),
+      "sync",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "操作が集中しています。少し時間をおいてお試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  const existingGuestId = await resolveGuestIdReadOnly(c);
+  if (
+    !existingGuestId ||
+    !(await hasBillingCustomerOrSubscription(c.env.DB, existingGuestId))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "NOT_FOUND",
+          message:
+            "有料プランのご契約情報が見つかりません。お申し込み後に引き継ぎコードを発行できます。",
+        },
+      },
+      404,
+    );
+  }
+  await touchGuestLastActive(c.env.DB, existingGuestId).catch(() => undefined);
+  const syncCode = generateSyncCode();
+  await saveGuestSyncCodeHash(
+    c.env.DB,
+    existingGuestId,
+    await hashSyncCode(syncCode),
+  );
+  return c.json({ syncCode }, 200);
+});
+
+app.post("/api/sync/restore", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
+  if (!c.env?.DB || !isValidSessionSecret(c.env?.SESSION_SECRET)) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: "引き継ぎ機能は現在準備中です。",
+        },
+      },
+      503,
+    );
+  }
+
+  if (
+    !(await checkRateLimit(
+      c.env?.SYNC_RATE_LIMITER,
+      syncRateLimiter,
+      getClientKey(c),
+      "sync",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "操作が集中しています。少し時間をおいてお試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(c, MAX_BILLING_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "引き継ぎコードの形式が正しくありません。",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  let rawCode = "";
+  try {
+    const parsed = JSON.parse(bodyResult.text) as Record<string, unknown>;
+    rawCode = typeof parsed?.syncCode === "string" ? parsed.syncCode : "";
+  } catch {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "JSON形式が正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  const normalized = normalizeSyncCode(rawCode);
+  const notFoundError = {
+    error: {
+      code: "NOT_FOUND",
+      message:
+        "引き継ぎコードを確認できませんでした。入力内容をご確認のうえお試しください。",
+    },
+  };
+  if (!normalized) {
+    return c.json(notFoundError, 404);
+  }
+
+  const guestId = await findGuestIdBySyncCodeHash(
+    c.env.DB,
+    await hashSyncCode(normalized),
+  );
+  if (!guestId) {
+    return c.json(notFoundError, 404);
+  }
+
+  const newToken = generateGuestToken();
+  await attachDeviceTokenToGuest(
+    c.env.DB,
+    guestId,
+    await hashGuestToken(newToken),
+  );
+  const signed = await signGuestToken(newToken, c.env.SESSION_SECRET);
+  c.header(
+    "Set-Cookie",
+    buildGuestCookieHeader(signed, isHttpsRequest(c.req.url)),
+  );
+  const planTier = await getGuestPlanTier(c.env.DB, guestId);
+  return c.json({ restored: true as const, planTier }, 200);
+});
 
 app.notFound((c) => {
   applyApiSecurityHeaders(c);

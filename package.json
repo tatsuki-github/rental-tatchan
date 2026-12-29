@@ -22,12 +22,15 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "verify": "pnpm lint && pnpm test && pnpm build",
-    "telemetry:report": "node scripts/telemetry-report.mjs"
+    "telemetry:report": "node scripts/telemetry-report.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply rental-tatchan-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply rental-tatchan-db --remote"
   },
   "dependencies": {
     "hono": "^4.7.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "stripe": "^23.4.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",

@@ -1193,4 +1193,482 @@ describe("Worker API", () => {
       true,
     );
   });
+
+  it("handles POST /api/contact with validation, honeypot, idempotency, daily cap cleanup, delivery failure, and zero-PII logging", async () => {
+    const { createSqliteD1Adapter } = await import("./d1-test-helper.ts");
+    const db = createSqliteD1Adapter();
+
+    const send = vi.fn().mockResolvedValue({ messageId: "msg-1" });
+    const env = {
+      DB: db,
+      CONTACT_EMAIL: { send },
+      CONTACT_FROM_ADDRESS: "noreply@tatchan.app",
+      CONTACT_TO_ADDRESS: "contact@tatchan.app",
+    };
+
+    // Unconfigured binding returns 503 safely.
+    const unconfigured = await app.request(
+      "/api/contact",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.243",
+        },
+        body: JSON.stringify({
+          name: "たなか",
+          replyEmail: "secret-user@example.com",
+          roleId: "running-coach",
+          kind: "coaching",
+          preferredFormat: "email_async",
+          summary: "",
+          message: "練習メニューについて直接相談したいです。",
+          idempotencyKey: "123e4567-e89b-42d3-a456-426614174001",
+          website: "",
+        }),
+      },
+      {},
+    );
+    expect(unconfigured.status).toBe(503);
+
+    // Cross-site POST rejected with 403.
+    const crossSite = await app.request(
+      "/api/contact",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "sec-fetch-site": "cross-site",
+          "cf-connecting-ip": "203.0.113.244",
+        },
+        body: "{}",
+      },
+      env,
+    );
+    expect(crossSite.status).toBe(403);
+
+    // Honeypot returns 202 without sending email.
+    const botRes = await app.request(
+      "/api/contact",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.244",
+        },
+        body: JSON.stringify({
+          name: "Bot",
+          replyEmail: "bot@example.com",
+          roleId: null,
+          kind: "general",
+          preferredFormat: "email_async",
+          summary: "",
+          message: "スパムの自動投稿メッセージです。",
+          idempotencyKey: "123e4567-e89b-42d3-a456-426614174002",
+          website: "https://spam.example",
+        }),
+      },
+      env,
+    );
+    expect(botRes.status).toBe(202);
+    expect(send).not.toHaveBeenCalled();
+
+    // Valid high-distress submission sends tagged email, logs zero PII, and deduplicates retry.
+    const infoSpy = vi
+      .spyOn(console, "info")
+      .mockImplementation(() => undefined);
+    const payload = JSON.stringify({
+      name: "秘密の名前",
+      replyEmail: "private-sender@example.com",
+      roleId: "life-counselor",
+      kind: "life_talk",
+      preferredFormat: "email_async",
+      summary: "サマリー秘密文",
+      message: "もう消えたいと感じていて相談したいです。",
+      idempotencyKey: "123e4567-e89b-42d3-a456-426614174003",
+      website: "",
+    });
+    const sent = await app.request(
+      "/api/contact",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.245",
+        },
+        body: payload,
+      },
+      env,
+    );
+    expect(sent.status).toBe(202);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]?.[0]?.subject).toContain("[要配慮]");
+    expect(send.mock.calls[0]?.[0]?.to).toBe("contact@tatchan.app");
+
+    const logged = infoSpy.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(logged).toContain("direct_request_sent");
+    expect(logged).not.toContain("private-sender@example.com");
+    expect(logged).not.toContain("秘密の名前");
+    expect(logged).not.toContain("もう消えたい");
+    infoSpy.mockRestore();
+
+    const dup = await app.request(
+      "/api/contact",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.245",
+        },
+        body: payload,
+      },
+      env,
+    );
+    expect(dup.status).toBe(200);
+    expect((await dup.json()) as { duplicate?: boolean }).toMatchObject({
+      duplicate: true,
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+
+    // Daily cap (3/day) returns 429 and deletes pending claim so subsequent retry stays 429 (not poisoned 502).
+    const { consumeDailyUsage, getUtcDateKey, getUtcNextDayIso } = await import(
+      "./billing-repository.ts"
+    );
+    const { hashRateLimitIdentifier } = await import("./guest-auth.ts");
+    const capIpHash = await hashRateLimitIdentifier("203.0.113.250");
+    for (let i = 0; i < 3; i += 1) {
+      await consumeDailyUsage(
+        db,
+        `contact:${getUtcDateKey()}:${capIpHash}`,
+        3,
+        getUtcNextDayIso(),
+      );
+    }
+    const cappedPayload = JSON.stringify({
+      name: "たなか",
+      replyEmail: "cap@example.com",
+      roleId: "running-coach",
+      kind: "coaching",
+      preferredFormat: "email_async",
+      summary: "",
+      message: "日次上限到達後のテスト送信メッセージです。",
+      idempotencyKey: "123e4567-e89b-42d3-a456-426614174005",
+      website: "",
+    });
+    const cap1 = await app.request(
+      "/api/contact",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.250",
+        },
+        body: cappedPayload,
+      },
+      env,
+    );
+    const cap2 = await app.request(
+      "/api/contact",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.250",
+        },
+        body: cappedPayload,
+      },
+      env,
+    );
+    expect(cap1.status).toBe(429);
+    expect(cap2.status).toBe(429);
+
+    // Mailer error returns 502 cleanly.
+    send.mockRejectedValueOnce(new Error("SMTP_DOWN"));
+    const failed = await app.request(
+      "/api/contact",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.246",
+        },
+        body: JSON.stringify({
+          name: "たなか",
+          replyEmail: "retry@example.com",
+          roleId: "running-coach",
+          kind: "coaching",
+          preferredFormat: "quote",
+          summary: "",
+          message: "送信失敗ハンドリングの確認メッセージです。",
+          idempotencyKey: "123e4567-e89b-42d3-a456-426614174004",
+          website: "",
+        }),
+      },
+      env,
+    );
+    expect(failed.status).toBe(502);
+  });
+
+  it("protects /api/stripe/* routes, gates /api/sync/issue, validates signed webhooks, and refunds failed AI calls", async () => {
+    const { createSqliteD1Adapter } = await import("./d1-test-helper.ts");
+    const db = createSqliteD1Adapter();
+    const sessionSecret = "test-session-secret-0123456789abcdef";
+    const env = {
+      DB: db,
+      SESSION_SECRET: sessionSecret,
+      STRIPE_SECRET_KEY: "sk_test_dummy",
+      STRIPE_WEBHOOK_SECRET: "whsec_test_secret_12345",
+      STRIPE_PRICE_ID: "price_dummy",
+      BILLING_CHECKOUT_ENABLED: "false",
+    };
+
+    const sub = await app.request("/api/stripe/subscription", {}, env);
+    expect(sub.status).toBe(200);
+    expect(await sub.json()).toMatchObject({
+      configured: false,
+      syncConfigured: true,
+      planTier: "free",
+      dailyAiLimit: 3,
+    });
+
+    const checkoutDisabled = await app.request(
+      "/api/stripe/checkout",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.247",
+        },
+        body: JSON.stringify({ returnPath: "/pricing" }),
+      },
+      env,
+    );
+    expect(checkoutDisabled.status).toBe(503);
+
+    // Portal remains accessible (404 when no cookie, not 503) even when BILLING_CHECKOUT_ENABLED is false.
+    const portalNoGuest = await app.request(
+      "/api/stripe/portal",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.247",
+        },
+        body: JSON.stringify({ returnPath: "/pricing" }),
+      },
+      env,
+    );
+    expect(portalNoGuest.status).toBe(404);
+
+    // Webhook bypasses Origin check, caps raw body at 256 KiB, and verifies HMAC signature via SubtleCrypto.
+    const webhookNoSig = await app.request(
+      "/api/stripe/webhook",
+      {
+        method: "POST",
+        headers: {
+          Origin: "https://stripe.example",
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      },
+      env,
+    );
+    expect(webhookNoSig.status).toBe(400);
+
+    const webhookTooBig = await app.request(
+      "/api/stripe/webhook",
+      {
+        method: "POST",
+        headers: {
+          "stripe-signature": "t=1,v1=abc",
+          "Content-Type": "application/json",
+        },
+        body: "x".repeat(256 * 1024 + 16),
+      },
+      env,
+    );
+    expect(webhookTooBig.status).toBe(413);
+
+    const { createStripeClient } = await import("./stripe-client.ts");
+    const stripeHelper = createStripeClient("sk_test_dummy");
+    const signedPayload = JSON.stringify({
+      id: "evt_signed_noop",
+      object: "event",
+      type: "ping.noop",
+      data: { object: {} },
+    });
+    const validSig = await stripeHelper.webhooks.generateTestHeaderStringAsync({
+      payload: signedPayload,
+      secret: env.STRIPE_WEBHOOK_SECRET,
+      cryptoProvider: (
+        await import("stripe")
+      ).default.createSubtleCryptoProvider(),
+    });
+    const webhookSigned = await app.request(
+      "/api/stripe/webhook",
+      {
+        method: "POST",
+        headers: {
+          "stripe-signature": validSig,
+          "Content-Type": "application/json",
+        },
+        body: signedPayload,
+      },
+      env,
+    );
+    expect(webhookSigned.status).toBe(200);
+    expect(await webhookSigned.json()).toMatchObject({
+      received: true,
+      duplicate: false,
+      eventType: "ping.noop",
+    });
+
+    // Anonymous /api/sync/issue without billing customer is rejected (404) without bloating guests table.
+    const anonIssue = await app.request(
+      "/api/sync/issue",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.248",
+        },
+        body: "{}",
+      },
+      env,
+    );
+    expect(anonIssue.status).toBe(404);
+
+    // Seed a billing customer and verify issue + restore round-trip.
+    const {
+      consumeDailyUsage,
+      createGuestWithTokenHash,
+      getDailyUsageCount,
+      getUtcDateKey,
+      getUtcNextDayIso,
+      saveStripeCustomer,
+    } = await import("./billing-repository.ts");
+    const {
+      generateGuestToken,
+      hashGuestToken,
+      hashRateLimitIdentifier,
+      signGuestToken,
+    } = await import("./guest-auth.ts");
+    const guestToken = generateGuestToken();
+    await createGuestWithTokenHash(
+      db,
+      "guest-sync-1",
+      await hashGuestToken(guestToken),
+    );
+    await saveStripeCustomer(db, "guest-sync-1", "cus_sync_1");
+    const signedCookie = await signGuestToken(guestToken, sessionSecret);
+
+    const issueRes = await app.request(
+      "/api/sync/issue",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `rt_guest=${encodeURIComponent(signedCookie)}`,
+          "cf-connecting-ip": "203.0.113.248",
+        },
+        body: "{}",
+      },
+      env,
+    );
+    expect(issueRes.status).toBe(200);
+    const { syncCode } = (await issueRes.json()) as { syncCode: string };
+    expect(syncCode).toMatch(/^RTCH-/);
+
+    const restoreBad = await app.request(
+      "/api/sync/restore",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.248",
+        },
+        body: JSON.stringify({ syncCode: "RTCH-AAAA-BBBB-CCCC-DDDD" }),
+      },
+      env,
+    );
+    expect(restoreBad.status).toBe(404);
+
+    const restoreOk = await app.request(
+      "/api/sync/restore",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.248",
+        },
+        body: JSON.stringify({ syncCode }),
+      },
+      env,
+    );
+    expect(restoreOk.status).toBe(200);
+    expect(restoreOk.headers.get("set-cookie")).toContain("rt_guest=");
+
+    // Upstream failure refunds reserved AI quota credit (M3).
+    const refundIpHash = await hashRateLimitIdentifier("203.0.113.251");
+    const refundBucket = `ai:${getUtcDateKey()}:ip:${refundIpHash}`;
+    const fetchFailSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("error", { status: 503 }));
+    const failedAiRes = await app.request(
+      "/api/shifts/running-coach",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.251",
+        },
+        body: JSON.stringify({
+          ...DEFAULT_RUNNING_COACH_REQUEST,
+          note: "自由入力で障害リファンド検証",
+        }),
+      },
+      { ...env, GEMINI_API_KEY: "test-gemini-key" },
+    );
+    expect(failedAiRes.status).toBe(200);
+    expect(await getDailyUsageCount(db, refundBucket)).toBe(0);
+    fetchFailSpy.mockRestore();
+
+    // Free daily AI quota uses IP bucket even when a free guest cookie is attached (M1),
+    // and life-counselor high-distress hotline remains intact on quota fallback.
+    const ipHash = await hashRateLimitIdentifier("203.0.113.249");
+    const bucketKey = `ai:${getUtcDateKey()}:ip:${ipHash}`;
+    for (let i = 0; i < 3; i += 1) {
+      await consumeDailyUsage(db, bucketKey, 3, getUtcNextDayIso());
+    }
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const quotaRes = await app.request(
+      "/api/shifts/life-counselor",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `rt_guest=${encodeURIComponent(signedCookie)}`,
+          "cf-connecting-ip": "203.0.113.249",
+        },
+        body: JSON.stringify({
+          ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+          emotionalLoad: "exhausted",
+          note: "自由入力でキャッシュをバイパス",
+        }),
+      },
+      { ...env, GEMINI_API_KEY: "test-gemini-key" },
+    );
+    expect(quotaRes.status).toBe(200);
+    const quotaBody = (await quotaRes.json()) as {
+      mode: string;
+      quotaExceeded?: boolean;
+      note: { safetyNotice: string };
+    };
+    expect(quotaBody.mode).toBe("rule_based");
+    expect(quotaBody.quotaExceeded).toBe(true);
+    expect(quotaBody.note.safetyNotice).toContain("0120-279-338");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
 });

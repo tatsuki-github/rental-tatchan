@@ -7,6 +7,7 @@ import {
   CheckIcon,
   CompassIcon,
   CopyIcon,
+  MailIcon,
   PrinterIcon,
   ShiftRoleIcon,
 } from "./Icons.tsx";
@@ -29,6 +30,9 @@ interface DeliverableCardShellProps {
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
+  readonly onRequestDirect?: () => void;
+  readonly quotaExceeded?: boolean;
+  readonly onOpenPricing?: () => void;
   readonly extraActions?: ReactNode;
   readonly appliedPrinciples?: readonly AppliedPrinciple[];
   readonly children: ReactNode;
@@ -44,6 +48,9 @@ export function DeliverableCardShell({
   copyFailed = false,
   onCopy,
   onPrint,
+  onRequestDirect,
+  quotaExceeded = false,
+  onOpenPricing,
   extraActions,
   appliedPrinciples,
   children,
@@ -83,7 +90,7 @@ export function DeliverableCardShell({
             </span>
           </div>
 
-          {(onCopy || onPrint || extraActions) && (
+          {(onCopy || onPrint || onRequestDirect || extraActions) && (
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 print:hidden">
               {onCopy && (
                 <button
@@ -124,6 +131,18 @@ export function DeliverableCardShell({
                 </button>
               )}
 
+              {onRequestDirect && (
+                <button
+                  type="button"
+                  onClick={onRequestDirect}
+                  aria-label={`${title}の内容で本人に直接依頼する`}
+                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
+                >
+                  <MailIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>本人に依頼</span>
+                </button>
+              )}
+
               {extraActions}
             </div>
           )}
@@ -137,6 +156,24 @@ export function DeliverableCardShell({
 
         <div className="mt-2.5 break-words">{headline}</div>
       </div>
+
+      {quotaExceeded && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950 print:hidden">
+          <span>
+            本日の AI
+            生成枠に達したため、たっちゃん基準エンジン（無料）で作成しました。
+          </span>
+          {onOpenPricing && (
+            <button
+              type="button"
+              onClick={onOpenPricing}
+              className="min-h-9 shrink-0 rounded-full border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              料金プランを見る
+            </button>
+          )}
+        </div>
+      )}
 
       {children}
 

@@ -7,7 +7,9 @@ import type {
 } from "../../shared/shift-chat.ts";
 import type { ShiftRole, ShiftRoleId } from "../../shared/shifts.ts";
 import type { FeedbackReason } from "../../shared/telemetry.ts";
+import type { AppRoute } from "../router.ts";
 import { getShiftTheme } from "../shift-theme.ts";
+import { AppFooter } from "./AppFooter.tsx";
 import { AutomationDeliverableCard } from "./AutomationDeliverableCard.tsx";
 import { FeedbackBar, type FeedbackUiState } from "./FeedbackBar.tsx";
 import { GeneratingSkeletonCard } from "./GeneratingSkeletonCard.tsx";
@@ -35,6 +37,9 @@ interface ChatMessageListProps {
   readonly onCopyDeliverable?: (message: DeliverableChatMessage) => void;
   readonly onPrintDeliverable?: (message: DeliverableChatMessage) => void;
   readonly onExportCalendar?: (message: DeliverableChatMessage) => void;
+  readonly onRequestDirect?: (message: DeliverableChatMessage) => void;
+  readonly onOpenPricing?: () => void;
+  readonly onNavigate?: (route: AppRoute) => void;
   readonly feedbackByMessageId?: Readonly<Record<string, FeedbackUiState>>;
   readonly onRateHelpful?: (message: DeliverableChatMessage) => void;
   readonly onOpenFeedbackReasons?: (messageId: string) => void;
@@ -60,6 +65,8 @@ function renderDeliverable(
   onCopy?: () => void,
   onPrint?: () => void,
   onExportCalendar?: () => void,
+  onRequestDirect?: () => void,
+  onOpenPricing?: () => void,
 ) {
   switch (deliverable.roleId) {
     case "running-coach":
@@ -71,6 +78,8 @@ function renderDeliverable(
           onCopy={onCopy}
           onPrint={onPrint}
           onExportCalendar={onExportCalendar}
+          onRequestDirect={onRequestDirect}
+          onOpenPricing={onOpenPricing}
         />
       );
     case "whyly-tutor":
@@ -81,6 +90,8 @@ function renderDeliverable(
           copyFailed={copyFailed}
           onCopy={onCopy}
           onPrint={onPrint}
+          onRequestDirect={onRequestDirect}
+          onOpenPricing={onOpenPricing}
         />
       );
     case "automation-engineer":
@@ -91,6 +102,8 @@ function renderDeliverable(
           copyFailed={copyFailed}
           onCopy={onCopy}
           onPrint={onPrint}
+          onRequestDirect={onRequestDirect}
+          onOpenPricing={onOpenPricing}
         />
       );
     case "life-counselor":
@@ -102,6 +115,8 @@ function renderDeliverable(
           copyFailed={copyFailed}
           onCopy={onCopy}
           onPrint={onPrint}
+          onRequestDirect={onRequestDirect}
+          onOpenPricing={onOpenPricing}
         />
       );
     default: {
@@ -125,6 +140,9 @@ export function ChatMessageList({
   onCopyDeliverable,
   onPrintDeliverable,
   onExportCalendar,
+  onRequestDirect,
+  onOpenPricing,
+  onNavigate,
   feedbackByMessageId,
   onRateHelpful,
   onOpenFeedbackReasons,
@@ -384,6 +402,10 @@ export function ChatMessageList({
                       message.deliverable.roleId === "running-coach"
                       ? () => onExportCalendar(message)
                       : undefined,
+                    onRequestDirect
+                      ? () => onRequestDirect(message)
+                      : undefined,
+                    onOpenPricing,
                   )}
                   {onRateHelpful &&
                     onOpenFeedbackReasons &&
@@ -419,7 +441,13 @@ export function ChatMessageList({
                 roles={roles}
                 onSelectRole={onSelectRole}
                 onOpenGuide={onOpenGuide}
+                onOpenDirectRequest={
+                  onNavigate ? () => onNavigate("/request") : undefined
+                }
               />
+              {onNavigate && (
+                <AppFooter currentRoute="/" onNavigate={onNavigate} />
+              )}
             </div>
           )}
 

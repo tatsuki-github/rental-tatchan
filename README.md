@@ -102,7 +102,22 @@ rm /tmp/rental-tatchan-logs.jsonl
 | `pnpm build` | 型チェック + Vite / Worker 本番ビルド |
 | `pnpm cf-typegen` | `wrangler.jsonc` から Workers バインディング型を生成 |
 | `pnpm telemetry:report` | Workers Logs（JSON / JSONL）から改善レポートを出力 |
+| `pnpm db:migrate:local` | ローカル D1（`rental-tatchan-db`）へマイグレーション適用 |
+| `pnpm db:migrate:remote` | 本番 D1（`rental-tatchan-db`）へマイグレーション適用 |
 | `pnpm deploy` | ビルドして Cloudflare Workers へ手動デプロイ |
+
+### 課金（Stripe）＋「本人に直接依頼する」（Cloudflare Email Service）の有効化手順
+
+コードとマイグレーションは導入済みで、未設定環境では自動的に「準備中（503 / 無料ルールベース縮退）」で安全動作します。本番有効化は以下の順で行います。
+
+1. **Cloudflare D1 作成と `wrangler.jsonc` 追記**
+   - `pnpm exec wrangler d1 create rental-tatchan-db` で取得した `database_id` を `wrangler.jsonc` の `d1_databases`（`binding: "DB"`, `migrations_dir: "migrations"`）へ追加し、`pnpm cf-typegen` と `pnpm db:migrate:remote` を実行。
+2. **Cloudflare Email Sending / Routing 設定**
+   - Cloudflare Dashboard（または `wrangler email sending enable tatchan.app`）で `tatchan.app` の送信設定と専用受信アドレス検証を完了し、`wrangler.jsonc` に `"send_email": [{ "name": "CONTACT_EMAIL", "destination_address": "<専用メールアドレス>" }]` を追加、`CONTACT_FROM_ADDRESS` / `CONTACT_TO_ADDRESS` を合わせて更新（Workers Free で宛先固定送信は ¥0・API キー不要）。
+3. **別 Stripe アカウント（`レンタルたっちゃん`）と Secrets 登録**
+   - `whyly` / `runners-kit` と別アカウントを作成し、月額商品・Price ID、Customer Portal、Webhook（`https://rental.tatchan.app/api/stripe/webhook`、5 イベント: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`）を登録。
+   - `pnpm exec wrangler secret put SESSION_SECRET`（24 文字以上の乱数）、`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` を登録。
+   - テスト決済・Webhook 同期・解約・引き継ぎコード復元を確認後、`wrangler.jsonc` の `BILLING_CHECKOUT_ENABLED` を `"true"` に変更してデプロイ。緊急停止したい場合は `"false"` に戻して再デプロイ。
 
 ## ディレクトリ構成
 
@@ -147,6 +162,7 @@ rental-tatchan/
 - [ADR-015: シフト別ディープリンク・PWA マニフェスト・`.ics` カレンダー出力](docs/adr/015-deep-links-pwa-and-ics-export.md)
 - [ADR-016: たっちゃん本人のイラストキャラクター化とアバター・アイコン統一](docs/adr/016-tatchan-character-avatar-and-icons.md)
 - [ADR-017: 適用した判断基準の可視化（根拠チップ）と「たっちゃんのトリセツ」](docs/adr/017-applied-principles-and-tatchan-guide.md)
+- [ADR-018: Stripe 課金基盤（whyly 準拠）と「本人に直接依頼する」メール送信](docs/adr/018-billing-and-direct-request.md)
 
 ## 運用・拡張ガイド
 

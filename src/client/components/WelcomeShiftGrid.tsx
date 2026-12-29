@@ -1,18 +1,25 @@
 import type { ShiftRole, ShiftRoleId } from "../../shared/shifts.ts";
 import { getShiftTheme } from "../shift-theme.ts";
-import { ArrowRightIcon, BookOpenIcon, ShiftRoleIcon } from "./Icons.tsx";
+import {
+  ArrowRightIcon,
+  BookOpenIcon,
+  MailIcon,
+  ShiftRoleIcon,
+} from "./Icons.tsx";
 import { TatchanAvatar } from "./TatchanAvatar.tsx";
 
 interface WelcomeShiftGridProps {
   readonly roles: readonly ShiftRole[];
   readonly onSelectRole: (roleId: ShiftRoleId, title: string) => void;
   readonly onOpenGuide?: (trigger: HTMLButtonElement) => void;
+  readonly onOpenDirectRequest?: () => void;
 }
 
 export function WelcomeShiftGrid({
   roles,
   onSelectRole,
   onOpenGuide,
+  onOpenDirectRequest,
 }: WelcomeShiftGridProps) {
   if (roles.length === 0) {
     return null;
@@ -35,15 +42,29 @@ export function WelcomeShiftGrid({
           <p className="max-w-[65ch] text-sm leading-relaxed text-slate-600">
             気になる役割を選ぶと、質問に沿ってタップ中心で整理できます。長い入力はほとんど要りません。
           </p>
-          {onOpenGuide && (
-            <button
-              type="button"
-              onClick={(event) => onOpenGuide(event.currentTarget)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-            >
-              <BookOpenIcon className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-              <span>たっちゃんのトリセツを見る</span>
-            </button>
+          {(onOpenGuide || onOpenDirectRequest) && (
+            <div className="flex flex-wrap gap-2">
+              {onOpenGuide && (
+                <button
+                  type="button"
+                  onClick={(event) => onOpenGuide(event.currentTarget)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                >
+                  <BookOpenIcon className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                  <span>たっちゃんのトリセツを見る</span>
+                </button>
+              )}
+              {onOpenDirectRequest && (
+                <button
+                  type="button"
+                  onClick={onOpenDirectRequest}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                >
+                  <MailIcon className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                  <span>本人に直接依頼する</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>

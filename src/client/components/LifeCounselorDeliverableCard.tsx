@@ -12,6 +12,8 @@ interface LifeCounselorDeliverableCardProps {
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
+  readonly onRequestDirect?: () => void;
+  readonly onOpenPricing?: () => void;
 }
 
 export function LifeCounselorDeliverableCard({
@@ -21,6 +23,8 @@ export function LifeCounselorDeliverableCard({
   copyFailed,
   onCopy,
   onPrint,
+  onRequestDirect,
+  onOpenPricing,
 }: LifeCounselorDeliverableCardProps) {
   const { note } = response;
   const highDistress = isHighDistressContext(request);
@@ -34,6 +38,9 @@ export function LifeCounselorDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
+      onRequestDirect={onRequestDirect}
+      quotaExceeded={response.quotaExceeded}
+      onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}
       spacious
       headline={

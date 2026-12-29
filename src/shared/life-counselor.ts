@@ -61,6 +61,7 @@ export interface LifeCounselorResponse {
   readonly mode: CoachGenerationMode;
   readonly generatedAt: string;
   readonly appliedPrinciples?: readonly AppliedPrinciple[];
+  readonly quotaExceeded?: boolean;
 }
 
 export interface LifeAdjustment {

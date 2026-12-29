@@ -8,6 +8,8 @@ interface AutomationDeliverableCardProps {
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
+  readonly onRequestDirect?: () => void;
+  readonly onOpenPricing?: () => void;
 }
 
 export function AutomationDeliverableCard({
@@ -16,6 +18,8 @@ export function AutomationDeliverableCard({
   copyFailed,
   onCopy,
   onPrint,
+  onRequestDirect,
+  onOpenPricing,
 }: AutomationDeliverableCardProps) {
   const { blueprint } = response;
   const theme = getShiftTheme("automation-engineer");
@@ -29,6 +33,9 @@ export function AutomationDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
+      onRequestDirect={onRequestDirect}
+      quotaExceeded={response.quotaExceeded}
+      onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}
       headline={
         <p className="heading-tight text-base font-bold text-slate-900">

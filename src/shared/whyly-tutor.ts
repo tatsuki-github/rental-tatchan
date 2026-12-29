@@ -65,6 +65,7 @@ export interface WhylyTutorResponse {
   readonly mode: CoachGenerationMode;
   readonly generatedAt: string;
   readonly appliedPrinciples?: readonly AppliedPrinciple[];
+  readonly quotaExceeded?: boolean;
 }
 
 export interface TutorSimplerAdjustment {

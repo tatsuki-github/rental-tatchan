@@ -45,6 +45,7 @@ export interface RunningCoachResponse {
   readonly mode: CoachGenerationMode;
   readonly generatedAt: string;
   readonly appliedPrinciples?: readonly AppliedPrinciple[];
+  readonly quotaExceeded?: boolean;
 }
 
 export type ValidationResult<T> =

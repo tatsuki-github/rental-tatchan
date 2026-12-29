@@ -8,6 +8,7 @@ import {
 } from "../../shared/owner-memory.ts";
 import type { ShiftRole } from "../../shared/shifts.ts";
 import { TATCHAN_PERSONA } from "../../shared/tatchan-persona.ts";
+import type { AppRoute } from "../router.ts";
 import { getShiftTheme } from "../shift-theme.ts";
 import { CloseIcon, ShiftRoleIcon } from "./Icons.tsx";
 import { TatchanAvatar } from "./TatchanAvatar.tsx";
@@ -16,12 +17,14 @@ interface TatchanGuideModalProps {
   readonly isOpen: boolean;
   readonly roles: readonly ShiftRole[];
   readonly onClose: () => void;
+  readonly onNavigate?: (route: AppRoute) => void;
 }
 
 export function TatchanGuideModal({
   isOpen,
   roles,
   onClose,
+  onNavigate,
 }: TatchanGuideModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -243,11 +246,40 @@ export function TatchanGuideModal({
               へ送信します（未設定時・障害時は内蔵ルールベースエンジンへ自動フォールバック）。
             </p>
             <p>
+              決済処理は Stripe、直接依頼のメール送信は Cloudflare Email Service
+              を利用し、カード情報・メールアドレス・問い合わせ本文は本サービスのデータベース（Cloudflare
+              D1）やログには保存しません。
+            </p>
+            <p>
               アクセスログやフィードバック集計には個人情報・自由入力本文を含めません。相談履歴の端末保存（localStorage）は初期値オフ
               {excludedHistoryTitles
                 ? `で、${excludedHistoryTitles}は自動保存の対象外です。`
                 : "です。"}
             </p>
+            {onNavigate && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigate("/pricing");
+                  }}
+                  className="inline-flex min-h-11 items-center rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                >
+                  料金プランを見る
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigate("/request");
+                  }}
+                  className="inline-flex min-h-11 items-center rounded-full border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                >
+                  本人に直接依頼する
+                </button>
+              </div>
+            )}
           </section>
         </div>
       </div>

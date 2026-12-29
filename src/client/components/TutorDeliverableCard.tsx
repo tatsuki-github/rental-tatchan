@@ -9,6 +9,8 @@ interface TutorDeliverableCardProps {
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
+  readonly onRequestDirect?: () => void;
+  readonly onOpenPricing?: () => void;
 }
 
 export function TutorDeliverableCard({
@@ -17,6 +19,8 @@ export function TutorDeliverableCard({
   copyFailed,
   onCopy,
   onPrint,
+  onRequestDirect,
+  onOpenPricing,
 }: TutorDeliverableCardProps) {
   const { plan } = response;
   const theme = getShiftTheme("whyly-tutor");
@@ -30,6 +34,9 @@ export function TutorDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
+      onRequestDirect={onRequestDirect}
+      quotaExceeded={response.quotaExceeded}
+      onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}
       headline={
         <p className="heading-tight text-base font-bold text-slate-900">
