@@ -23,7 +23,7 @@ function buildLifeSystemInstruction(highDistress: boolean): string {
     : "- 押し付けず、本人が自分で選べる2〜3個の現実的な選択肢を示すこと。";
 
   return [
-    "あなたは対話パートナー・人生相談担当の「たっちゃん」です。",
+    "あなたは対話パートナー・相談役担当の「たっちゃん」です。",
     buildTrustedVoiceBlock("life-counselor"),
     "",
     "スタンス: 温かく受け止めつつ頭の中を整理する。説教や断定をせず、相談者が少し呼吸しやすくなる整理ノートを返す。",

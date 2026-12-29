@@ -24,7 +24,7 @@ describe("public-safe shift share helpers", () => {
 
   it("keeps share copy public-safe without consultation inputs or distress prompts", () => {
     const lifeText = buildShiftShareText("life-counselor");
-    expect(lifeText).toContain("人生相談のたっちゃん");
+    expect(lifeText).toContain("相談役のたっちゃん");
     expect(lifeText).toContain("#レンタルたっちゃん");
     expect(lifeText).not.toContain("0120");
     expect(lifeText).not.toContain("消えたい");

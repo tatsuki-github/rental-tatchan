@@ -94,7 +94,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /人生相談のたっちゃん.*出勤可能/ }),
+      screen.getByRole("button", { name: /相談役のたっちゃん.*出勤可能/ }),
     ).toBeInTheDocument();
   });
 
@@ -122,7 +122,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
 
     render(<App onTrackEvent={vi.fn()} />);
     fireEvent.click(
-      screen.getByRole("button", { name: /人生相談のたっちゃん/ }),
+      screen.getByRole("button", { name: /相談役のたっちゃん/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "仕事・キャリア" }));
     fireEvent.click(
@@ -143,7 +143,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("人生相談たっちゃんの整理ノート"),
+        screen.getByText("相談役たっちゃんの整理ノート"),
       ).toBeInTheDocument();
     });
     expect(screen.getByRole("log")).toHaveTextContent("専門助言ではありません");
@@ -155,7 +155,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       ).toBeInTheDocument();
     });
     expect(writeText.mock.calls[0]?.[0]).toContain(
-      "【レンタルたっちゃん｜人生相談の整理ノート】",
+      "【レンタルたっちゃん｜相談役の整理ノート】",
     );
 
     fireEvent.click(
@@ -163,7 +163,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     await waitFor(() => {
       expect(
-        screen.getAllByText("人生相談たっちゃんの整理ノート"),
+        screen.getAllByText("相談役たっちゃんの整理ノート"),
       ).toHaveLength(2);
     });
 
@@ -172,7 +172,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     await waitFor(() => {
       expect(
-        screen.getAllByText("人生相談たっちゃんの整理ノート"),
+        screen.getAllByText("相談役たっちゃんの整理ノート"),
       ).toHaveLength(3);
     });
     expect(fetchSpy).toHaveBeenCalledTimes(3);
@@ -207,7 +207,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
 
     render(<App onTrackEvent={vi.fn()} />);
     fireEvent.click(
-      screen.getByRole("button", { name: /人生相談のたっちゃん/ }),
+      screen.getByRole("button", { name: /相談役のたっちゃん/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "疲れ・燃え尽き" }));
     fireEvent.click(
@@ -678,7 +678,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
 
     render(<App onTrackEvent={(event) => tracked.push(event)} />);
     fireEvent.click(
-      screen.getByRole("button", { name: /人生相談のたっちゃん/ }),
+      screen.getByRole("button", { name: /相談役のたっちゃん/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "仕事・キャリア" }));
     fireEvent.click(
@@ -1199,7 +1199,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
 
     // life-counselor must NOT be saved.
     fireEvent.click(
-      screen.getByRole("button", { name: /人生相談のたっちゃん/ }),
+      screen.getByRole("button", { name: /相談役のたっちゃん/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "仕事・キャリア" }));
     fireEvent.click(
@@ -1219,7 +1219,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     await waitFor(() => {
       expect(
-        screen.getByText("人生相談たっちゃんの整理ノート"),
+        screen.getByText("相談役たっちゃんの整理ノート"),
       ).toBeInTheDocument();
     });
 
@@ -1588,7 +1588,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     });
     fireEvent.click(
       within(suggestionNav).getByRole("button", {
-        name: "人生相談のたっちゃん",
+        name: "相談役のたっちゃん",
       }),
     );
     expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
@@ -1614,7 +1614,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("人生相談たっちゃんの整理ノート"),
+        screen.getByText("相談役たっちゃんの整理ノート"),
       ).toBeInTheDocument();
     });
     expect(

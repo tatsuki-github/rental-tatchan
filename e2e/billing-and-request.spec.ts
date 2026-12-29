@@ -50,7 +50,7 @@ test.describe("billing, legal, and direct request flows", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
 
-    await page.getByRole("button", { name: /人生相談のたっちゃん/ }).click();
+    await page.getByRole("button", { name: /相談役のたっちゃん/ }).click();
     await page.getByRole("button", { name: "仕事・キャリア" }).click();
     await page
       .getByRole("button", { name: "かなり疲れていて、限界に近い" })
@@ -62,7 +62,7 @@ test.describe("billing, legal, and direct request flows", () => {
 
     await page
       .getByRole("button", {
-        name: "人生相談たっちゃんの整理ノートの案内リンクを共有",
+        name: "相談役たっちゃんの整理ノートの案内リンクを共有",
       })
       .click();
     const shareGroup = page.getByRole("group", { name: "共有メニュー" });
@@ -89,7 +89,7 @@ test.describe("billing, legal, and direct request flows", () => {
 
     await page
       .getByRole("button", {
-        name: /人生相談たっちゃんの整理ノートの内容で本人に直接依頼する/,
+        name: /相談役たっちゃんの整理ノートの内容で本人に直接依頼する/,
       })
       .click();
     await expect(page).toHaveURL(/\/request$/);

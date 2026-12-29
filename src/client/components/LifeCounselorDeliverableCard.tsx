@@ -37,7 +37,7 @@ export function LifeCounselorDeliverableCard({
   return (
     <DeliverableCardShell
       roleId="life-counselor"
-      title="人生相談たっちゃんの整理ノート"
+      title="相談役たっちゃんの整理ノート"
       mode={response.mode}
       isCopied={isCopied}
       copyFailed={copyFailed}

@@ -54,7 +54,7 @@ test.describe("rental-tatchan E2E", () => {
       page.getByRole("button", { name: /仕組み化担当のたっちゃん/ }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /人生相談のたっちゃん/ }),
+      page.getByRole("button", { name: /相談役のたっちゃん/ }),
     ).toBeVisible();
 
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
@@ -120,7 +120,7 @@ test.describe("rental-tatchan E2E", () => {
     page,
   }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: /人生相談のたっちゃん/ }).click();
+    await page.getByRole("button", { name: /相談役のたっちゃん/ }).click();
     await page.getByRole("button", { name: "疲れ・燃え尽き" }).click();
     await page
       .getByRole("button", { name: "かなり疲れていて、限界に近い" })

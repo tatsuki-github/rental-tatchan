@@ -390,7 +390,7 @@ describe("shift-chat unified state machine", () => {
       state,
       {
         kind: "select_role",
-        label: "人生相談のたっちゃん",
+        label: "相談役のたっちゃん",
         roleId: "life-counselor",
       },
       SHIFT_ROLES,

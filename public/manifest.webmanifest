@@ -1,7 +1,7 @@
 {
   "name": "レンタルたっちゃん",
   "short_name": "たっちゃん",
-  "description": "陸上指導・教育・仕組み化・人生相談の経験と判断基準を、選択式ガイドチャットで必要なときだけ借りられるパーソナルAIサービス。",
+  "description": "陸上指導・教育・仕組み化・思考整理の経験と判断基準を、選択式ガイドチャットで必要なときだけ借りられるパーソナルAIサービス。",
   "lang": "ja",
   "start_url": "/",
   "scope": "/",
@@ -60,8 +60,8 @@
       ]
     },
     {
-      "name": "人生相談のたっちゃん",
-      "short_name": "人生相談",
+      "name": "相談役のたっちゃん",
+      "short_name": "相談役",
       "url": "/?role=life-counselor",
       "icons": [
         { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }

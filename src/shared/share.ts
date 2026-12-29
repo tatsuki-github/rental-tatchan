@@ -10,7 +10,7 @@ const ROLE_SHARE_PITCH: Readonly<Record<ShiftRoleId, string>> = {
   "automation-engineer":
     "「仕組み化担当のたっちゃん」でシンプルな自動化プランを整理しました。タップ中心で相談できます。",
   "life-counselor":
-    "「人生相談のたっちゃん」で頭の中を整理する対話を試しました。答えを押し付けずに寄り添ってくれます。",
+    "「相談役のたっちゃん」で頭の中を整理する対話を試しました。答えを押し付けずに寄り添ってくれます。",
 };
 
 function resolveSafeOrigin(origin: string | undefined): string {

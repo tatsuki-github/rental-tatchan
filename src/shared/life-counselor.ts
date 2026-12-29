@@ -535,7 +535,7 @@ export function formatLifeCounselorNoteAsText(
   note: LifeCounselorNote,
 ): string {
   const lines = [
-    "【レンタルたっちゃん｜人生相談の整理ノート】",
+    "【レンタルたっちゃん｜相談役の整理ノート】",
     `テーマ: ${LIFE_TOPIC_LABELS[input.topic]} / ${LIFE_LOAD_LABELS[input.emotionalLoad]}`,
     `相談: ${input.currentWorry}`,
     "",

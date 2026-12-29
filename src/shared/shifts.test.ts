@@ -69,7 +69,7 @@ describe("shifts domain functions", () => {
       "仕組み化担当のたっちゃん",
     );
     expect(findShiftRoleById(SHIFT_ROLES, "life-counselor")?.title).toBe(
-      "人生相談のたっちゃん",
+      "相談役のたっちゃん",
     );
     expect(findShiftRoleById(SHIFT_ROLES, null)).toBeUndefined();
   });

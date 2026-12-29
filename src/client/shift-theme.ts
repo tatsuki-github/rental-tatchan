@@ -109,7 +109,7 @@ const SHIFT_THEMES: Readonly<Record<ShiftRoleId, ShiftThemeTokens>> = {
     connectorLine: "bg-indigo-200",
   },
   "life-counselor": {
-    shortLabel: "人生相談",
+    shortLabel: "相談役",
     avatarBg: "bg-teal-700",
     primaryBg: "bg-teal-700",
     primaryHoverBg: "hover:bg-teal-800",

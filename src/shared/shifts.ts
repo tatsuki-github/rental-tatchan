@@ -63,7 +63,7 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
   },
   {
     id: "life-counselor",
-    title: "人生相談のたっちゃん",
+    title: "相談役のたっちゃん",
     department: "対話・頭の中整理枠",
     status: "available",
     summary:

@@ -233,7 +233,7 @@ describe("life-counselor domain", () => {
     expect(isLifeCounselorNote(note)).toBe(true);
     expect(note.options.length).toBeGreaterThanOrEqual(2);
     expect(note.acknowledgment).toContain("焦らず考えたい");
-    expect(text).toContain("【レンタルたっちゃん｜人生相談の整理ノート】");
+    expect(text).toContain("【レンタルたっちゃん｜相談役の整理ノート】");
     expect(text).toContain("医療");
 
     expect(isLifeCounselorNote(null)).toBe(false);
