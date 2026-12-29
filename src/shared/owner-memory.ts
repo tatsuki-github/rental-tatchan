@@ -1,7 +1,7 @@
 import type { MemoryEntry } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v2";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v3";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -49,6 +49,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "完璧な計画を最初から作るより、話しながら小さく作って試し、現場の感覚で調整する。",
     tags: ["values", "iteration", "mvp", "pragmatic"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-core-004",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "principle",
+    priority: 2,
+    content:
+      "正論を言い切るより、『たとえばこういう見方もありますよね』と選択肢として差し出す距離感を大切にする。",
+    tags: ["values", "tone", "options", "empathy"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -114,6 +129,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-rc-005",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "速い人の練習をそのまま真似せず、睡眠・仕事・学業など自分の生活リズムで無理なく続く量に合わせる。",
+    tags: ["running", "lifestyle", "sustainability", "consistency"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-wt-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -165,6 +195,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-wt-004",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "いきなり教え始めず、『どこまでわかって、どこからモヤッとしたか』を一緒に切り分けてから解説に入る。",
+    tags: ["tutor", "diagnosis", "understanding", "step_by_step"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-ae-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -210,6 +255,36 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-ae-004",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "人の判断や気持ちの温度が乗る連絡・相談は、むやみに自動化せず人が担う余白として残す。",
+    tags: ["automation", "human", "subtraction", "communication"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-ae-005",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "ツール選びから入って現場の困りごとが曖昧なまま作らず、まず手作業の流れを紙やテキストで3〜5行に分解してから道具を選ぶ。",
+    tags: ["automation", "workflow", "discovery", "no_code", "dev_mcp"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-lc-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -250,6 +325,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "かなり疲れている・限界に近い相談では、前向きな行動の押し付けをせず、休養と信頼できる人や専門窓口を最優先で案内する。",
     tags: ["life", "exhausted", "heavy", "burnout", "safety"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-004",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "迷ったときは『今日ぜんぶ決めなくていい。小さく試して戻せる案は？』と可逆性の視点で選択肢をほどく。",
+    tags: ["life", "decision", "reversible", "tiny_step"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
