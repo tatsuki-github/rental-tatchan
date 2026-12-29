@@ -5,6 +5,10 @@ import {
   isAutomationBlueprint,
 } from "../shared/automation-engineer.ts";
 import {
+  type AppliedPrinciple,
+  isAppliedPrincipleArray,
+} from "../shared/knowledge-context.ts";
+import {
   type LifeCounselorRequest,
   type LifeCounselorResponse,
   enforceSafetyNotice,
@@ -62,9 +66,14 @@ import { downloadRunningPlanIcs } from "./calendar-download.ts";
 import { ChatMessageList } from "./components/ChatMessageList.tsx";
 import type { FeedbackUiState } from "./components/FeedbackBar.tsx";
 import { HistoryDrawer } from "./components/HistoryDrawer.tsx";
-import { HistoryIcon, RotateCcwIcon } from "./components/Icons.tsx";
+import {
+  BookOpenIcon,
+  HistoryIcon,
+  RotateCcwIcon,
+} from "./components/Icons.tsx";
 import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
 import { TatchanAvatar } from "./components/TatchanAvatar.tsx";
+import { TatchanGuideModal } from "./components/TatchanGuideModal.tsx";
 import {
   type SavedHistoryEntry,
   appendHistoryEntry,
@@ -133,6 +142,19 @@ function isIsoTimestamp(value: unknown): value is string {
   );
 }
 
+function parseAppliedPrinciples(
+  raw: unknown,
+): readonly AppliedPrinciple[] | undefined {
+  if (!isAppliedPrincipleArray(raw) || raw.length === 0) {
+    return undefined;
+  }
+  return raw.map((item) => ({
+    id: item.id,
+    kind: item.kind,
+    content: item.content.trim(),
+  }));
+}
+
 function parseRunningCoachResponse(
   value: unknown,
 ): RunningCoachResponse | null {
@@ -148,10 +170,12 @@ function parseRunningCoachResponse(
   if (uniqueDays.size !== value.plan.weeklyMenu.length) {
     return null;
   }
+  const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
   return {
     plan: value.plan,
     mode: value.mode,
     generatedAt: value.generatedAt,
+    ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
   };
 }
 
@@ -164,10 +188,12 @@ function parseWhylyTutorResponse(value: unknown): WhylyTutorResponse | null {
   ) {
     return null;
   }
+  const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
   return {
     plan: value.plan,
     mode: value.mode,
     generatedAt: value.generatedAt,
+    ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
   };
 }
 
@@ -182,10 +208,12 @@ function parseAutomationResponse(
   ) {
     return null;
   }
+  const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
   return {
     blueprint: value.blueprint,
     mode: value.mode,
     generatedAt: value.generatedAt,
+    ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
   };
 }
 
@@ -201,10 +229,12 @@ function parseLifeCounselorResponse(
   ) {
     return null;
   }
+  const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
   return {
     note: enforceSafetyNotice(value.note, request),
     mode: value.mode,
     generatedAt: value.generatedAt,
+    ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
   };
 }
 
@@ -293,6 +323,7 @@ export function App({
     null,
   );
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [printingMessageId, setPrintingMessageId] = useState<string | null>(
     null,
   );
@@ -303,6 +334,9 @@ export function App({
   historyStateRef.current = historyState;
   const historyButtonRef = useRef<HTMLButtonElement | null>(null);
   const wasHistoryOpenRef = useRef(false);
+  const guideButtonRef = useRef<HTMLButtonElement | null>(null);
+  const guideReturnFocusRef = useRef<HTMLElement | null>(null);
+  const wasGuideOpenRef = useRef(false);
   const closedPrintDetailsRef = useRef<HTMLDetailsElement[]>([]);
   const feedbackRef = useRef(feedbackByMessageId);
   feedbackRef.current = feedbackByMessageId;
@@ -354,6 +388,30 @@ export function App({
     }
     wasHistoryOpenRef.current = isHistoryOpen;
   }, [isHistoryOpen]);
+
+  useEffect(() => {
+    if (wasGuideOpenRef.current && !isGuideOpen) {
+      const target = guideReturnFocusRef.current?.isConnected
+        ? guideReturnFocusRef.current
+        : guideButtonRef.current;
+      target?.focus();
+      guideReturnFocusRef.current = null;
+    }
+    wasGuideOpenRef.current = isGuideOpen;
+  }, [isGuideOpen]);
+
+  const handleOpenGuide = (trigger?: HTMLElement | null) => {
+    guideReturnFocusRef.current =
+      trigger ??
+      (document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : guideButtonRef.current);
+    setIsGuideOpen(true);
+  };
+
+  const handleCloseGuide = () => {
+    setIsGuideOpen(false);
+  };
 
   useEffect(() => {
     syncRoleQueryParam(
@@ -886,6 +944,18 @@ export function App({
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
+              ref={guideButtonRef}
+              type="button"
+              onClick={(event) => handleOpenGuide(event.currentTarget)}
+              aria-haspopup="dialog"
+              aria-expanded={isGuideOpen}
+              aria-label="たっちゃんのトリセツ"
+              className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:gap-1.5 sm:px-3.5`}
+            >
+              <BookOpenIcon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">トリセツ</span>
+            </button>
+            <button
               ref={historyButtonRef}
               type="button"
               onClick={() => setIsHistoryOpen(true)}
@@ -927,6 +997,7 @@ export function App({
         }
         printingMessageId={printingMessageId}
         onSelectRole={handleSelectRoleFromWelcome}
+        onOpenGuide={handleOpenGuide}
         onCopyDeliverable={(message) => {
           void handleCopyDeliverable(message, "card");
         }}
@@ -981,6 +1052,12 @@ export function App({
         onOpenEntry={handleOpenHistoryEntry}
         onRemoveEntry={handleRemoveHistoryEntry}
         onClearAll={handleClearHistory}
+      />
+
+      <TatchanGuideModal
+        isOpen={isGuideOpen}
+        roles={roles}
+        onClose={handleCloseGuide}
       />
     </div>
   );

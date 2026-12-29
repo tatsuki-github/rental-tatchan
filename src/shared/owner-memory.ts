@@ -1,4 +1,13 @@
-import type { MemoryEntry } from "./knowledge-context.ts";
+import {
+  type AppliedPrinciple,
+  MAX_MEMORY_CONTENT_LENGTH,
+  MEMORY_ID_RE,
+  type MemoryEntry,
+  containsForbiddenSeedPattern,
+  getTodayIsoDate,
+  isMemoryAccessibleForScope,
+  stripInvisibleAndControlChars,
+} from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
 export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v6";
@@ -603,4 +612,137 @@ export function deriveRoleContextFromMemory(
         entry.roleScopes.includes(roleId),
     )
     .map((entry) => entry.content);
+}
+
+function countQueryTagMatches(
+  entry: MemoryEntry,
+  normalizedTerms: ReadonlySet<string>,
+): number {
+  if (normalizedTerms.size === 0 || !Array.isArray(entry.tags)) {
+    return 0;
+  }
+  let matches = 0;
+  const seen = new Set<string>();
+  for (const tag of entry.tags) {
+    if (typeof tag !== "string") {
+      continue;
+    }
+    const normalized = tag.trim().toLowerCase();
+    if (!seen.has(normalized) && normalizedTerms.has(normalized)) {
+      seen.add(normalized);
+      matches += 1;
+    }
+  }
+  return matches;
+}
+
+export interface SelectAppliedPrinciplesScope {
+  readonly roleId: ShiftRoleId;
+  readonly todayIsoDate?: string;
+}
+
+/**
+ * Selects top grounded public owner principles/experiences/constraints for display on deliverable cards.
+ * Never returns private, user-scoped, inactive, superseded, expired, wrong-scope, malformed, or PII-bearing entries.
+ */
+export function selectAppliedPrinciples(
+  entries: readonly MemoryEntry[],
+  queryTerms: readonly string[],
+  limit = 2,
+  scope?: SelectAppliedPrinciplesScope,
+): readonly AppliedPrinciple[] {
+  if (limit <= 0) {
+    return [];
+  }
+  const today = scope?.todayIsoDate ?? getTodayIsoDate();
+  const normalizedTerms = new Set(
+    queryTerms
+      .map((term) => term.trim().toLowerCase())
+      .filter((term) => term.length > 0),
+  );
+  const safeEntries = entries.filter(
+    (
+      entry,
+    ): entry is MemoryEntry & {
+      readonly kind: AppliedPrinciple["kind"];
+    } => {
+      if (
+        entry.namespace !== "owner" ||
+        entry.ownerUserId !== undefined ||
+        entry.visibility !== "public" ||
+        entry.status !== "active" ||
+        entry.supersededBy !== undefined ||
+        (entry.kind !== "principle" &&
+          entry.kind !== "experience" &&
+          entry.kind !== "constraint") ||
+        typeof entry.id !== "string" ||
+        !MEMORY_ID_RE.test(entry.id) ||
+        typeof entry.content !== "string" ||
+        entry.content.length > MAX_MEMORY_CONTENT_LENGTH ||
+        stripInvisibleAndControlChars(entry.content) !== entry.content ||
+        entry.content.trim().length === 0 ||
+        containsForbiddenSeedPattern(entry.id) ||
+        containsForbiddenSeedPattern(entry.content.trim())
+      ) {
+        return false;
+      }
+      if (scope !== undefined) {
+        return isMemoryAccessibleForScope(
+          entry,
+          { namespace: "owner", roleId: scope.roleId },
+          today,
+        );
+      }
+      return true;
+    },
+  );
+
+  const ranked = [...safeEntries].sort((a, b) => {
+    const matchDiff =
+      countQueryTagMatches(b, normalizedTerms) -
+      countQueryTagMatches(a, normalizedTerms);
+    if (matchDiff !== 0) {
+      return matchDiff;
+    }
+    const aRoleSpecific = a.roleScopes !== "all" ? 1 : 0;
+    const bRoleSpecific = b.roleScopes !== "all" ? 1 : 0;
+    if (aRoleSpecific !== bRoleSpecific) {
+      return bRoleSpecific - aRoleSpecific;
+    }
+    if (a.priority !== b.priority) {
+      return a.priority - b.priority;
+    }
+    return a.id.localeCompare(b.id);
+  });
+
+  const seen = new Set<string>();
+  const out: AppliedPrinciple[] = [];
+  for (const entry of ranked) {
+    if (out.length >= limit) {
+      break;
+    }
+    if (seen.has(entry.id)) {
+      continue;
+    }
+    seen.add(entry.id);
+    out.push({
+      id: entry.id,
+      kind: entry.kind,
+      content: entry.content.trim(),
+    });
+  }
+  return out;
+}
+
+export function deriveAppliedPrinciplesForQuery(
+  roleId: ShiftRoleId,
+  queryTerms: readonly string[],
+  limit = 2,
+  entries: readonly MemoryEntry[] = OWNER_MEMORY_SEED,
+  todayIsoDate: string = getTodayIsoDate(),
+): readonly AppliedPrinciple[] {
+  return selectAppliedPrinciples(entries, queryTerms, limit, {
+    roleId,
+    todayIsoDate,
+  });
 }

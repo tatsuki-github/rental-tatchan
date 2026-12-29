@@ -106,6 +106,14 @@ describe("history-storage (opt-in device-local history)", () => {
           plan: buildRuleBasedRunningPlan(runningReq),
           mode: "ai",
           generatedAt: "2026-12-29T00:00:00.000Z",
+          appliedPrinciples: [
+            {
+              id: "mem-rc-008",
+              kind: "constraint",
+              content:
+                "張りや違和感が出たら『まだ走れるか』ではなく『悪化させず明日も走れるか』で止める。",
+            },
+          ],
         },
       },
       "hist-run-1",
@@ -147,15 +155,32 @@ describe("history-storage (opt-in device-local history)", () => {
     ) as Record<string, unknown>[];
     expect("request" in (rawStored[0] ?? {})).toBe(false);
     expect("request" in (rawStored[1] ?? {})).toBe(false);
+    expect(
+      (
+        (rawStored[1]?.response as Record<string, unknown>)
+          ?.appliedPrinciples as { id: string }[]
+      )?.[0]?.id,
+    ).toBe("mem-rc-008");
 
-    // Tampered extra keys (like an injected request object) must be stripped on read.
+    // Tampered extra keys (like an injected request object or extra fields in appliedPrinciples) must be stripped on read.
     storage.setItem(
       HISTORY_ENTRIES_KEY,
       JSON.stringify([
         {
-          ...rawStored[0],
+          ...rawStored[1],
           request: { note: "injected-request" },
           extraBlob: "remove-me",
+          response: {
+            ...(rawStored[1]?.response as Record<string, unknown>),
+            appliedPrinciples: [
+              {
+                id: "mem-rc-008",
+                kind: "constraint",
+                content: "張りや違和感が出たら止める。",
+                extraField: "strip-me",
+              },
+            ],
+          },
         },
       ]),
     );
@@ -168,11 +193,37 @@ describe("history-storage (opt-in device-local history)", () => {
     }
     expect("request" in firstEntry).toBe(false);
     expect("extraBlob" in firstEntry).toBe(false);
+    expect(
+      "extraField" in (firstEntry.response.appliedPrinciples?.[0] ?? {}),
+    ).toBe(false);
+
+    // Invalid appliedPrinciples (e.g. PII) is dropped while keeping the saved entry intact.
+    storage.setItem(
+      HISTORY_ENTRIES_KEY,
+      JSON.stringify([
+        {
+          ...rawStored[0],
+          response: {
+            ...(rawStored[0]?.response as Record<string, unknown>),
+            appliedPrinciples: [
+              {
+                id: "mem-bad-1",
+                kind: "principle",
+                content: "user@example.com",
+              },
+            ],
+          },
+        },
+      ]),
+    );
+    const sanitized = loadLocalHistoryState(storage);
+    expect(sanitized.entries).toHaveLength(1);
+    expect(sanitized.entries[0]?.response.appliedPrinciples).toBeUndefined();
 
     const restored = toDeliverableFromHistory(firstEntry);
-    expect(restored.roleId).toBe("automation-engineer");
-    if (restored.roleId !== "automation-engineer") {
-      throw new Error("expected automation-engineer deliverable");
+    expect(restored.roleId).toBe("running-coach");
+    if (restored.roleId !== "running-coach") {
+      throw new Error("expected running-coach deliverable");
     }
     expect(restored.restoredFromHistory).toBe(true);
 

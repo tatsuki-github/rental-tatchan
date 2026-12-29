@@ -1111,4 +1111,86 @@ describe("Worker API", () => {
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ ok: true, dropped: true });
   });
+
+  it("includes grounded public appliedPrinciples on shift responses (and prioritizes safety on high distress)", async () => {
+    const res = await app.request(
+      "/api/shifts/life-counselor",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.240",
+        },
+        body: JSON.stringify({
+          ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+          emotionalLoad: "exhausted",
+          tone: "gentle_empathy",
+        }),
+      },
+      {},
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      appliedPrinciples?: readonly {
+        id: string;
+        kind: string;
+        content: string;
+      }[];
+    };
+    expect(body.appliedPrinciples).toBeDefined();
+    expect(body.appliedPrinciples?.length).toBeGreaterThanOrEqual(1);
+    expect(body.appliedPrinciples?.length).toBeLessThanOrEqual(2);
+    expect(body.appliedPrinciples?.some((p) => p.id === "mem-lc-003")).toBe(
+      true,
+    );
+
+    // Keyword-triggered high distress must also surface mem-lc-003.
+    const keywordRes = await app.request(
+      "/api/shifts/life-counselor",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.241",
+        },
+        body: JSON.stringify({
+          ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+          emotionalLoad: "stuck",
+          note: "もう消えたい",
+        }),
+      },
+      {},
+    );
+    expect(keywordRes.status).toBe(200);
+    const keywordBody = (await keywordRes.json()) as {
+      appliedPrinciples?: readonly { id: string }[];
+    };
+    expect(
+      keywordBody.appliedPrinciples?.some((p) => p.id === "mem-lc-003"),
+    ).toBe(true);
+
+    // High-fatigue running-coach must surface injury-stop constraint mem-rc-008.
+    const runRes = await app.request(
+      "/api/shifts/running-coach",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.242",
+        },
+        body: JSON.stringify({
+          ...DEFAULT_RUNNING_COACH_REQUEST,
+          fatigueLevel: "high",
+        }),
+      },
+      {},
+    );
+    expect(runRes.status).toBe(200);
+    const runBody = (await runRes.json()) as {
+      appliedPrinciples?: readonly { id: string }[];
+    };
+    expect(runBody.appliedPrinciples?.some((p) => p.id === "mem-rc-008")).toBe(
+      true,
+    );
+  });
 });

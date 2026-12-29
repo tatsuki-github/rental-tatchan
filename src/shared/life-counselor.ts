@@ -1,4 +1,7 @@
-import { stripInvisibleAndControlChars } from "./knowledge-context.ts";
+import {
+  type AppliedPrinciple,
+  stripInvisibleAndControlChars,
+} from "./knowledge-context.ts";
 import {
   type CoachGenerationMode,
   type ValidationResult,
@@ -57,6 +60,7 @@ export interface LifeCounselorResponse {
   readonly note: LifeCounselorNote;
   readonly mode: CoachGenerationMode;
   readonly generatedAt: string;
+  readonly appliedPrinciples?: readonly AppliedPrinciple[];
 }
 
 export interface LifeAdjustment {

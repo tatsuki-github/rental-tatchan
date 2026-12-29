@@ -3,7 +3,11 @@ import {
   DEFAULT_AUTOMATION_ENGINEER_REQUEST,
   isAutomationBlueprint,
 } from "../shared/automation-engineer.ts";
-import { SHIFT_USER_MEMORY_POLICY } from "../shared/knowledge-context.ts";
+import {
+  type AppliedPrinciple,
+  SHIFT_USER_MEMORY_POLICY,
+  isAppliedPrincipleArray,
+} from "../shared/knowledge-context.ts";
 import {
   DEFAULT_RUNNING_COACH_REQUEST,
   type RunningCoachResponse,
@@ -91,6 +95,19 @@ function isValidIsoTimestamp(value: unknown): value is string {
   );
 }
 
+function normalizeAppliedPrinciples(
+  raw: unknown,
+): readonly AppliedPrinciple[] | undefined {
+  if (!isAppliedPrincipleArray(raw) || raw.length === 0) {
+    return undefined;
+  }
+  return raw.map((item) => ({
+    id: item.id,
+    kind: item.kind,
+    content: item.content.trim(),
+  }));
+}
+
 function truncateTitle(raw: string, maxChars = 120): string {
   return Array.from(raw.trim()).slice(0, maxChars).join("");
 }
@@ -119,6 +136,9 @@ function normalizeSavedHistoryEntry(value: unknown): SavedHistoryEntry | null {
   }
 
   // Rebuild canonical objects with only allow-listed keys so tampered extra fields are stripped.
+  const appliedPrinciples = normalizeAppliedPrinciples(
+    value.response.appliedPrinciples,
+  );
   if (
     value.roleId === "running-coach" &&
     isHistoryEligibleRole(value.roleId) &&
@@ -134,6 +154,7 @@ function normalizeSavedHistoryEntry(value: unknown): SavedHistoryEntry | null {
         plan: value.response.plan,
         mode: value.response.mode,
         generatedAt: value.response.generatedAt,
+        ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
       },
     };
   }
@@ -152,6 +173,7 @@ function normalizeSavedHistoryEntry(value: unknown): SavedHistoryEntry | null {
         blueprint: value.response.blueprint,
         mode: value.response.mode,
         generatedAt: value.response.generatedAt,
+        ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
       },
     };
   }
@@ -251,6 +273,9 @@ export function createSavedHistoryEntry(
     return null;
   }
   // Omit the raw request object; note that generated response text may reflect custom notes/pain points.
+  const appliedPrinciples = normalizeAppliedPrinciples(
+    deliverable.response.appliedPrinciples,
+  );
   if (
     deliverable.roleId === "running-coach" &&
     isRunningCoachPlan(deliverable.response.plan)
@@ -269,6 +294,7 @@ export function createSavedHistoryEntry(
         plan: deliverable.response.plan,
         mode: deliverable.response.mode,
         generatedAt: deliverable.response.generatedAt,
+        ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
       },
     };
   }
@@ -290,6 +316,7 @@ export function createSavedHistoryEntry(
         blueprint: deliverable.response.blueprint,
         mode: deliverable.response.mode,
         generatedAt: deliverable.response.generatedAt,
+        ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
       },
     };
   }

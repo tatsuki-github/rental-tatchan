@@ -1,8 +1,23 @@
 import type { ReactNode } from "react";
+import type { AppliedPrinciple } from "../../shared/knowledge-context.ts";
 import type { CoachGenerationMode } from "../../shared/shift-common.ts";
 import type { ShiftRoleId } from "../../shared/shifts.ts";
 import { getShiftTheme } from "../shift-theme.ts";
-import { CheckIcon, CopyIcon, PrinterIcon, ShiftRoleIcon } from "./Icons.tsx";
+import {
+  CheckIcon,
+  CompassIcon,
+  CopyIcon,
+  PrinterIcon,
+  ShiftRoleIcon,
+} from "./Icons.tsx";
+
+const PRINCIPLE_KIND_LABELS: Readonly<
+  Record<AppliedPrinciple["kind"], string>
+> = {
+  principle: "判断軸",
+  experience: "実体験",
+  constraint: "守る線",
+};
 
 interface DeliverableCardShellProps {
   readonly roleId: ShiftRoleId;
@@ -15,6 +30,7 @@ interface DeliverableCardShellProps {
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
   readonly extraActions?: ReactNode;
+  readonly appliedPrinciples?: readonly AppliedPrinciple[];
   readonly children: ReactNode;
 }
 
@@ -29,6 +45,7 @@ export function DeliverableCardShell({
   onCopy,
   onPrint,
   extraActions,
+  appliedPrinciples,
   children,
 }: DeliverableCardShellProps) {
   const theme = getShiftTheme(roleId);
@@ -122,6 +139,35 @@ export function DeliverableCardShell({
       </div>
 
       {children}
+
+      {appliedPrinciples && appliedPrinciples.length > 0 && (
+        <aside
+          aria-label="たっちゃんの判断基準"
+          className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 sm:p-3.5"
+        >
+          <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+            <CompassIcon className={`h-3.5 w-3.5 shrink-0 ${theme.iconText}`} />
+            <span>
+              {mode === "ai"
+                ? "今回効かせたたっちゃんの判断基準"
+                : "このシフトの基準にした判断軸"}
+            </span>
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {appliedPrinciples.map((item) => (
+              <li
+                key={item.id}
+                className="flex items-start gap-2 text-xs leading-relaxed text-slate-700"
+              >
+                <span className="mt-0.5 shrink-0 whitespace-nowrap rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 print:border-slate-600 print:bg-white print:text-slate-900">
+                  {PRINCIPLE_KIND_LABELS[item.kind]}
+                </span>
+                <span className="min-w-0 break-words">{item.content}</span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
     </article>
   );
 }

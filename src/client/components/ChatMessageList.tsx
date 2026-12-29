@@ -31,6 +31,7 @@ interface ChatMessageListProps {
   readonly copyFailedMessageId?: string | null;
   readonly printingMessageId?: string | null;
   readonly onSelectRole?: (roleId: ShiftRoleId, title: string) => void;
+  readonly onOpenGuide?: (trigger: HTMLButtonElement) => void;
   readonly onCopyDeliverable?: (message: DeliverableChatMessage) => void;
   readonly onPrintDeliverable?: (message: DeliverableChatMessage) => void;
   readonly onExportCalendar?: (message: DeliverableChatMessage) => void;
@@ -120,6 +121,7 @@ export function ChatMessageList({
   copyFailedMessageId = null,
   printingMessageId = null,
   onSelectRole,
+  onOpenGuide,
   onCopyDeliverable,
   onPrintDeliverable,
   onExportCalendar,
@@ -413,7 +415,11 @@ export function ChatMessageList({
               data-print-item="true"
               className="scroll-mt-3 sm:scroll-mt-4 print:hidden"
             >
-              <WelcomeShiftGrid roles={roles} onSelectRole={onSelectRole} />
+              <WelcomeShiftGrid
+                roles={roles}
+                onSelectRole={onSelectRole}
+                onOpenGuide={onOpenGuide}
+              />
             </div>
           )}
 

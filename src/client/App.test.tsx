@@ -1378,4 +1378,66 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       screen.queryByRole("button", { name: /カレンダー（\.ics）/ }),
     ).not.toBeInTheDocument();
   });
+
+  it("renders grounded appliedPrinciples chips and opens TatchanGuideModal from welcome/header with Escape focus return", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async (_url, init) => {
+      const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
+      return new Response(
+        JSON.stringify({
+          plan: buildRuleBasedRunningPlan(body),
+          mode: "ai",
+          generatedAt: "2026-12-29T12:00:00.000Z",
+          appliedPrinciples: [
+            {
+              id: "mem-rc-008",
+              kind: "constraint",
+              content:
+                "張りや違和感が出たら『まだ走れるか』ではなく『悪化させず明日も走れるか』で止める。",
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    render(<App onTrackEvent={vi.fn()} />);
+
+    const welcomeGuideBtn = screen.getByRole("button", {
+      name: /たっちゃんのトリセツを見る/,
+    });
+    fireEvent.click(welcomeGuideBtn);
+    const dialog = screen.getByRole("dialog", { name: "たっちゃんのトリセツ" });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("mem-v6");
+    expect(dialog).toHaveTextContent("対象外（非保存）");
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "たっちゃんのトリセツ" }),
+    ).not.toBeInTheDocument();
+    expect(welcomeGuideBtn).toHaveFocus();
+
+    const headerGuideBtn = screen.getByRole("button", {
+      name: "たっちゃんのトリセツ",
+    });
+    fireEvent.click(headerGuideBtn);
+    fireEvent.click(screen.getByRole("button", { name: "トリセツを閉じる" }));
+    expect(headerGuideBtn).toHaveFocus();
+
+    advanceRunningToNoteStep();
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("今回効かせたたっちゃんの判断基準"),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(
+        "張りや違和感が出たら『まだ走れるか』ではなく『悪化させず明日も走れるか』で止める。",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("守る線")).toBeInTheDocument();
+  });
 });

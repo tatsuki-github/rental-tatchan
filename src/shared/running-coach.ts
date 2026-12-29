@@ -1,3 +1,5 @@
+import type { AppliedPrinciple } from "./knowledge-context.ts";
+
 export type RunnerCategory = "middle_school" | "high_school" | "citizen";
 
 export type TargetDistance =
@@ -42,6 +44,7 @@ export interface RunningCoachResponse {
   readonly plan: RunningCoachPlan;
   readonly mode: CoachGenerationMode;
   readonly generatedAt: string;
+  readonly appliedPrinciples?: readonly AppliedPrinciple[];
 }
 
 export type ValidationResult<T> =

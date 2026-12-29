@@ -117,6 +117,58 @@ const PHONE_RE =
 const SECRET_PREFIX_RE =
   /(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+[A-Za-z0-9._-]{16,}|\b(?:AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}|sk_live_[0-9A-Za-z_-]{10,}|whsec_[0-9A-Za-z_-]{10,}|cfut_[0-9A-Za-z_-]{10,}|gh[pousr]_[0-9A-Za-z]{10,}|github_pat_[0-9A-Za-z_]{10,}|glpat-[0-9A-Za-z_-]{10,}|xox[baprs]-[0-9A-Za-z-]{10,}|A[KS]IA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})\b)/;
 
+export const MAX_APPLIED_PRINCIPLES = 3;
+
+export type AppliedPrincipleKind = "principle" | "experience" | "constraint";
+
+export interface AppliedPrinciple {
+  readonly id: string;
+  readonly kind: AppliedPrincipleKind;
+  readonly content: string;
+}
+
+const VALID_APPLIED_PRINCIPLE_KINDS: readonly AppliedPrincipleKind[] = [
+  "principle",
+  "experience",
+  "constraint",
+];
+
+export function isAppliedPrincipleArray(
+  value: unknown,
+): value is readonly AppliedPrinciple[] {
+  if (!Array.isArray(value) || value.length > MAX_APPLIED_PRINCIPLES) {
+    return false;
+  }
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!isRecord(item)) {
+      return false;
+    }
+    if (
+      typeof item.id !== "string" ||
+      !MEMORY_ID_RE.test(item.id) ||
+      seen.has(item.id) ||
+      !isOneOf(item.kind, VALID_APPLIED_PRINCIPLE_KINDS) ||
+      typeof item.content !== "string" ||
+      item.content.length > MAX_MEMORY_CONTENT_LENGTH ||
+      stripInvisibleAndControlChars(item.content) !== item.content
+    ) {
+      return false;
+    }
+    const trimmedContent = item.content.trim();
+    if (
+      trimmedContent.length === 0 ||
+      Array.from(trimmedContent).length > MAX_MEMORY_CONTENT_LENGTH ||
+      containsForbiddenSeedPattern(item.id) ||
+      containsForbiddenSeedPattern(trimmedContent)
+    ) {
+      return false;
+    }
+    seen.add(item.id);
+  }
+  return true;
+}
+
 export interface MemoryEntry {
   readonly id: string;
   readonly schemaVersion: 1;

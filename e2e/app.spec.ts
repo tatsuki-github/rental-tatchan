@@ -314,4 +314,52 @@ test.describe("rental-tatchan E2E", () => {
     await page.getByRole("button", { name: "最初から" }).click();
     await expect(page).toHaveURL(/\/$/);
   });
+
+  test("shows grounded appliedPrinciples chips and Tatchan guide modal with 390px header containment", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    await page
+      .getByRole("button", {
+        name: /たっちゃんのトリセツを見る/,
+      })
+      .click();
+    const guideDialog = page.getByRole("dialog", {
+      name: "たっちゃんのトリセツ",
+    });
+    await expect(guideDialog).toBeVisible();
+    await expect(guideDialog).toContainText("mem-v6");
+    await page.keyboard.press("Escape");
+    await expect(guideDialog).toBeHidden();
+    await expect(
+      page.getByRole("button", {
+        name: /たっちゃんのトリセツを見る/,
+      }),
+    ).toBeFocused();
+
+    await page.getByRole("button", { name: /陸上コーチのたっちゃん/ }).click();
+    await page.getByRole("button", { name: "市民ランナー" }).click();
+    await page.getByRole("button", { name: "10km" }).click();
+    await page
+      .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
+      .click();
+    await page.getByRole("button", { name: "週4回" }).click();
+    await page.getByRole("button", { name: "余裕あり" }).click();
+    await page.getByRole("button", { name: "特になし（おまかせ）" }).click();
+
+    await expect(page.getByText("このシフトの基準にした判断軸")).toBeVisible();
+    await assertViewportContained(page);
+
+    // Confirm all 3 header buttons fit cleanly inside the 390px viewport.
+    const headerOverflow = await page.locator("header").evaluate((header) => {
+      const headerRight = header.getBoundingClientRect().right;
+      const buttons = Array.from(header.querySelectorAll("button"));
+      return buttons.filter(
+        (btn) => btn.getBoundingClientRect().right > headerRight + 1,
+      ).length;
+    });
+    expect(headerOverflow).toBe(0);
+  });
 });

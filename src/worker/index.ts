@@ -22,7 +22,11 @@ import {
   isLifeCounselorNote,
   validateLifeCounselorRequest,
 } from "../shared/life-counselor.ts";
-import { OWNER_MEMORY_CONTEXT_VERSION } from "../shared/owner-memory.ts";
+import {
+  OWNER_MEMORY_CONTEXT_VERSION,
+  deriveAppliedPrinciplesForQuery,
+  selectAppliedPrinciples,
+} from "../shared/owner-memory.ts";
 import {
   type RunningCoachPlan,
   type RunningCoachResponse,
@@ -562,6 +566,11 @@ function createShiftHandler<TReq, TResult, TRes>(
     const startedAt = Date.now();
     const apiKey = c.env?.GEMINI_API_KEY?.trim();
     const resolvedModel = resolveGeminiModelName(c.env?.GEMINI_MODEL);
+    const highDistress = config.isHighDistress?.(validation.data);
+    const baseQueryTerms = config.extractQueryTerms(validation.data);
+    const queryTerms = highDistress
+      ? [...baseQueryTerms, "exhausted", "safety"]
+      : baseQueryTerms;
     let mode: CoachGenerationMode = "rule_based";
     let aiResult: TResult | null = null;
     let contextBundle: KnowledgeContextBundle | undefined;
@@ -659,7 +668,7 @@ function createShiftHandler<TReq, TResult, TRes>(
             try {
               localBundle = await provider.retrieve({
                 roleId: config.roleId,
-                queryTerms: config.extractQueryTerms(validation.data),
+                queryTerms,
               });
             } catch (err: unknown) {
               console.warn(
@@ -756,7 +765,6 @@ function createShiftHandler<TReq, TResult, TRes>(
     const finalResult = aiResult ?? config.buildFallback(validation.data);
     const latencyMs = Math.max(0, Date.now() - startedAt);
     const sessionId = getOptionalSessionId(c);
-    const highDistress = config.isHighDistress?.(validation.data);
 
     console.info(
       JSON.stringify({
@@ -789,8 +797,18 @@ function createShiftHandler<TReq, TResult, TRes>(
       }),
     );
 
+    const appliedPrinciples =
+      contextBundle !== undefined
+        ? selectAppliedPrinciples(contextBundle.ownerMemories, queryTerms, 2, {
+            roleId: config.roleId,
+          })
+        : deriveAppliedPrinciplesForQuery(config.roleId, queryTerms, 2);
+
     return c.json(
-      config.buildResponse(finalResult, mode, new Date().toISOString()),
+      {
+        ...config.buildResponse(finalResult, mode, new Date().toISOString()),
+        ...(appliedPrinciples.length > 0 ? { appliedPrinciples } : {}),
+      },
       200,
     );
   };
@@ -949,6 +967,7 @@ app.post(
       input.runnerCategory,
       input.targetDistance,
       input.fatigueLevel,
+      ...(input.fatigueLevel === "high" ? ["fatigue", "injury", "safety"] : []),
     ],
     getCacheSpec: (input) => {
       if (input.note.length > 0) {

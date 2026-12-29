@@ -1,3 +1,4 @@
+import type { AppliedPrinciple } from "./knowledge-context.ts";
 import {
   type CoachGenerationMode,
   type ValidationResult,
@@ -63,6 +64,7 @@ export interface WhylyTutorResponse {
   readonly plan: WhylyTutorPlan;
   readonly mode: CoachGenerationMode;
   readonly generatedAt: string;
+  readonly appliedPrinciples?: readonly AppliedPrinciple[];
 }
 
 export interface TutorSimplerAdjustment {

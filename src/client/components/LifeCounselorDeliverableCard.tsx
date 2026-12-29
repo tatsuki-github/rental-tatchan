@@ -34,6 +34,7 @@ export function LifeCounselorDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
+      appliedPrinciples={response.appliedPrinciples}
       spacious
       headline={
         <p className="break-words text-sm leading-relaxed text-slate-800">

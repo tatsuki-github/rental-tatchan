@@ -1,3 +1,4 @@
+import type { AppliedPrinciple } from "./knowledge-context.ts";
 import {
   type CoachGenerationMode,
   type ValidationResult,
@@ -60,6 +61,7 @@ export interface AutomationEngineerResponse {
   readonly blueprint: AutomationBlueprint;
   readonly mode: CoachGenerationMode;
   readonly generatedAt: string;
+  readonly appliedPrinciples?: readonly AppliedPrinciple[];
 }
 
 export interface AutomationSimplerAdjustment {

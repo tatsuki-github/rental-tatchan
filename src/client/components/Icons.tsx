@@ -221,3 +221,21 @@ export function CalendarIcon({ className }: IconProps) {
     </SvgIcon>
   );
 }
+
+export function BookOpenIcon({ className }: IconProps) {
+  return (
+    <SvgIcon className={className}>
+      <path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z" />
+      <path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z" />
+    </SvgIcon>
+  );
+}
+
+export function CompassIcon({ className }: IconProps) {
+  return (
+    <SvgIcon className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8" />
+    </SvgIcon>
+  );
+}

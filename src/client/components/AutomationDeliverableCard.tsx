@@ -29,6 +29,7 @@ export function AutomationDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
+      appliedPrinciples={response.appliedPrinciples}
       headline={
         <p className="heading-tight text-base font-bold text-slate-900">
           {blueprint.headline}

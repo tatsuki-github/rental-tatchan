@@ -68,6 +68,7 @@ export function PlanDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
+      appliedPrinciples={response.appliedPrinciples}
       extraActions={
         onExportCalendar ? (
           <button

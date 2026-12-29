@@ -30,6 +30,7 @@ export function TutorDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
+      appliedPrinciples={response.appliedPrinciples}
       headline={
         <p className="heading-tight text-base font-bold text-slate-900">
           {plan.corePrinciple}

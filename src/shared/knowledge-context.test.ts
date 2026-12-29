@@ -5,6 +5,7 @@ import {
   SHIFT_USER_MEMORY_POLICY,
   containsForbiddenSeedPattern,
   escapeContextDelimiters,
+  isAppliedPrincipleArray,
   isMemoryAccessibleForScope,
   sanitizeSingleLineContextText,
   validateMemoryEntry,
@@ -12,8 +13,10 @@ import {
 import {
   OWNER_MEMORY_CONTEXT_VERSION,
   OWNER_MEMORY_SEED,
+  deriveAppliedPrinciplesForQuery,
   deriveCoreValuesFromMemory,
   deriveRoleContextFromMemory,
+  selectAppliedPrinciples,
 } from "./owner-memory.ts";
 import { SHIFT_ROLES } from "./shifts.ts";
 
@@ -292,5 +295,158 @@ describe("knowledge-context schema & ACL fitness functions", () => {
         "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.signature1234",
       ),
     ).toBe(true);
+  });
+
+  it("ranks grounded appliedPrinciples deterministically and blocks private/user/PII entries", () => {
+    const distressed = deriveAppliedPrinciplesForQuery(
+      "life-counselor",
+      ["life", "exhausted", "safety"],
+      2,
+    );
+    expect(distressed).toHaveLength(2);
+    expect(distressed.some((item) => item.id === "mem-lc-003")).toBe(true);
+    expect(isAppliedPrincipleArray(distressed)).toBe(true);
+
+    const mixed: readonly MemoryEntry[] = [
+      {
+        id: "mem-priv-001",
+        schemaVersion: 1,
+        namespace: "owner",
+        visibility: "private_owner",
+        roleScopes: ["running-coach"],
+        kind: "principle",
+        priority: 1,
+        content: "非公開メモ",
+        tags: ["fatigue"],
+        source: "curated",
+        status: "active",
+        updatedAt: "2026-12-29",
+      },
+      {
+        id: "mem-user-001",
+        schemaVersion: 1,
+        namespace: "user",
+        ownerUserId: "u-1",
+        visibility: "user_private",
+        roleScopes: ["running-coach"],
+        kind: "preference",
+        priority: 1,
+        content: "ユーザー私的メモ",
+        tags: ["fatigue"],
+        source: "derived_session",
+        status: "active",
+        updatedAt: "2026-12-29",
+      },
+      {
+        id: "mem-pub-core",
+        schemaVersion: 1,
+        namespace: "owner",
+        visibility: "public",
+        roleScopes: "all",
+        kind: "principle",
+        priority: 1,
+        content: "共通原則",
+        tags: ["fatigue"],
+        source: "curated",
+        status: "active",
+        updatedAt: "2026-12-29",
+      },
+      {
+        id: "mem-pub-role",
+        schemaVersion: 1,
+        namespace: "owner",
+        visibility: "public",
+        roleScopes: ["running-coach"],
+        kind: "constraint",
+        priority: 2,
+        content: "シフト固有制約",
+        tags: ["fatigue"],
+        source: "curated",
+        status: "active",
+        updatedAt: "2026-12-29",
+      },
+    ];
+    // Tag matches tie -> role-specific beats generic core even with lower priority.
+    const selected = selectAppliedPrinciples(mixed, ["fatigue"], 2);
+    expect(selected.map((item) => item.id)).toEqual([
+      "mem-pub-role",
+      "mem-pub-core",
+    ]);
+
+    expect(
+      isAppliedPrincipleArray([
+        { id: "mem-ok-1", kind: "principle", content: "ok" },
+        { id: "mem-ok-1", kind: "principle", content: "dup" },
+      ]),
+    ).toBe(false);
+    expect(
+      isAppliedPrincipleArray([
+        { id: "bad-id", kind: "principle", content: "x" },
+      ]),
+    ).toBe(false);
+    expect(
+      isAppliedPrincipleArray([
+        { id: "mem-ok-1", kind: "principle", content: "user@example.com" },
+      ]),
+    ).toBe(false);
+    expect(
+      isAppliedPrincipleArray([
+        { id: "mem-ok-1", kind: "principle", content: "\u200B\u200B" },
+      ]),
+    ).toBe(false);
+    expect(
+      isAppliedPrincipleArray([
+        { id: "mem-ok-1", kind: "principle", content: "\u202Eabc" },
+      ]),
+    ).toBe(false);
+    expect(
+      isAppliedPrincipleArray([
+        { id: "mem-ok-1", kind: "principle", content: `${" ".repeat(250)}ok` },
+      ]),
+    ).toBe(false);
+    expect(
+      isAppliedPrincipleArray([
+        { id: "mem-1", kind: "principle", content: "a" },
+        { id: "mem-2", kind: "principle", content: "b" },
+        { id: "mem-3", kind: "principle", content: "c" },
+        { id: "mem-4", kind: "principle", content: "d" },
+      ]),
+    ).toBe(false);
+
+    // Zero-trust scope enforcement blocks expired, wrong-role, archived, superseded, and oversized entries.
+    const untrustedEntries: readonly MemoryEntry[] = [
+      {
+        ...mixed[2],
+        id: "mem-exp-1",
+        ttlExpiresAt: "2020-01-01",
+      } as MemoryEntry,
+      {
+        ...mixed[2],
+        id: "mem-other-role",
+        roleScopes: ["whyly-tutor"],
+      } as MemoryEntry,
+      {
+        ...mixed[2],
+        id: "mem-archived",
+        status: "archived",
+      } as MemoryEntry,
+      {
+        ...mixed[2],
+        id: "mem-oversized",
+        content: "a".repeat(250),
+      } as MemoryEntry,
+      {
+        ...mixed[2],
+        id: "mem-fact",
+        kind: "fact",
+      } as MemoryEntry,
+    ];
+    expect(
+      selectAppliedPrinciples(untrustedEntries, ["fatigue"], 2, {
+        roleId: "running-coach",
+        todayIsoDate: "2026-12-29",
+      }),
+    ).toEqual([]);
+    expect(selectAppliedPrinciples(mixed, ["fatigue"], 0)).toEqual([]);
   });
 });
