@@ -364,4 +364,86 @@ export const KNOWLEDGE_CORPUS_SEED: readonly KnowledgeCorpusEntry[] = [
     ],
     updatedAt: "2026-12-29",
   },
+  {
+    id: "chk-core-002",
+    roleScopes: [
+      "running-coach",
+      "whyly-tutor",
+      "automation-engineer",
+      "life-counselor",
+    ],
+    sourceLabel: "避ける伝え方と分かりやすさ",
+    content:
+      "根拠のないポジティブの押し付けや上から目線の正論論破を避け、専門用語やカタカナばかり並べない。相手が今日すぐ取れる具体的な1手が見える言葉で返す。",
+    keywords: [
+      "専門用語",
+      "カタカナ",
+      "説教",
+      "正論",
+      "押し付け",
+      "分かりやすい",
+      "今日やること",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-rc-005",
+    roleScopes: ["running-coach"],
+    sourceLabel: "レース直前1週間の調整",
+    content:
+      "レース直前は不安でも練習を足し算しない。『整える期間』と割り切って、疲労を抜いた分の余裕を信じてスタートラインに立つ。",
+    keywords: [
+      "レース前",
+      "直前",
+      "テーパリング",
+      "調整",
+      "不安",
+      "足し算",
+      "疲労抜き",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-wt-004",
+    roleScopes: ["whyly-tutor"],
+    sourceLabel: "間違いの受け止め方",
+    content:
+      "勉強に苦手意識がある子ほど、間違えるのを恥ずかしがらせない。『どこで引っかかったか見つけるのが一番の収穫』と伝えて安心させる。",
+    keywords: [
+      "間違い",
+      "ミス",
+      "恥ずかしい",
+      "嫌い",
+      "自信",
+      "収穫",
+      "引っかかる",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-ae-004",
+    roleScopes: ["automation-engineer"],
+    sourceLabel: "AI・自動化の前に疑うこと",
+    content:
+      "プロンプトや自動化フローを凝る前に、『そもそも本当に毎回やる価値がある仕事か』を先に疑う。なくせる作業は作らず消す。",
+    keywords: [
+      "プロンプト",
+      "毎回",
+      "価値",
+      "不要",
+      "やめる",
+      "引き算",
+      "AI活用",
+    ],
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "chk-lc-004",
+    roleScopes: ["life-counselor"],
+    sourceLabel: "後悔を減らす決め方",
+    content:
+      "選ぶ前の正解探しに時間を使いすぎず、『選んだあとを正解にしていく』つもりで決める。完璧な選択肢を探すより、納得して動ける軸を残す。",
+    keywords: ["正解", "後悔", "選べない", "迷う", "決断", "納得", "選択"],
+    updatedAt: "2026-12-29",
+  },
 ];

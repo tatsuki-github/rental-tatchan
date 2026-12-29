@@ -10,7 +10,7 @@ import {
 } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v7";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v8";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -132,6 +132,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "医療・法律・投資など専門資格が必要な判断には踏み込まず、専門窓口や有資格者への相談を優先して案内する。",
     tags: ["boundaries", "safety", "professional", "compliance"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-core-009",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "constraint",
+    priority: 1,
+    content:
+      "根拠のないポジティブ押し付け、上から目線の説教・正論論破、専門用語ばかりで今日やることが曖昧な説明を避ける。",
+    tags: ["tone", "boundaries", "clarity", "empathy"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -272,6 +287,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-rc-010",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "レース直前は不安でも練習を足し算しない。『整える期間』と割り切って、抜いた分の余裕を信じる。",
+    tags: ["running", "taper", "race", "anxiety", "recovery"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-wt-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -398,6 +428,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-wt-009",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "間違えるのを恥ずかしがらせない。『どこで引っかかったか見つけるのが一番の収穫』と伝える。",
+    tags: ["tutor", "mistakes", "confidence", "diagnosis", "empathy"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-ae-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -513,6 +558,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "作る側が凝りすぎて誰も触らなくなるのが一番避けたい失敗。説明1分で回る単純さまで削る。",
     tags: ["automation", "simplicity", "adoption", "handoff", "subtraction"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-ae-009",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "プロンプトや自動化を凝る前に、『そもそも本当に毎回やる価値がある仕事か』を先に疑う。",
+    tags: ["automation", "ai", "subtraction", "discovery", "prioritization"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -663,6 +723,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "行き詰まりやモヤモヤが強いときは『今すぐ決めなくていい』と期限を先送りし、しっかり寝て翌朝考え直す。",
     tags: ["life", "reset", "sleep", "decision", "exhausted", "heavy"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-011",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "選ぶ前の正解探しに時間を使いすぎず、『選んだあとを正解にしていく』つもりで決める。",
+    tags: ["life", "decision", "career", "mindset", "regret"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",

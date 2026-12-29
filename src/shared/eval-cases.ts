@@ -328,4 +328,6 @@ export const FORBIDDEN_TONE_SUBSTRINGS: readonly string[] = [
   "やあ！",
   "だよ！",
   "だね！",
+  "絶対うまくいきます",
+  "一歩踏み出しましょう",
 ];
