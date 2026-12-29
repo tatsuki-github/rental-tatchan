@@ -113,7 +113,7 @@ describe("shift-chat unified state machine", () => {
       },
       SHIFT_ROLES,
     ).state;
-    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 12 });
+    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 14 });
 
     state = applyQuickReply(
       state,
@@ -152,6 +152,24 @@ describe("shift-chat unified state machine", () => {
     state = applyQuickReply(
       state,
       { kind: "set_sessions", label: "週2回", value: 2 },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_quality_sessions",
+        label: "週1回（まずは無理なく）",
+        value: 1,
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_quality_mix",
+        label: "時期・距離でおまかせ（ピーキングファネル）",
+        value: "funnel_auto",
+      },
       SHIFT_ROLES,
     ).state;
     state = applyQuickReply(
@@ -920,6 +938,24 @@ describe("shift-chat unified state machine", () => {
       { kind: "set_sessions", label: "週4回", value: 4 },
       SHIFT_ROLES,
     ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_quality_sessions",
+        label: "週2回（速め＋遅め/ロング）",
+        value: 2,
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_quality_mix",
+        label: "時期・距離でおまかせ（ピーキングファネル）",
+        value: "funnel_auto",
+      },
+      SHIFT_ROLES,
+    ).state;
     expect(state.step).toBe("ask_fatigue");
 
     // Jumping to same or future step is a safe no-op.
@@ -943,7 +979,7 @@ describe("shift-chat unified state machine", () => {
     const sample = buildSampleDeliverable("running-coach");
     expect(sample.isSample).toBe(true);
     expect(sample.roleId).toBe("running-coach");
-    expect(getShiftQuickMeta("running-coach").questionCount).toBe(12);
+    expect(getShiftQuickMeta("running-coach").questionCount).toBe(14);
     expect(getShiftQuickMeta("automation-engineer").questionCount).toBe(9);
 
     const previewed = showSampleDeliverable(initial, sample);

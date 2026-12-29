@@ -44,6 +44,15 @@ export type WeeklyMileage =
   | "over_90"
   | "unknown";
 
+export type QualitySessionsPerWeek = 0 | 1 | 2 | 3;
+
+export type QualityMix =
+  | "funnel_auto"
+  | "both_fast_slow"
+  | "speed_focus"
+  | "endurance_long"
+  | "tempo_cruise";
+
 export type WorkoutIntensity = "rest" | "easy" | "steady" | "quality";
 
 export interface RunningCoachRequest {
@@ -53,6 +62,8 @@ export interface RunningCoachRequest {
   readonly seasonBest?: string;
   readonly weeklyMileage?: WeeklyMileage;
   readonly weeklySessions: number;
+  readonly qualitySessionsPerWeek?: QualitySessionsPerWeek;
+  readonly qualityMix?: QualityMix;
   readonly fatigueLevel: FatigueLevel;
   readonly raceTimeline?: RaceTimeline;
   readonly discomfortArea?: DiscomfortArea;
@@ -163,6 +174,31 @@ export const WEEKLY_MILEAGE_LABELS: Readonly<Record<WeeklyMileage, string>> = {
 };
 
 export const MAX_SEASON_BEST_LENGTH = 60;
+
+const VALID_QUALITY_MIXES: readonly QualityMix[] = [
+  "funnel_auto",
+  "both_fast_slow",
+  "speed_focus",
+  "endurance_long",
+  "tempo_cruise",
+];
+
+export const QUALITY_SESSIONS_LABELS: Readonly<
+  Record<QualitySessionsPerWeek, string>
+> = {
+  0: "0回（ジョグ・回復だけ）",
+  1: "週1回（まずは無理なく）",
+  2: "週2回（速め＋遅め/ロング）",
+  3: "週3回（しっかり積む）",
+};
+
+export const QUALITY_MIX_LABELS: Readonly<Record<QualityMix, string>> = {
+  funnel_auto: "時期・距離でおまかせ（ピーキングファネル）",
+  both_fast_slow: "速い刺激＋遅い持続/ロングの両方",
+  speed_focus: "インターバル寄り（400m / 1000m 等）",
+  endurance_long: "変化走・ロングラン寄り",
+  tempo_cruise: "閾値・クルーズ寄り（1200m〜2000m 等）",
+};
 
 export const RACE_TIMELINE_LABELS: Readonly<Record<RaceTimeline, string>> = {
   race_week: "直前（1週間以内・調整週）",
@@ -335,6 +371,25 @@ export function validateRunningCoachRequest(
     }
   }
 
+  let qualitySessionsPerWeek: QualitySessionsPerWeek | undefined;
+  if (record.qualitySessionsPerWeek !== undefined) {
+    const q = record.qualitySessionsPerWeek;
+    if (typeof q !== "number" || !Number.isInteger(q) || q < 0 || q > 3) {
+      errors.push("ポイント練習の回数は0〜3回の整数で選択してください。");
+    } else {
+      qualitySessionsPerWeek = q as QualitySessionsPerWeek;
+    }
+  }
+
+  let qualityMix: QualityMix | undefined;
+  if (record.qualityMix !== undefined) {
+    if (!isOneOf(record.qualityMix, VALID_QUALITY_MIXES)) {
+      errors.push("ポイント練習の内訳を正しく選択してください。");
+    } else {
+      qualityMix = record.qualityMix;
+    }
+  }
+
   const note = typeof record.note === "string" ? record.note.trim() : "";
   if (note.length > MAX_NOTE_LENGTH) {
     errors.push(`ひとこと相談は${MAX_NOTE_LENGTH}文字以内で入力してください。`);
@@ -353,6 +408,10 @@ export function validateRunningCoachRequest(
       ...(seasonBest !== undefined ? { seasonBest } : {}),
       ...(weeklyMileage !== undefined ? { weeklyMileage } : {}),
       weeklySessions: weeklySessions as number,
+      ...(qualitySessionsPerWeek !== undefined
+        ? { qualitySessionsPerWeek }
+        : {}),
+      ...(qualityMix !== undefined ? { qualityMix } : {}),
       fatigueLevel: record.fatigueLevel as FatigueLevel,
       ...(raceTimeline !== undefined ? { raceTimeline } : {}),
       ...(discomfortArea !== undefined ? { discomfortArea } : {}),
@@ -557,13 +616,17 @@ export function estimatePaceGuide(
   const sourceLabel = bestPace !== null ? "シーズンベスト基準" : "現在走力基準";
   const jogLow = basePace + 55;
   const jogHigh = basePace + 80;
-  const steadyLow = basePace + 20;
-  const steadyHigh = basePace + 35;
-  const tempoLow = basePace + 5;
-  const tempoHigh = basePace + 18;
-  const shortIntervalLow = Math.max(150, basePace - 12);
-  const shortIntervalHigh = Math.max(160, basePace - 2);
-  return `目安ペース（${sourceLabel}）: ジョグ ${formatPace(jogLow)}〜${formatPace(jogHigh)}/km ｜ 時間走・ビルドアップ ${formatPace(steadyLow)}〜${formatPace(steadyHigh)}/km ｜ テンポ ${formatPace(tempoLow)}〜${formatPace(tempoHigh)}/km ｜ 45/15疾走 ${formatPace(shortIntervalLow)}〜${formatPace(shortIntervalHigh)}/km`;
+  const longLow = basePace + 25;
+  const longHigh = basePace + 45;
+  const steadyLow = basePace + 12;
+  const steadyHigh = basePace + 25;
+  const raceSpecificLow = Math.max(150, basePace - 3);
+  const raceSpecificHigh = basePace + 5;
+  const interval1000Low = Math.max(150, basePace - 12);
+  const interval1000High = Math.max(158, basePace - 3);
+  const rep400Low = Math.max(58, (basePace - 18) * 0.4);
+  const rep400High = Math.max(62, (basePace - 8) * 0.4);
+  return `目安ペース（${sourceLabel}）: ジョグ ${formatPace(jogLow)}〜${formatPace(jogHigh)}/km ｜ ロングラン ${formatPace(longLow)}〜${formatPace(longHigh)}/km ｜ 変化走・時間走 ${formatPace(steadyLow)}〜${formatPace(steadyHigh)}/km ｜ RP付近(1200〜2000m) ${formatPace(raceSpecificLow)}〜${formatPace(raceSpecificHigh)}/km ｜ 1000m ${formatPace(interval1000Low)}〜${formatPace(interval1000High)}/km ｜ 400m ${Math.round(rep400Low)}〜${Math.round(rep400High)}秒`;
 }
 
 const DISCOMFORT_GUIDANCE: Readonly<
@@ -617,112 +680,323 @@ function getEnvDetailSuffix(env: TrainingEnv): string {
   }
 }
 
-function getQualityWorkout(
-  input: RunningCoachRequest,
-  raceTimeline: RaceTimeline,
-  env: TrainingEnv,
-  focus: FocusChallenge,
-): {
+interface WorkoutCard {
   readonly title: string;
   readonly detail: string;
   readonly durationHint: string;
+  readonly intensity: "steady" | "quality";
+}
+
+function getFunnelWorkouts(
+  input: RunningCoachRequest,
+  raceTimeline: RaceTimeline,
+  env: TrainingEnv,
+  weeklyMileage: WeeklyMileage,
+): {
+  readonly fast: WorkoutCard;
+  readonly specific: WorkoutCard;
+  readonly slowOrLong: WorkoutCard;
 } {
   const short = env === "short_time";
+  const isMs = input.runnerCategory === "middle_school";
   const envNote =
     env === "track"
-      ? "（トラックでリズム確認）"
+      ? "（トラック）"
       : env === "park_turf"
-        ? "（芝・柔らかい路面で実施）"
+        ? "（芝・公園）"
         : "";
+  const isPeakPhase = raceTimeline === "two_to_four_weeks";
+  const isHighVol = weeklyMileage === "60_to_90" || weeklyMileage === "over_90";
+  const isLowVol = weeklyMileage === "under_20";
 
-  if (raceTimeline === "race_week") {
-    return {
-      title: "レース前の軽い刺激入れ（調整）",
-      detail: short
-        ? "15分ジョグ＋流し3本（またはレースペースで200m×2本）。疲労を抜くのが目的なので絶対に追い込みません。"
-        : "20分ジョグ＋レースペースで400m×2本（または1000m×1本を気持ちよく）＋流し2本。余力をたっぷり残して整えます。",
-      durationHint: short ? "約25分" : "約30分",
-    };
-  }
-
-  if (focus === "late_fade") {
-    return {
-      title:
-        raceTimeline === "two_to_four_weeks"
-          ? `仕上げのネガティブビルドアップ${envNote}`
-          : `後半に上げるビルドアップ時間走${envNote}`,
-      detail: short
-        ? "レースペース+20〜30秒から15分間だけ走り、最後の5分を自然に1段上げます。前半突っ込まない感覚を刻みます。"
-        : "アップ後、レースペース+20〜30秒から入って後半に少し上げる20〜30分の時間走。崩れずに終える感覚を育てます。",
-      durationHint: short
-        ? "約30分"
-        : input.runnerCategory === "middle_school"
-          ? "約40分"
-          : "約45〜50分",
-    };
-  }
-
-  if (input.runnerCategory === "middle_school") {
-    return {
-      title: `動きづくり + 余裕を持った変化走${envNote}`,
-      detail: short
-        ? "ドリルと流し2本のあと、200m快調走＋200mジョグを4〜5本。フォームの軽さと楽しさを保ちます。"
-        : "ドリルと流し3本のあと、200m快調走＋200mジョグを6〜8本。苦しくなる一歩手前で止めて、フォームの軽さを保ちます。",
-      durationHint: short ? "約25〜30分" : "約40分",
-    };
-  }
-
-  if (input.runnerCategory === "high_school") {
-    if (input.targetDistance === "1500m" || input.targetDistance === "3000m") {
+  switch (input.targetDistance) {
+    case "1500m":
       return {
-        title: `45/15 インターバル＋動きづくり${envNote}`,
-        detail: short
-          ? "45秒快調走＋15秒ジョグを6〜8本。出し切らず、接地リズムと腕振りの軽さを維持します。"
-          : "ドリル後に45秒快調走＋15秒ジョグを8〜10本。翌日の学校生活や補強にも余裕が残る8割強度で締めます。",
-        durationHint: short ? "約30分" : "約45分",
+        fast: {
+          title: `400m インターバル${envNote}（速め）`,
+          detail: short
+            ? "アップ後に 400m×5本（つなぎ200mジョグ）。動きを崩さずスピード刺激を入れます。"
+            : isMs
+              ? "ドリル後に 400m×5〜6本（RPより少し速め・つなぎ90〜120秒）。楽しみながらキレを出します。"
+              : "400m×8〜10本（レースペースよりやや速め・つなぎ200mジョグ）。フォームが崩れる前に終了します。",
+          durationHint: short ? "約30分" : isMs ? "約40分" : "約45分",
+          intensity: "quality",
+        },
+        specific: {
+          title: `400m・600m 変化走${envNote}（RP付近）`,
+          detail: short
+            ? "200m快調＋200mジョグを6〜8本。レースペースのリズムを体に覚えさせます。"
+            : isPeakPhase
+              ? "400m×6本または600m×4本をレースペースぴったりで（つなぎ長め）。余裕を残して整えます。"
+              : "400m速め＋400m緩めの変化走を6〜8セット。呼吸の切り替えと粘りを作ります。",
+          durationHint: short ? "約30分" : "約45分",
+          intensity: "quality",
+        },
+        slowOrLong: {
+          title: `1000m×3〜4本 or 持久ビルドアップ${envNote}（遅め）`,
+          detail: short
+            ? "20分ビルドアップジョグ（ラスト5分だけ少し上げる）。有酸素の土台を補います。"
+            : isMs
+              ? "1000m×2〜3本（RP+10〜15秒・つなぎ2〜3分）または30〜40分の継続ジョグで土台づくり。"
+              : "1000m×3〜4本（RP+10〜15秒・つなぎ2〜3分）または40〜50分ビルドアップジョグで持久力を下支えします。",
+          durationHint: short ? "約25分" : isMs ? "約40分" : "約50分",
+          intensity: "steady",
+        },
       };
+
+    case "3000m":
+      return {
+        fast: {
+          title: `400m×8〜12 / 45-15 インターバル${envNote}（速め）`,
+          detail: short
+            ? "45/15インターバル6〜8本（または400m×5本）。スピードの余裕幅を広げます。"
+            : isMs
+              ? "400m×6〜8本（RPより少し速め・つなぎ90秒）または200m×8本。軽快な接地を優先します。"
+              : "400m×10〜12本（RPより速め・つなぎ200mジョグ）または45/15を10本。キレを養います。",
+          durationHint: short ? "約30分" : isMs ? "約40分" : "約45分",
+          intensity: "quality",
+        },
+        specific: {
+          title: isPeakPhase
+            ? `1000m インターバル${envNote}（RP仕上げ）`
+            : `1000m / 1200m インターバル${envNote}（RP前後）`,
+          detail: short
+            ? "1000m×2本（RP前後・つなぎ長め）＋流し2本。動きが固まる前に締めます。"
+            : isPeakPhase
+              ? "1000m×3〜4本（RP前後・つなぎ200〜400mジョグ）。本番のリズムを確認します。"
+              : "1000m×4〜5本（または1200m×3本）をRP前後で。追い込みすぎず8割強度で終えます。",
+          durationHint: short ? "約30分" : "約45〜50分",
+          intensity: "quality",
+        },
+        slowOrLong: {
+          title: `2000m×2 or 変化走・ロングジョグ${envNote}（遅め）`,
+          detail: short
+            ? "20〜25分の変化走（1分速め＋1分緩め）。短時間でも持久刺激を入れます。"
+            : isMs
+              ? "1200m×2〜3本（RP+10秒）または40〜50分の余裕ジョグ。後半の粘りを作ります。"
+              : "2000m×2本（RP+10〜15秒）または45〜60分のロングラン/ビルドアップで土台を支えます。",
+          durationHint: short ? "約30分" : isMs ? "約45分" : "約55〜60分",
+          intensity: "steady",
+        },
+      };
+
+    case "5000m":
+      return {
+        fast: {
+          title: `400m / 1000m インターバル${envNote}（速め）`,
+          detail: short
+            ? "400m×6本（RPより速め・つなぎ200mジョグ）。スピードの余裕を作ります。"
+            : isMs
+              ? "1000m×3本または400m×8本（余裕残し）。フォーム崩れの手前で終えます。"
+              : "400m×10〜12本、または1000m×4〜5本（RP-5〜10秒・つなぎ200〜400m）。VO2max側を刺激します。",
+          durationHint: short ? "約30分" : "約45〜50分",
+          intensity: "quality",
+        },
+        specific: {
+          title: isPeakPhase
+            ? `1200m / 1600m クルーズ${envNote}（RP仕上げ）`
+            : `1200m・1600m インターバル${envNote}（RP前後）`,
+          detail: short
+            ? "1200m×2本（RP前後・つなぎ90秒）。レースペースの感覚を研ぎます。"
+            : "1200m×4本（または1600m×3本）をRP前後で実施。呼吸とリズムを一定に揃えます。",
+          durationHint: short ? "約30分" : "約50分",
+          intensity: "quality",
+        },
+        slowOrLong: {
+          title: `ロングラン / 1000m変化走${envNote}（遅め）`,
+          detail: short
+            ? "25〜30分ビルドアップ（RP+20〜30秒から最後に1段上げる）。"
+            : isLowVol
+              ? "45〜55分のロングラン、または1000m速め/緩めの変化走×3セット。"
+              : isHighVol
+                ? "70〜90分のロングラン（RP+25〜40秒）、または変化走（1000m×5往復）。"
+                : "55〜75分のロングラン、または変化走（1000m快調＋1000mジョグ×4）。",
+          durationHint: short ? "約30分" : isHighVol ? "70〜90分" : "55〜70分",
+          intensity: "steady",
+        },
+      };
+
+    case "10km":
+      return {
+        fast: {
+          title: `1000m / 400m インターバル${envNote}（速め）`,
+          detail: short
+            ? "400m×6本または1000m×2本（RPより少し速め）。キレとエコノミーを刺激します。"
+            : "1000m×5〜6本（RP-5〜10秒・つなぎ200〜400mジョグ）、または400m×10〜12本で速い刺激を入れます。",
+          durationHint: short ? "約30分" : "約50分",
+          intensity: "quality",
+        },
+        specific: {
+          title: isPeakPhase
+            ? `1600m / 2000m クルーズ走${envNote}（RP仕上げ）`
+            : `1600m / 2000m インターバル${envNote}（RP前後）`,
+          detail: short
+            ? "1600m×2本（RP前後・つなぎ90秒）。レースペースの楽さを確かめます。"
+            : "1600m×3〜4本、または2000m×3本（RP前後・つなぎ2〜3分ジョグ）。大崩れしない巡航力を磨きます。",
+          durationHint: short ? "約30分" : "約55分",
+          intensity: "quality",
+        },
+        slowOrLong: {
+          title: `ロングラン / 時間走・変化走${envNote}（遅め）`,
+          detail: short
+            ? "25〜30分の時間走（RP+20〜30秒からラスト5分ビルドアップ）。"
+            : isLowVol
+              ? "50〜65分のロングラン（会話できるペース〜RP+30秒）、または時間走30分。"
+              : isHighVol
+                ? "80〜100分のロングラン（RP+25〜40秒、後半少し上げてもOK）で持久の底上げ。"
+                : "65〜85分のロングラン、または変化走・ビルドアップ40〜50分（RP+20〜30秒から上げる）。",
+          durationHint: short ? "約30分" : isHighVol ? "80〜100分" : "60〜80分",
+          intensity: "steady",
+        },
+      };
+
+    case "half":
+      return {
+        fast: {
+          title: `1000m / 1200m インターバル${envNote}（速め）`,
+          detail: short
+            ? "1000m×2〜3本（RP-10秒前後・つなぎ長め）。余裕を持ってキレを補います。"
+            : "1000m×5〜6本（または1200m×4本）をRPより10〜15秒速めで実施。フォームの経済性を高めます。",
+          durationHint: short ? "約30分" : "約50分",
+          intensity: "quality",
+        },
+        specific: {
+          title: `2000m クルーズ / 1600m 変化走${envNote}（RP前後）`,
+          detail: short
+            ? "2000m×1〜2本（RP前後）＋ジョグ。巡航リズムを体に刻みます。"
+            : "2000m×3〜4本（または1600m×4本）をRP前後で。呼吸が乱れ切る手前をキープします。",
+          durationHint: short ? "約30分" : "約55〜60分",
+          intensity: "quality",
+        },
+        slowOrLong: {
+          title: `ロングラン / ビルドアップ${envNote}（遅め）`,
+          detail: short
+            ? "30分のビルドアップ（RP+25秒から後半少し上げる）。"
+            : isLowVol
+              ? "70〜85分のロングラン（RP+25〜45秒）。まずは時間脚を作ります。"
+              : isHighVol
+                ? "95〜120分のロングラン（RP+20〜40秒・後半5kmだけ少し上げる）。"
+                : "80〜105分のロングラン（RP+25〜40秒・補給の練習も兼ねて）。",
+          durationHint: short
+            ? "約30分"
+            : isHighVol
+              ? "95〜120分"
+              : "80〜105分",
+          intensity: "steady",
+        },
+      };
+
+    case "full":
+      return {
+        fast: {
+          title: `1200m / 1600m インターバル${envNote}（速め）`,
+          detail: short
+            ? "1200m×2本（RPより少し速め・つなぎ長め）。脚の回転を軽く保ちます。"
+            : "1200m×4本または1600m×3本（RPより15〜25秒速め）。スピード余裕幅と走りの効率を上げます。",
+          durationHint: short ? "約30分" : "約55分",
+          intensity: "quality",
+        },
+        specific: {
+          title: `2000m クルーズ / 変化走${envNote}（RP前後）`,
+          detail: short
+            ? "2000m×1〜2本をマラソンペース感で。接地と呼吸の安定を確認します。"
+            : "2000m×4〜5本（RP前後・つなぎ400mジョグ）。または1000mRP/1000m緩めの変化走。",
+          durationHint: short ? "約30分" : "約60〜65分",
+          intensity: "quality",
+        },
+        slowOrLong: {
+          title: `ロングラン（距離・時間脚づくり）${envNote}`,
+          detail: short
+            ? "30分ジョグ＋流し3本（週末の長い時間を作れる日へ回してもOK）。"
+            : isLowVol
+              ? "85〜105分のロングラン（会話できるペース・無理なく脚を作る）。"
+              : isHighVol
+                ? "120〜150分のロングラン（RP+20〜40秒・給水/補給テスト込み）。"
+                : "100〜130分のロングラン（RP+25〜45秒・後半失速しない配分練習）。",
+          durationHint: short
+            ? "約30分"
+            : isHighVol
+              ? "120〜150分"
+              : "100〜130分",
+          intensity: "steady",
+        },
+      };
+  }
+}
+
+function selectQualityPlanCards(
+  input: RunningCoachRequest,
+  raceTimeline: RaceTimeline,
+  env: TrainingEnv,
+  weeklyMileage: WeeklyMileage,
+  targetCount: number,
+  mix: QualityMix,
+): readonly WorkoutCard[] {
+  if (targetCount <= 0) {
+    return [];
+  }
+  const bundle = getFunnelWorkouts(input, raceTimeline, env, weeklyMileage);
+  const isBasePhase =
+    raceTimeline === "one_to_three_months" || raceTimeline === "none";
+
+  let ordered: readonly WorkoutCard[];
+  switch (mix) {
+    case "speed_focus":
+      ordered = [bundle.fast, bundle.specific, bundle.slowOrLong];
+      break;
+    case "endurance_long":
+      ordered = [bundle.slowOrLong, bundle.specific, bundle.fast];
+      break;
+    case "tempo_cruise":
+      ordered = [bundle.specific, bundle.slowOrLong, bundle.fast];
+      break;
+    case "both_fast_slow":
+      ordered = [bundle.fast, bundle.slowOrLong, bundle.specific];
+      break;
+    default:
+      // Peaking Funnel: wide base (fast + slow/long) -> narrow near race (RP specific)
+      ordered = isBasePhase
+        ? [bundle.fast, bundle.slowOrLong, bundle.specific]
+        : [bundle.specific, bundle.fast, bundle.slowOrLong];
+      break;
+  }
+
+  return ordered.slice(0, targetCount);
+}
+
+function pickSpacedQualitySlots(
+  activeIndices: ReadonlySet<number>,
+  count: number,
+  raceTimeline: RaceTimeline,
+): readonly number[] {
+  if (count <= 0) return [];
+  if (raceTimeline === "race_week") {
+    return activeIndices.has(3) ? [3] : [[...activeIndices][0] ?? 3];
+  }
+  const preferredOrder =
+    count === 1
+      ? [5, 4, 3, 2, 1]
+      : count === 2
+        ? [1, 5, 2, 6, 4, 3]
+        : [1, 3, 5, 6, 2, 4];
+
+  const selected: number[] = [];
+  for (const idx of preferredOrder) {
+    if (selected.length >= count) break;
+    if (!activeIndices.has(idx)) continue;
+    // Avoid back-to-back hard days whenever possible
+    if (selected.some((s) => Math.abs(s - idx) <= 1)) continue;
+    selected.push(idx);
+  }
+  if (selected.length < count) {
+    for (const idx of preferredOrder) {
+      if (selected.length >= count) break;
+      if (activeIndices.has(idx) && !selected.includes(idx)) {
+        selected.push(idx);
+      }
     }
-    return {
-      title: `クルーズ変化走（余裕残し）${envNote}`,
-      detail: short
-        ? "1000mをレースペース＋10秒前後で2本（つなぎ長め）。動きが固まる前に終えます。"
-        : "アップ後に1000m×3〜4本（または15分テンポ走）。追い込みすぎず、フォームの再現性と継続を両立します。",
-      durationHint: short ? "約30分" : "約50分",
-    };
   }
-
-  // citizen
-  if (
-    focus === "speed" ||
-    input.targetDistance === "1500m" ||
-    input.targetDistance === "3000m"
-  ) {
-    return {
-      title: `45/15 インターバル（余裕残し）${envNote}`,
-      detail: short
-        ? "10分アップ＋45秒快調走/15秒ジョグを6本＋ダウン。呼吸が乱れ切る前に終えます。"
-        : "45秒快調走＋15秒ジョグを8〜10本。呼吸が乱れ切る前に終え、リズムと接地感覚を揃えます。",
-      durationHint: short ? "約25〜30分" : "約45分",
-    };
-  }
-
-  if (input.targetDistance === "half" || input.targetDistance === "full") {
-    return {
-      title: `快適ペースのクルーズ走${envNote}`,
-      detail: short
-        ? "レースペース+20秒程度で15分だけ一定リズム。仕事終わりの時短でも質を保てます。"
-        : "レースペース+20〜30秒から入り、会話ギリギリの手前で20〜30分。ラストに余力を残して終えます。",
-      durationHint: short ? "約30分" : "約50分",
-    };
-  }
-
-  return {
-    title: `リズム重視のテンポ走 / 変化走${envNote}`,
-    detail: short
-      ? "アップジョグ後に、目標ペースより少し余裕ある強度で10分だけ。出し切らず8割で終了します。"
-      : "アップジョグ後に、目標ペースより少し余裕のあるペースで10〜15分（または1000m×3本・つなぎ長め）。出し切らず8割で終了します。",
-    durationHint: short ? "約25〜30分" : "約45分",
-  };
+  return selected.sort((a, b) => a - b);
 }
 
 export function buildRuleBasedRunningPlan(
@@ -741,31 +1015,58 @@ export function buildRuleBasedRunningPlan(
     focusChallenge === "heavy_legs";
 
   const activeIndices = getTrainingDayIndices(input.weeklySessions);
-  const qualitySlot = shouldDropQuality
-    ? -1
+  const weeklyMileage = input.weeklyMileage ?? "unknown";
+  const requestedQualityCount: QualitySessionsPerWeek =
+    input.qualitySessionsPerWeek ??
+    (input.weeklySessions >= 4 ? 2 : input.weeklySessions >= 2 ? 1 : 0);
+  const requestedQualityMix: QualityMix =
+    input.qualityMix ??
+    (focusChallenge === "speed"
+      ? "speed_focus"
+      : focusChallenge === "late_fade"
+        ? "endurance_long"
+        : "funnel_auto");
+  const effectiveQualityCount = shouldDropQuality
+    ? 0
     : raceTimeline === "race_week"
-      ? 3
-      : 5;
-  const steadySlot =
-    !shouldDropQuality &&
-    raceTimeline !== "race_week" &&
-    input.fatigueLevel === "low" &&
-    input.weeklySessions >= 4
-      ? 2
-      : -1;
-  const qualityWorkout = getQualityWorkout(
-    input,
+      ? Math.min(1, requestedQualityCount)
+      : Math.min(requestedQualityCount, input.weeklySessions);
+  const qualitySlots = pickSpacedQualitySlots(
+    activeIndices,
+    effectiveQualityCount,
     raceTimeline,
-    trainingEnv,
-    focusChallenge,
   );
+  const qualityCards =
+    raceTimeline === "race_week" && effectiveQualityCount > 0
+      ? [
+          {
+            title: "レース前の軽い刺激入れ（調整）",
+            detail: isShort
+              ? "15分ジョグ＋流し3本（またはレースペースで200m×2本）。疲労を抜くのが目的なので絶対に追い込みません。"
+              : "20分ジョグ＋レースペースで400m×2本（または1000m×1本を気持ちよく）＋流し2本。余力をたっぷり残して整えます。",
+            durationHint: isShort ? "約25分" : "約30分",
+            intensity: "steady" as const,
+          },
+        ]
+      : selectQualityPlanCards(
+          input,
+          raceTimeline,
+          trainingEnv,
+          weeklyMileage,
+          qualitySlots.length,
+          requestedQualityMix,
+        );
+  const slotToWorkout = new Map<number, WorkoutCard>();
+  qualitySlots.forEach((slotIdx, i) => {
+    const card = qualityCards[i];
+    if (card) slotToWorkout.set(slotIdx, card);
+  });
   const envSuffix = getEnvDetailSuffix(trainingEnv);
   const paceGuide = estimatePaceGuide(
     input.currentLevel,
     input.targetDistance,
     input.seasonBest,
   );
-  const weeklyMileage = input.weeklyMileage ?? "unknown";
   const easyDurationHint = isShort
     ? "20〜30分"
     : input.fatigueLevel === "high" || raceTimeline === "race_week"
@@ -808,31 +1109,14 @@ export function buildRuleBasedRunningPlan(
       };
     }
 
-    if (index === qualitySlot) {
+    const assignedWorkout = slotToWorkout.get(index);
+    if (assignedWorkout) {
       return {
         day,
-        title: qualityWorkout.title,
-        detail: qualityWorkout.detail,
-        intensity: raceTimeline === "race_week" ? "steady" : "quality",
-        durationHint: qualityWorkout.durationHint,
-      };
-    }
-
-    if (index === steadySlot) {
-      return {
-        day,
-        title: isShort
-          ? "時短ビルドアップ（15〜20分）"
-          : "気持ちよく上げるビルドアップジョグ",
-        detail: isShort
-          ? "前半10分をゆっくり入り、ラスト5〜8分だけ自然に1段上げます。フォームが崩れたらすぐ落とします。"
-          : `前半はゆっくり入り、ラスト10分だけ自然にペースが上がる感覚で。${envSuffix}`,
-        intensity: "steady",
-        durationHint: isShort
-          ? "20〜25分"
-          : input.runnerCategory === "middle_school"
-            ? "約35分"
-            : "約45分",
+        title: assignedWorkout.title,
+        detail: assignedWorkout.detail,
+        intensity: assignedWorkout.intensity,
+        durationHint: assignedWorkout.durationHint,
       };
     }
 
@@ -901,7 +1185,7 @@ export function buildRuleBasedRunningPlan(
       ? `${noteLine}レース直前は不安でも練習を足し算しなくて大丈夫です。抜いた分の余裕を信じてスタートラインに立ち、最初の2〜3kmは抑えて入りましょう。`
       : input.fatigueLevel === "high"
         ? `${noteLine}今週はあえてポイント練習を外しました。疲れているときに無理にこなすより、一度しっかり抜いた方が来週以降の伸びが大きくなります。`
-        : `${noteLine}メイン練習は週1回に絞り、つなぎは会話できるジョグで回復を優先しています。やってみてズレたら、また一緒に調整しましょう。`;
+        : `${noteLine}ピーキングファネルの考え方で、時期と距離（${input.targetDistance}）に合わせて速め・遅めの刺激をバランスよく配置しました。やってみてズレたら、また一緒に調整しましょう。`;
 
   const caution = discomfortInfo
     ? discomfortInfo.caution

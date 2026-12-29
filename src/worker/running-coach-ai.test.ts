@@ -43,9 +43,18 @@ describe("generateRunningPlanWithGemini", () => {
     expect(reqBody.system_instruction?.parts[0]?.text).toContain("ルール:");
     expect(reqBody.system_instruction?.parts[0]?.text).toContain("paceGuide");
     expect(reqBody.system_instruction?.parts[0]?.text).toContain(
+      "ピーキングファネル",
+    );
+    expect(reqBody.system_instruction?.parts[0]?.text).toContain(
       "テーパリング",
     );
     expect(reqBody.contents[0]?.parts[0]?.text).toContain("参考ペース計算:");
+    expect(reqBody.contents[0]?.parts[0]?.text).toContain(
+      "ポイント練習の回数希望:",
+    );
+    expect(reqBody.contents[0]?.parts[0]?.text).toContain(
+      "ポイント練習の内訳希望:",
+    );
     expect(reqBody.contents[0]?.parts[0]?.text).toContain("毎週の走行距離:");
     expect(reqBody.contents[0]?.parts[0]?.text).toContain(
       "違和感・痛みの部位:",

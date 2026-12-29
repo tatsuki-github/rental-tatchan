@@ -93,7 +93,9 @@ describe("running-coach domain", () => {
   it("estimates pace guide from time/pace strings and falls back calmly when unknown", () => {
     const known10k = estimatePaceGuide("10km 42分くらい", "10km");
     expect(known10k).toContain("ジョグ");
-    expect(known10k).toContain("45/15疾走");
+    expect(known10k).toContain("ロングラン");
+    expect(known10k).toContain("1000m");
+    expect(known10k).toContain("400m");
     expect(known10k).toContain("/km");
 
     const range10k = estimatePaceGuide("10km 42〜48分", "10km");
@@ -144,10 +146,13 @@ describe("running-coach domain", () => {
       runnerCategory: "high_school",
       targetDistance: "3000m",
       fatigueLevel: "moderate",
+      qualitySessionsPerWeek: 2,
+      qualityMix: "both_fast_slow",
     });
     const qualityHs = hs.weeklyMenu.find((d) => d.intensity === "quality");
-    expect(qualityHs?.title).toContain("45/15");
-    expect(qualityHs?.detail).toContain("学校生活");
+    expect(qualityHs?.title).toContain("45-15");
+    const steadyHs = hs.weeklyMenu.find((d) => d.intensity === "steady");
+    expect(steadyHs?.title).toMatch(/2000m|変化走|ロング/);
 
     const invalid = validateRunningCoachRequest({
       ...DEFAULT_RUNNING_COACH_REQUEST,
@@ -157,10 +162,12 @@ describe("running-coach domain", () => {
       focusChallenge: "telepathy",
       weeklyMileage: "1000km",
       seasonBest: "a".repeat(65),
+      qualitySessionsPerWeek: 4,
+      qualityMix: "all_out",
     });
     expect(invalid.ok).toBe(false);
     if (!invalid.ok) {
-      expect(invalid.errors.length).toBeGreaterThanOrEqual(6);
+      expect(invalid.errors.length).toBeGreaterThanOrEqual(8);
     }
   });
 
@@ -194,5 +201,58 @@ describe("running-coach domain", () => {
     );
     expect(text).toContain("シーズンベスト: 10km 39分00秒");
     expect(text).toContain("週間距離: 40〜60km");
+  });
+
+  it("applies peaking funnel workouts (400m/1000m/1200m/1600m/2000m/long) across distances and respects quality counts", () => {
+    const tenK = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      targetDistance: "10km",
+      raceTimeline: "one_to_three_months",
+      weeklySessions: 5,
+      qualitySessionsPerWeek: 3,
+      qualityMix: "funnel_auto",
+      fatigueLevel: "low",
+    });
+    const joined = tenK.weeklyMenu
+      .map((d) => `${d.title} ${d.detail}`)
+      .join(" ");
+    expect(joined).toContain("1000m");
+    expect(joined).toContain("1600m");
+    expect(joined).toContain("2000m");
+    expect(joined).toContain("ロングラン");
+    expect(tenK.paceGuide).toContain("400m");
+    expect(tenK.paceGuide).toContain("1000m");
+    expect(tenK.paceGuide).toContain("ロングラン");
+
+    // Ensure no back-to-back hard quality sessions when spaced slots exist.
+    const hardIndices = tenK.weeklyMenu
+      .map((d, i) =>
+        d.intensity !== "rest" && d.intensity !== "easy" ? i : -1,
+      )
+      .filter((i) => i >= 0);
+    for (let i = 1; i < hardIndices.length; i += 1) {
+      expect((hardIndices[i] ?? 0) - (hardIndices[i - 1] ?? 0)).toBeGreaterThan(
+        1,
+      );
+    }
+
+    const zeroQuality = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      qualitySessionsPerWeek: 0,
+      fatigueLevel: "low",
+    });
+    expect(zeroQuality.weeklyMenu.some((d) => d.intensity === "quality")).toBe(
+      false,
+    );
+
+    const taperEvenIf3 = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      raceTimeline: "race_week",
+      qualitySessionsPerWeek: 3,
+      fatigueLevel: "low",
+    });
+    expect(taperEvenIf3.weeklyMenu.some((d) => d.intensity === "quality")).toBe(
+      false,
+    );
   });
 });

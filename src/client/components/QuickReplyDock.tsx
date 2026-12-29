@@ -43,6 +43,8 @@ function getOptionKey(option: QuickReplyOption): string {
     case "set_weekly_mileage":
     case "set_race_timeline":
     case "set_sessions":
+    case "set_quality_sessions":
+    case "set_quality_mix":
     case "set_fatigue":
     case "set_discomfort":
     case "set_training_env":
@@ -94,6 +96,8 @@ const GRID_LAYOUT_STEPS: ReadonlySet<ChatStep> = new Set([
   "ask_season_best",
   "ask_weekly_mileage",
   "ask_race_timeline",
+  "ask_quality_sessions",
+  "ask_quality_mix",
   "ask_discomfort",
   "ask_training_env",
   "ask_focus_challenge",

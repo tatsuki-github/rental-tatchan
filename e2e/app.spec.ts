@@ -171,6 +171,14 @@ test.describe("rental-tatchan E2E", () => {
       .getByRole("button", { name: "1〜3か月先（積み上げ期）" })
       .click();
     await page.getByRole("button", { name: "週4回" }).click();
+    await page
+      .getByRole("button", { name: "週2回（速め＋遅め/ロング）" })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "時期・距離でおまかせ（ピーキングファネル）",
+      })
+      .click();
     await page.getByRole("button", { name: "余裕あり" }).click();
     await page.getByRole("button", { name: "特になし" }).click();
     await page.getByRole("button", { name: "ロード中心" }).click();
@@ -213,6 +221,14 @@ test.describe("rental-tatchan E2E", () => {
       .getByRole("button", { name: "1〜3か月先（積み上げ期）" })
       .click();
     await page.getByRole("button", { name: "週4回" }).click();
+    await page
+      .getByRole("button", { name: "週2回（速め＋遅め/ロング）" })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "時期・距離でおまかせ（ピーキングファネル）",
+      })
+      .click();
     await page.getByRole("button", { name: "余裕あり" }).click();
     await page.getByRole("button", { name: "特になし" }).click();
     await page.getByRole("button", { name: "ロード中心" }).click();
@@ -284,7 +300,7 @@ test.describe("rental-tatchan E2E", () => {
     }
 
     await page.goto("/?role=running-coach");
-    await expect(page.getByText("質問 1 / 12")).toBeVisible();
+    await expect(page.getByText("質問 1 / 14")).toBeVisible();
     await assertViewportContained(page);
 
     await page.getByRole("button", { name: "市民ランナー" }).click();
@@ -298,6 +314,14 @@ test.describe("rental-tatchan E2E", () => {
       .getByRole("button", { name: "1〜3か月先（積み上げ期）" })
       .click();
     await page.getByRole("button", { name: "週4回" }).click();
+    await page
+      .getByRole("button", { name: "週2回（速め＋遅め/ロング）" })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "時期・距離でおまかせ（ピーキングファネル）",
+      })
+      .click();
     await page.getByRole("button", { name: "余裕あり" }).click();
     await page.getByRole("button", { name: "特になし" }).click();
     await page.getByRole("button", { name: "ロード中心" }).click();
@@ -381,6 +405,14 @@ test.describe("rental-tatchan E2E", () => {
       .getByRole("button", { name: "1〜3か月先（積み上げ期）" })
       .click();
     await page.getByRole("button", { name: "週4回" }).click();
+    await page
+      .getByRole("button", { name: "週2回（速め＋遅め/ロング）" })
+      .click();
+    await page
+      .getByRole("button", {
+        name: "時期・距離でおまかせ（ピーキングファネル）",
+      })
+      .click();
     await page.getByRole("button", { name: "余裕あり" }).click();
     await page.getByRole("button", { name: "特になし" }).click();
     await page.getByRole("button", { name: "ロード中心" }).click();
@@ -424,12 +456,12 @@ test.describe("rental-tatchan E2E", () => {
     await page
       .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
       .click();
-    await expect(page.getByText("質問 4 / 12")).toBeVisible();
+    await expect(page.getByText("質問 4 / 14")).toBeVisible();
 
     await page
       .getByRole("button", { name: "10km（タップして選び直す）" })
       .click();
-    await expect(page.getByText("質問 2 / 12")).toBeVisible();
+    await expect(page.getByText("質問 2 / 14")).toBeVisible();
     await assertViewportContained(page);
   });
 });

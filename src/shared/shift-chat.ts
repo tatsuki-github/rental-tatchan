@@ -55,6 +55,10 @@ import {
   MAX_NOTE_LENGTH,
   MAX_SEASON_BEST_LENGTH,
   MIN_WEEKLY_SESSIONS,
+  QUALITY_MIX_LABELS,
+  QUALITY_SESSIONS_LABELS,
+  type QualityMix,
+  type QualitySessionsPerWeek,
   RACE_TIMELINE_LABELS,
   type RaceTimeline,
   type RunnerCategory,
@@ -101,6 +105,8 @@ export type ChatStep =
   | "ask_weekly_mileage"
   | "ask_race_timeline"
   | "ask_sessions"
+  | "ask_quality_sessions"
+  | "ask_quality_mix"
   | "ask_fatigue"
   | "ask_discomfort"
   | "ask_training_env"
@@ -276,6 +282,16 @@ export type QuickReplyOption =
       readonly kind: "set_sessions";
       readonly label: string;
       readonly value: number;
+    }
+  | {
+      readonly kind: "set_quality_sessions";
+      readonly label: string;
+      readonly value: QualitySessionsPerWeek;
+    }
+  | {
+      readonly kind: "set_quality_mix";
+      readonly label: string;
+      readonly value: QualityMix;
     }
   | {
       readonly kind: "set_fatigue";
@@ -496,6 +512,22 @@ const RUNNING_SESSION_CHOICES: readonly SelectChoice<number>[] = [
   { value: 6, label: "週6回" },
 ];
 
+const RUNNING_QUALITY_SESSION_CHOICES: readonly SelectChoice<QualitySessionsPerWeek>[] =
+  [
+    { value: 0, label: QUALITY_SESSIONS_LABELS[0] },
+    { value: 1, label: QUALITY_SESSIONS_LABELS[1] },
+    { value: 2, label: QUALITY_SESSIONS_LABELS[2] },
+    { value: 3, label: QUALITY_SESSIONS_LABELS[3] },
+  ];
+
+const RUNNING_QUALITY_MIX_CHOICES: readonly SelectChoice<QualityMix>[] = [
+  { value: "funnel_auto", label: QUALITY_MIX_LABELS.funnel_auto },
+  { value: "both_fast_slow", label: QUALITY_MIX_LABELS.both_fast_slow },
+  { value: "speed_focus", label: QUALITY_MIX_LABELS.speed_focus },
+  { value: "endurance_long", label: QUALITY_MIX_LABELS.endurance_long },
+  { value: "tempo_cruise", label: QUALITY_MIX_LABELS.tempo_cruise },
+];
+
 const RUNNING_FATIGUE_CHOICES: readonly SelectChoice<FatigueLevel>[] = [
   { value: "low", label: "余裕あり" },
   { value: "moderate", label: "ふつう" },
@@ -697,6 +729,8 @@ const RUNNING_STEPS: readonly ChatStep[] = [
   "ask_weekly_mileage",
   "ask_race_timeline",
   "ask_sessions",
+  "ask_quality_sessions",
+  "ask_quality_mix",
   "ask_fatigue",
   "ask_discomfort",
   "ask_training_env",
@@ -1273,6 +1307,12 @@ function getSummaryChipLabelForStep(
       return RACE_TIMELINE_LABELS[state.runningDraft.raceTimeline ?? "none"];
     case "ask_sessions":
       return `週${state.runningDraft.weeklySessions}回`;
+    case "ask_quality_sessions":
+      return QUALITY_SESSIONS_LABELS[
+        state.runningDraft.qualitySessionsPerWeek ?? 2
+      ];
+    case "ask_quality_mix":
+      return QUALITY_MIX_LABELS[state.runningDraft.qualityMix ?? "funnel_auto"];
     case "ask_fatigue":
       return findChoiceLabel(
         RUNNING_FATIGUE_CHOICES,
@@ -1871,6 +1911,18 @@ export function getQuickReplies(
     case "ask_sessions":
       return RUNNING_SESSION_CHOICES.map((choice) => ({
         kind: "set_sessions",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_quality_sessions":
+      return RUNNING_QUALITY_SESSION_CHOICES.map((choice) => ({
+        kind: "set_quality_sessions",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_quality_mix":
+      return RUNNING_QUALITY_MIX_CHOICES.map((choice) => ({
+        kind: "set_quality_mix",
         label: choice.label,
         value: choice.value,
       }));
@@ -2502,12 +2554,44 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
+            "そのうち、ポイント練習（しっかり刺激を入れる日）は週に何回くらいにしたいですか？",
+            "ask_quality_sessions",
+            {
+              runningDraft: {
+                ...state.runningDraft,
+                weeklySessions: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_quality_sessions":
+      return state.step === "ask_quality_sessions"
+        ? advanceTextStep(
+            state,
+            option.label,
+            "ポイント練習の内訳イメージはどれに近いですか？（ピーキングファネルで速め＋遅めをバランスよく組めます）",
+            "ask_quality_mix",
+            {
+              runningDraft: {
+                ...state.runningDraft,
+                qualitySessionsPerWeek: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_quality_mix":
+      return state.step === "ask_quality_mix"
+        ? advanceTextStep(
+            state,
+            option.label,
             "今の脚や体の疲れ具合はどうですか？",
             "ask_fatigue",
             {
               runningDraft: {
                 ...state.runningDraft,
-                weeklySessions: option.value,
+                qualityMix: option.value,
               },
             },
           )
