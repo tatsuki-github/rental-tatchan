@@ -39,8 +39,12 @@ function getOptionKey(option: QuickReplyOption): string {
     case "set_category":
     case "set_distance":
     case "set_level":
+    case "set_race_timeline":
     case "set_sessions":
     case "set_fatigue":
+    case "set_discomfort":
+    case "set_training_env":
+    case "set_focus_challenge":
     case "set_note":
     case "set_tutor_grade":
     case "set_tutor_subject":
@@ -80,6 +84,10 @@ function getOptionKey(option: QuickReplyOption): string {
 
 const GRID_LAYOUT_STEPS: ReadonlySet<ChatStep> = new Set([
   "ask_level",
+  "ask_race_timeline",
+  "ask_discomfort",
+  "ask_training_env",
+  "ask_focus_challenge",
   "ask_note",
   "ask_tutor_topic",
   "ask_tutor_stuck",

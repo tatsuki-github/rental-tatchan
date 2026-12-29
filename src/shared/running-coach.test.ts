@@ -4,6 +4,7 @@ import {
   MAX_NOTE_LENGTH,
   type RunningCoachRequest,
   buildRuleBasedRunningPlan,
+  estimatePaceGuide,
   formatPlanAsText,
   isRunningCoachPlan,
   validateRunningCoachRequest,
@@ -87,5 +88,77 @@ describe("running-coach domain", () => {
     expect(plan.coachAdvice).toContain("駅伝に向けて楽しく続けたい");
     expect(text).toContain("【レンタルたっちゃん｜陸上コーチ週間メニュー】");
     expect(text).toContain("3000m");
+  });
+
+  it("estimates pace guide from time/pace strings and falls back calmly when unknown", () => {
+    const known10k = estimatePaceGuide("10km 42分くらい", "10km");
+    expect(known10k).toContain("ジョグ");
+    expect(known10k).toContain("45/15疾走");
+    expect(known10k).toContain("/km");
+
+    const range10k = estimatePaceGuide("10km 42〜48分", "10km");
+    expect(range10k).toContain("/km");
+
+    const directPace = estimatePaceGuide("キロ5分00秒でジョグ", "half");
+    expect(directPace).toContain("5:55");
+
+    const unknown = estimatePaceGuide("わからない・おまかせ", "10km");
+    expect(unknown).toContain("会話できる余裕ペース");
+  });
+
+  it("adapts menu to race_week taper, discomfortArea safety, short_time cap, and high_school profile", () => {
+    const taper = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      raceTimeline: "race_week",
+      fatigueLevel: "low",
+    });
+    expect(taper.weeklyTheme).toContain("レース週");
+    expect(taper.weeklyMenu.some((d) => d.intensity === "quality")).toBe(false);
+    expect(taper.weeklyMenu[6]?.title).toContain("レース");
+
+    const shinPain = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      fatigueLevel: "low",
+      discomfortArea: "shin",
+    });
+    expect(shinPain.weeklyMenu.some((d) => d.intensity === "quality")).toBe(
+      false,
+    );
+    expect(shinPain.caution).toContain("すね");
+    expect(shinPain.weeklyMenu[1]?.detail).toContain("芝生");
+
+    const shortPlan = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      trainingEnv: "short_time",
+      fatigueLevel: "moderate",
+    });
+    const activeShort = shortPlan.weeklyMenu.filter(
+      (d) => d.intensity !== "rest",
+    );
+    for (const day of activeShort) {
+      expect(day.durationHint).toMatch(/20|25|30/);
+    }
+
+    const hs = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      runnerCategory: "high_school",
+      targetDistance: "3000m",
+      fatigueLevel: "moderate",
+    });
+    const qualityHs = hs.weeklyMenu.find((d) => d.intensity === "quality");
+    expect(qualityHs?.title).toContain("45/15");
+    expect(qualityHs?.detail).toContain("学校生活");
+
+    const invalid = validateRunningCoachRequest({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      raceTimeline: "next_decade",
+      discomfortArea: "hair",
+      trainingEnv: "mars",
+      focusChallenge: "telepathy",
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.errors.length).toBeGreaterThanOrEqual(4);
+    }
   });
 });

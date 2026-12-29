@@ -40,14 +40,22 @@ import {
 } from "./life-counselor.ts";
 import {
   DEFAULT_RUNNING_COACH_REQUEST,
+  DISCOMFORT_AREA_LABELS,
+  type DiscomfortArea,
+  FOCUS_CHALLENGE_LABELS,
   type FatigueLevel,
+  type FocusChallenge,
   MAX_CURRENT_LEVEL_LENGTH,
   MAX_NOTE_LENGTH,
   MIN_WEEKLY_SESSIONS,
+  RACE_TIMELINE_LABELS,
+  type RaceTimeline,
   type RunnerCategory,
   type RunningCoachRequest,
   type RunningCoachResponse,
+  TRAINING_ENV_LABELS,
   type TargetDistance,
+  type TrainingEnv,
   formatPlanAsText,
 } from "./running-coach.ts";
 import type { ShiftRole, ShiftRoleId } from "./shifts.ts";
@@ -76,8 +84,12 @@ export type ChatStep =
   | "ask_category"
   | "ask_distance"
   | "ask_level"
+  | "ask_race_timeline"
   | "ask_sessions"
   | "ask_fatigue"
+  | "ask_discomfort"
+  | "ask_training_env"
+  | "ask_focus_challenge"
   | "ask_note"
   | "ask_tutor_grade"
   | "ask_tutor_subject"
@@ -226,6 +238,11 @@ export type QuickReplyOption =
       readonly value: string;
     }
   | {
+      readonly kind: "set_race_timeline";
+      readonly label: string;
+      readonly value: RaceTimeline;
+    }
+  | {
       readonly kind: "set_sessions";
       readonly label: string;
       readonly value: number;
@@ -234,6 +251,21 @@ export type QuickReplyOption =
       readonly kind: "set_fatigue";
       readonly label: string;
       readonly value: FatigueLevel;
+    }
+  | {
+      readonly kind: "set_discomfort";
+      readonly label: string;
+      readonly value: DiscomfortArea;
+    }
+  | {
+      readonly kind: "set_training_env";
+      readonly label: string;
+      readonly value: TrainingEnv;
+    }
+  | {
+      readonly kind: "set_focus_challenge";
+      readonly label: string;
+      readonly value: FocusChallenge;
     }
   | {
       readonly kind: "set_note";
@@ -415,6 +447,47 @@ const RUNNING_FATIGUE_CHOICES: readonly SelectChoice<FatigueLevel>[] = [
   { value: "high", label: "疲れ気味" },
 ];
 
+const RUNNING_RACE_TIMELINE_CHOICES: readonly SelectChoice<RaceTimeline>[] = [
+  { value: "race_week", label: RACE_TIMELINE_LABELS.race_week },
+  {
+    value: "two_to_four_weeks",
+    label: RACE_TIMELINE_LABELS.two_to_four_weeks,
+  },
+  {
+    value: "one_to_three_months",
+    label: RACE_TIMELINE_LABELS.one_to_three_months,
+  },
+  { value: "none", label: RACE_TIMELINE_LABELS.none },
+];
+
+const RUNNING_DISCOMFORT_CHOICES: readonly SelectChoice<DiscomfortArea>[] = [
+  { value: "none", label: DISCOMFORT_AREA_LABELS.none },
+  { value: "calf_achilles", label: DISCOMFORT_AREA_LABELS.calf_achilles },
+  { value: "shin", label: DISCOMFORT_AREA_LABELS.shin },
+  { value: "knee_thigh", label: DISCOMFORT_AREA_LABELS.knee_thigh },
+  { value: "foot_sole", label: DISCOMFORT_AREA_LABELS.foot_sole },
+  { value: "sleep_systemic", label: DISCOMFORT_AREA_LABELS.sleep_systemic },
+];
+
+const RUNNING_TRAINING_ENV_CHOICES: readonly SelectChoice<TrainingEnv>[] = [
+  { value: "road", label: TRAINING_ENV_LABELS.road },
+  { value: "track", label: TRAINING_ENV_LABELS.track },
+  { value: "park_turf", label: TRAINING_ENV_LABELS.park_turf },
+  { value: "short_time", label: TRAINING_ENV_LABELS.short_time },
+];
+
+const RUNNING_FOCUS_CHALLENGE_CHOICES: readonly SelectChoice<FocusChallenge>[] =
+  [
+    { value: "late_fade", label: FOCUS_CHALLENGE_LABELS.late_fade },
+    { value: "speed", label: FOCUS_CHALLENGE_LABELS.speed },
+    { value: "heavy_legs", label: FOCUS_CHALLENGE_LABELS.heavy_legs },
+    { value: "consistency", label: FOCUS_CHALLENGE_LABELS.consistency },
+    {
+      value: "return_from_injury",
+      label: FOCUS_CHALLENGE_LABELS.return_from_injury,
+    },
+  ];
+
 const RUNNING_NOTE_CHOICES: readonly SelectChoice<string>[] = [
   { value: "", label: "特になし（おまかせ）" },
   {
@@ -551,8 +624,12 @@ const RUNNING_STEPS: readonly ChatStep[] = [
   "ask_category",
   "ask_distance",
   "ask_level",
+  "ask_race_timeline",
   "ask_sessions",
   "ask_fatigue",
+  "ask_discomfort",
+  "ask_training_env",
+  "ask_focus_challenge",
   "ask_note",
 ];
 
@@ -1059,6 +1136,8 @@ function getSummaryChipLabelForStep(
       return state.runningDraft.currentLevel.trim()
         ? truncateChipLabel(state.runningDraft.currentLevel)
         : null;
+    case "ask_race_timeline":
+      return RACE_TIMELINE_LABELS[state.runningDraft.raceTimeline ?? "none"];
     case "ask_sessions":
       return `週${state.runningDraft.weeklySessions}回`;
     case "ask_fatigue":
@@ -1066,6 +1145,16 @@ function getSummaryChipLabelForStep(
         RUNNING_FATIGUE_CHOICES,
         state.runningDraft.fatigueLevel,
       );
+    case "ask_discomfort":
+      return DISCOMFORT_AREA_LABELS[
+        state.runningDraft.discomfortArea ?? "none"
+      ];
+    case "ask_training_env":
+      return TRAINING_ENV_LABELS[state.runningDraft.trainingEnv ?? "road"];
+    case "ask_focus_challenge":
+      return FOCUS_CHALLENGE_LABELS[
+        state.runningDraft.focusChallenge ?? "consistency"
+      ];
     case "ask_note":
       return state.runningDraft.note.trim()
         ? truncateChipLabel(state.runningDraft.note)
@@ -1602,6 +1691,12 @@ export function getQuickReplies(
         ),
         { kind: "open_custom_input", label: "自分で入力する" },
       ];
+    case "ask_race_timeline":
+      return RUNNING_RACE_TIMELINE_CHOICES.map((choice) => ({
+        kind: "set_race_timeline",
+        label: choice.label,
+        value: choice.value,
+      }));
     case "ask_sessions":
       return RUNNING_SESSION_CHOICES.map((choice) => ({
         kind: "set_sessions",
@@ -1611,6 +1706,24 @@ export function getQuickReplies(
     case "ask_fatigue":
       return RUNNING_FATIGUE_CHOICES.map((choice) => ({
         kind: "set_fatigue",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_discomfort":
+      return RUNNING_DISCOMFORT_CHOICES.map((choice) => ({
+        kind: "set_discomfort",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_training_env":
+      return RUNNING_TRAINING_ENV_CHOICES.map((choice) => ({
+        kind: "set_training_env",
+        label: choice.label,
+        value: choice.value,
+      }));
+    case "ask_focus_challenge":
+      return RUNNING_FOCUS_CHALLENGE_CHOICES.map((choice) => ({
+        kind: "set_focus_challenge",
         label: choice.label,
         value: choice.value,
       }));
@@ -2124,12 +2237,28 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
+            "目標のレースや記録会まで、どれくらいありますか？（時期でメニューの組む強さが変わります）",
+            "ask_race_timeline",
+            {
+              runningDraft: {
+                ...state.runningDraft,
+                currentLevel: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_race_timeline":
+      return state.step === "ask_race_timeline"
+        ? advanceTextStep(
+            state,
+            option.label,
             "なるほど、だいたいイメージできました。無理なく走れそうなのは週に何回くらいですかね？",
             "ask_sessions",
             {
               runningDraft: {
                 ...state.runningDraft,
-                currentLevel: option.value,
+                raceTimeline: option.value,
               },
             },
           )
@@ -2156,12 +2285,60 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
+            "気になる違和感や張りが出ている部位はありますか？",
+            "ask_discomfort",
+            {
+              runningDraft: {
+                ...state.runningDraft,
+                fatigueLevel: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_discomfort":
+      return state.step === "ask_discomfort"
+        ? advanceTextStep(
+            state,
+            option.label,
+            "普段の練習環境や1回の時間に近いものを選べますか？",
+            "ask_training_env",
+            {
+              runningDraft: {
+                ...state.runningDraft,
+                discomfortArea: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_training_env":
+      return state.step === "ask_training_env"
+        ? advanceTextStep(
+            state,
+            option.label,
+            "今いちばん伸ばしたい・解決したい課題はどれに近いですか？",
+            "ask_focus_challenge",
+            {
+              runningDraft: {
+                ...state.runningDraft,
+                trainingEnv: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_focus_challenge":
+      return state.step === "ask_focus_challenge"
+        ? advanceTextStep(
+            state,
+            option.label,
             "最後に、特に伝えておきたいことはありますか？選んだらすぐ週間メニューを組み立てます。",
             "ask_note",
             {
               runningDraft: {
                 ...state.runningDraft,
-                fatigueLevel: option.value,
+                focusChallenge: option.value,
               },
             },
           )
@@ -2572,8 +2749,8 @@ export function submitCustomInput(
         transition: advanceTextStep(
           state,
           validation.value,
-          "なるほど、だいたいイメージできました。無理なく走れそうなのは週に何回くらいですかね？",
-          "ask_sessions",
+          "目標のレースや記録会まで、どれくらいありますか？（時期でメニューの組む強さが変わります）",
+          "ask_race_timeline",
           {
             runningDraft: {
               ...state.runningDraft,

@@ -113,7 +113,7 @@ describe("shift-chat unified state machine", () => {
       },
       SHIFT_ROLES,
     ).state;
-    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 6 });
+    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 10 });
 
     state = applyQuickReply(
       state,
@@ -132,12 +132,40 @@ describe("shift-chat unified state machine", () => {
     ).state;
     state = applyQuickReply(
       state,
+      {
+        kind: "set_race_timeline",
+        label: "1〜3か月先（積み上げ期）",
+        value: "one_to_three_months",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
       { kind: "set_sessions", label: "週2回", value: 2 },
       SHIFT_ROLES,
     ).state;
     state = applyQuickReply(
       state,
       { kind: "set_fatigue", label: "疲れ気味", value: "high" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      { kind: "set_discomfort", label: "特になし", value: "none" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      { kind: "set_training_env", label: "ロード中心", value: "road" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_focus_challenge",
+        label: "続けるリズムを作りたい",
+        value: "consistency",
+      },
       SHIFT_ROLES,
     ).state;
 
@@ -670,6 +698,15 @@ describe("shift-chat unified state machine", () => {
     ).state;
     state = applyQuickReply(
       state,
+      {
+        kind: "set_race_timeline",
+        label: "予定なし（習慣・基礎づくり）",
+        value: "none",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
       { kind: "set_sessions", label: "週4回", value: 4 },
       SHIFT_ROLES,
     ).state;
@@ -679,13 +716,14 @@ describe("shift-chat unified state machine", () => {
       "ask_category",
       "ask_distance",
       "ask_level",
+      "ask_race_timeline",
       "ask_sessions",
     ]);
     expect(chips[0]?.label).toBe("市民ランナー");
     expect(chips[1]?.label).toBe("10km");
     expect(chips[2]?.label.length).toBeLessThanOrEqual(15);
     expect(chips[2]?.label.endsWith("…")).toBe(true);
-    expect(chips[3]?.label).toBe("週4回");
+    expect(chips[4]?.label).toBe("週4回");
   });
 
   it("returns 3 calm staged status phrases starting with getGeneratingStatusText", () => {
@@ -775,6 +813,15 @@ describe("shift-chat unified state machine", () => {
     ).state;
     state = applyQuickReply(
       state,
+      {
+        kind: "set_race_timeline",
+        label: "予定なし（習慣・基礎づくり）",
+        value: "none",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
       { kind: "set_sessions", label: "週4回", value: 4 },
       SHIFT_ROLES,
     ).state;
@@ -785,7 +832,7 @@ describe("shift-chat unified state machine", () => {
     expect(jumpToIntakeStep(state, "ask_note")).toBe(state);
     expect(jumpToIntakeStep(state, "ask_tutor_grade")).toBe(state);
 
-    // Jump straight from Q5 (ask_fatigue) back to Q2 (ask_distance).
+    // Jump straight from Q6 (ask_fatigue) back to Q2 (ask_distance).
     const jumped = jumpToIntakeStep(state, "ask_distance");
     expect(jumped.step).toBe("ask_distance");
     expect(jumped.isCustomInputOpen).toBe(false);
@@ -801,7 +848,7 @@ describe("shift-chat unified state machine", () => {
     const sample = buildSampleDeliverable("running-coach");
     expect(sample.isSample).toBe(true);
     expect(sample.roleId).toBe("running-coach");
-    expect(getShiftQuickMeta("running-coach").questionCount).toBe(6);
+    expect(getShiftQuickMeta("running-coach").questionCount).toBe(10);
     expect(getShiftQuickMeta("automation-engineer").questionCount).toBe(7);
 
     const previewed = showSampleDeliverable(initial, sample);

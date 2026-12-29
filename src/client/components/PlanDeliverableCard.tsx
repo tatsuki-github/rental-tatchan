@@ -127,6 +127,14 @@ export function PlanDeliverableCard({
         })}
       </div>
 
+      {response.plan.paceGuide && (
+        <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-3.5 py-2.5">
+          <p className="break-words text-xs font-medium leading-relaxed text-emerald-950">
+            {response.plan.paceGuide}
+          </p>
+        </div>
+      )}
+
       <ol className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
         {response.plan.weeklyMenu.map((item) => {
           const style = INTENSITY_STYLES[item.intensity];

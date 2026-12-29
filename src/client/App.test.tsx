@@ -71,8 +71,16 @@ function advanceRunningToNoteStep() {
       name: "10km 42〜48分（キロ4分15秒〜4分50秒）",
     }),
   );
+  fireEvent.click(
+    screen.getByRole("button", { name: "1〜3か月先（積み上げ期）" }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "週4回" }));
   fireEvent.click(screen.getByRole("button", { name: "余裕あり" }));
+  fireEvent.click(screen.getByRole("button", { name: "特になし" }));
+  fireEvent.click(screen.getByRole("button", { name: "ロード中心" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "続けるリズムを作りたい" }),
+  );
 }
 
 describe("App (all four shifts in choice-driven chat UI)", () => {
@@ -475,7 +483,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
     fireEvent.click(screen.getByRole("button", { name: "1つ戻る" }));
-    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
+    expect(screen.getByText("質問 1 / 10")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
     fireEvent.click(screen.getByRole("button", { name: "10km" }));
@@ -810,8 +818,16 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         name: "10km 42〜48分（キロ4分15秒〜4分50秒）",
       }),
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: "1〜3か月先（積み上げ期）" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "週4回" }));
     fireEvent.click(screen.getByRole("button", { name: "余裕あり" }));
+    fireEvent.click(screen.getByRole("button", { name: "特になし" }));
+    fireEvent.click(screen.getByRole("button", { name: "ロード中心" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "続けるリズムを作りたい" }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
     );
@@ -1286,7 +1302,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
 
     render(<App onTrackEvent={(event) => tracked.push(event)} />);
     // Deep link lands directly on running-coach Q1 (keeps utm_source) without emitting synthetic role_selected.
-    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
+    expect(screen.getByText("質問 1 / 10")).toBeInTheDocument();
     expect(window.location.search).toBe("?role=running-coach&utm_source=test");
     expect(tracked.some((e) => e.event === "role_selected")).toBe(false);
 
@@ -1297,8 +1313,16 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         name: "10km 42〜48分（キロ4分15秒〜4分50秒）",
       }),
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: "1〜3か月先（積み上げ期）" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "週4回" }));
     fireEvent.click(screen.getByRole("button", { name: "余裕あり" }));
+    fireEvent.click(screen.getByRole("button", { name: "特になし" }));
+    fireEvent.click(screen.getByRole("button", { name: "ロード中心" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "続けるリズムを作りたい" }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
     );
@@ -1627,7 +1651,9 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     render(<App onTrackEvent={(event) => tracked.push(event)} />);
 
     // Welcome shows free/duration meta and zero-fetch sample preview.
-    expect(screen.getAllByText(/無料・約1分/).length).toBeGreaterThanOrEqual(4);
+    expect(
+      screen.getAllByText(/無料・約1(?:〜2)?分/).length,
+    ).toBeGreaterThanOrEqual(4);
     fireEvent.click(screen.getByRole("button", { name: /サンプルを1つ見る/ }));
     expect(
       screen.getByText("サンプル表示（AI作成回数は使いません）"),
@@ -1638,7 +1664,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "この役割で自分用に相談する" }),
     );
-    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
+    expect(screen.getByText("質問 1 / 10")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
     fireEvent.click(screen.getByRole("button", { name: "10km" }));
     fireEvent.click(
@@ -1646,21 +1672,32 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         name: "10km 42〜48分（キロ4分15秒〜4分50秒）",
       }),
     );
-    expect(screen.getByText("質問 4 / 6")).toBeInTheDocument();
+    expect(screen.getByText("質問 4 / 10")).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: "10km（タップして選び直す）" }),
     );
-    expect(screen.getByText("質問 2 / 6")).toBeInTheDocument();
+    expect(screen.getByText("質問 2 / 10")).toBeInTheDocument();
     expect(tracked).toContainEqual(
-      expect.objectContaining({ event: "step_back", step: "ask_sessions" }),
+      expect.objectContaining({
+        event: "step_back",
+        step: "ask_race_timeline",
+      }),
     );
 
     // Complete intake and verify aiUsage badge + follow-up chip.
     fireEvent.click(screen.getByRole("button", { name: "5000m" }));
     fireEvent.click(screen.getByRole("button", { name: "5000m 20分〜23分" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "1〜3か月先（積み上げ期）" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "週4回" }));
     fireEvent.click(screen.getByRole("button", { name: "余裕あり" }));
+    fireEvent.click(screen.getByRole("button", { name: "特になし" }));
+    fireEvent.click(screen.getByRole("button", { name: "ロード中心" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "続けるリズムを作りたい" }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "特になし（おまかせ）" }),
     );
@@ -1718,7 +1755,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
-    expect(screen.getByText("質問 2 / 6")).toBeInTheDocument();
+    expect(screen.getByText("質問 2 / 10")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /履歴/ }));
     fireEvent.click(

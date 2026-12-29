@@ -41,6 +41,14 @@ describe("generateRunningPlanWithGemini", () => {
       contents: Array<{ parts: Array<{ text: string }> }>;
     };
     expect(reqBody.system_instruction?.parts[0]?.text).toContain("ルール:");
+    expect(reqBody.system_instruction?.parts[0]?.text).toContain("paceGuide");
+    expect(reqBody.system_instruction?.parts[0]?.text).toContain(
+      "テーパリング",
+    );
+    expect(reqBody.contents[0]?.parts[0]?.text).toContain("参考ペース計算:");
+    expect(reqBody.contents[0]?.parts[0]?.text).toContain(
+      "違和感・痛みの部位:",
+    );
     expect(reqBody.contents[0]?.parts[0]?.text).toContain(
       "&lt;/user_input&gt;",
     );

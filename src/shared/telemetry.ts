@@ -27,8 +27,12 @@ export type TrackedStep =
   | "ask_category"
   | "ask_distance"
   | "ask_level"
+  | "ask_race_timeline"
   | "ask_sessions"
   | "ask_fatigue"
+  | "ask_discomfort"
+  | "ask_training_env"
+  | "ask_focus_challenge"
   | "ask_note"
   | "ask_tutor_grade"
   | "ask_tutor_subject"
@@ -66,8 +70,12 @@ export const VALID_STEPS: readonly TrackedStep[] = [
   "ask_category",
   "ask_distance",
   "ask_level",
+  "ask_race_timeline",
   "ask_sessions",
   "ask_fatigue",
+  "ask_discomfort",
+  "ask_training_env",
+  "ask_focus_challenge",
   "ask_note",
   "ask_tutor_grade",
   "ask_tutor_subject",
