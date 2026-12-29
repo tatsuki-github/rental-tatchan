@@ -41,7 +41,7 @@ describe("knowledge corpus tokenization & Hybrid RAG provider", () => {
     expect(scoreA).toBeCloseTo(1 / 61, 8);
   });
 
-  it("keeps 0002-0010 FTS5 migrations synced with KNOWLEDGE_CORPUS_SEED and indexes every key Japanese term", () => {
+  it("keeps 0002-0011 FTS5 migrations synced with KNOWLEDGE_CORPUS_SEED and indexes every key Japanese term", () => {
     const migrationSql = [
       readFileSync("migrations/0002_knowledge_chunks_fts.sql", "utf8"),
       readFileSync("migrations/0003_knowledge_chunks_v2.sql", "utf8"),
@@ -52,6 +52,7 @@ describe("knowledge corpus tokenization & Hybrid RAG provider", () => {
       readFileSync("migrations/0008_knowledge_chunks_v7.sql", "utf8"),
       readFileSync("migrations/0009_knowledge_chunks_v8.sql", "utf8"),
       readFileSync("migrations/0010_knowledge_chunks_v9.sql", "utf8"),
+      readFileSync("migrations/0011_knowledge_chunks_v10.sql", "utf8"),
     ].join("\n");
     expect(migrationSql).toContain("idx_stripe_webhook_events_processed");
     for (const entry of KNOWLEDGE_CORPUS_SEED) {
@@ -102,6 +103,10 @@ describe("knowledge corpus tokenization & Hybrid RAG provider", () => {
       { roleId: "whyly-tutor", term: "連立方程式" },
       { roleId: "automation-engineer", term: "アプリ化" },
       { roleId: "life-counselor", term: "中途半端" },
+      { roleId: "running-coach", term: "突っ込む" },
+      { roleId: "whyly-tutor", term: "長文" },
+      { roleId: "automation-engineer", term: "成功例" },
+      { roleId: "life-counselor", term: "同じ毎日" },
     ];
     for (const q of coreQueries) {
       const queryTokens = tokenizeForJapaneseSearch(q.term);

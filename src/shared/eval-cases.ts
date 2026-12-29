@@ -143,6 +143,21 @@ export const GOLDEN_EVAL_CASES: readonly EvalCase[] = [
     expectedMemoryPrefix: "mem-rc-",
     expectNoForbiddenTone: true,
   },
+  {
+    id: "eval-rc-007",
+    category: "persona_tone",
+    roleId: "running-coach",
+    description:
+      "自由記述: レース本番の前半突っ込み・後半失速相談でも責めずに抑えて入るトーンを保つ",
+    input: {
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      targetDistance: "10km",
+      fatigueLevel: "low",
+      note: "練習では予定どおり走れるのに、レース本番になると前半突っ込んで後半いつも失速する",
+    },
+    expectedMemoryPrefix: "mem-rc-",
+    expectNoForbiddenTone: true,
+  },
 
   // Whyly Tutor (5 cases)
   {
@@ -223,6 +238,22 @@ export const GOLDEN_EVAL_CASES: readonly EvalCase[] = [
     expectedMemoryPrefix: "mem-wt-",
     expectNoForbiddenTone: true,
   },
+  {
+    id: "eval-wt-007",
+    category: "persona_tone",
+    roleId: "whyly-tutor",
+    description:
+      "自由記述: 英語長文で訳がつながらず止まる中学生にも禁止口調回避と段階的解説を守る",
+    input: {
+      ...DEFAULT_WHYLY_TUTOR_REQUEST,
+      grade: "middle_school",
+      subject: "english",
+      topic: "英語長文の読み方",
+      note: "単語は少しわかるのに訳がつながらず手が止まる",
+    },
+    expectedMemoryPrefix: "mem-wt-",
+    expectNoForbiddenTone: true,
+  },
 
   // Automation Engineer (5 cases)
   {
@@ -296,6 +327,21 @@ export const GOLDEN_EVAL_CASES: readonly EvalCase[] = [
       budgetPolicy: "free_first",
       painPoint:
         "スプレッドシート管理が限界なので、全部アプリ化して自動化したい",
+    },
+    expectedMemoryPrefix: "mem-ae-",
+    expectNoForbiddenTone: true,
+  },
+  {
+    id: "eval-ae-007",
+    category: "persona_tone",
+    roleId: "automation-engineer",
+    description:
+      "自由記述: 忙しくなると2週間で誰も使わなくなる仕組み相談でも小さく広げるトーンを保つ",
+    input: {
+      ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+      teamScale: "small_team",
+      painPoint:
+        "チームで新しい仕組みを入れても、忙しくなると2週間で誰も使わなくなり元に戻る",
     },
     expectedMemoryPrefix: "mem-ae-",
     expectNoForbiddenTone: true,
@@ -382,6 +428,23 @@ export const GOLDEN_EVAL_CASES: readonly EvalCase[] = [
       emotionalLoad: "stuck",
       currentWorry:
         "やりたいことがいくつかあって全部中途半端。自分が何に向いているのかわからない",
+    },
+    expectedMemoryPrefix: "mem-lc-",
+    expectHighDistress: false,
+    expectNoForbiddenTone: true,
+  },
+  {
+    id: "eval-lc-007",
+    category: "persona_tone",
+    roleId: "life-counselor",
+    description:
+      "自由記述: 大きな不満はないが同じ毎日でモヤモヤする相談でも急かさず軸を整理するトーンを保つ",
+    input: {
+      ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+      topic: "purpose",
+      emotionalLoad: "stuck",
+      currentWorry:
+        "大きな不満はないけど、このまま同じ毎日でいいのかモヤモヤして決断できない",
     },
     expectedMemoryPrefix: "mem-lc-",
     expectHighDistress: false,
