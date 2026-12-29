@@ -11,7 +11,9 @@ ADR-018（Stripe 課金・直接依頼メール送信）と ADR-019（非 PII �
 2. 初回本番課金・解約・支払い失敗をログを見に行かず検知する通知手段と、期限切れ `usage_counters` / 古いメタデータの定期削除がない。
 3. 自由記述（`note` / `topic` / `painPoint` / `currentWorry`）に対する検索が列挙タグ一致に留まっており、`pnpm eval --live` の定期監視ワークフローもない。
 4. `/request` に代表的な依頼メニュー・見積り目安がなく、納品後の横断シフト提案や履歴からの新規相談開始導線も弱い。
-5. 公開リポジトリ（`PUBLIC`）の `wrangler.jsonc` に個人メールアドレスが含まれており、対応方針のユーザー判断が必要（本 ADR ではコード変更に含めず選択肢を提示）。
+5. **公開リポジトリのメールアドレス衛生（`wrangler.jsonc`）**
+   - `send_email` の `destination_address` を省略し、`CONTACT_TO_ADDRESS` を `vars` から Wrangler Secret へ移行することで、Helpfeel ポートフォリオ向けの `PUBLIC` 状態を維持したまま最新コードから個人メールアドレスを除去（Workers Free ではアカウント検証済み宛先のみ送信可能なためオープンリレー不可。将来の Workers Paid 移行時は宛先制限または Secret 運用を再点検する）。
+   - ※ 過去の git コミット履歴には旧記載が残る（履歴書き換えは破壊的なため今回は不実施）。
 
 ## 決定
 
@@ -35,4 +37,4 @@ ADR-018（Stripe 課金・直接依頼メール送信）と ADR-019（非 PII �
 
 - 追加コスト・外部課金サービスゼロで、SNS OGP 訴求・初回課金/失敗検知・D1 肥大防止・自由記述 RAG・週次 Live Eval をすべて本番構成へ組み込める。
 - `migrations/0002_knowledge_chunks_fts.sql` は未適用でも fail-open で動作するが、実検索を有効にするには本番デプロイ前後に `pnpm db:migrate:remote` の実行が必要。
-- 公開リポジトリのメールアドレス衛生（項目 5）は、Helpfeel ポートフォリオ公開維持とのトレードオフがあるためユーザー判断後に別コミットで対応する。
+- 公開リポジトリの最新コードから個人メールアドレスを除去しつつ、`CONTACT_TO_ADDRESS` Secret で既存受信先への配送を維持できる。

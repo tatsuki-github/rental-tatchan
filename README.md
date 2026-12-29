@@ -113,7 +113,7 @@ rm /tmp/rental-tatchan-logs.jsonl
 1. **Cloudflare D1 作成と `wrangler.jsonc` 追記**
    - `pnpm exec wrangler d1 create rental-tatchan-db` で取得した `database_id` を `wrangler.jsonc` の `d1_databases`（`binding: "DB"`, `migrations_dir: "migrations"`）へ追加し、`pnpm cf-typegen` と `pnpm db:migrate:remote` を実行。
 2. **Cloudflare Email Sending / Routing 設定**
-   - Cloudflare Dashboard（または `wrangler email sending enable tatchan.app`）で `tatchan.app` の送信設定と専用受信アドレス検証を完了し、`wrangler.jsonc` に `"send_email": [{ "name": "CONTACT_EMAIL", "destination_address": "<専用メールアドレス>" }]` を追加、`CONTACT_FROM_ADDRESS` / `CONTACT_TO_ADDRESS` を合わせて更新（Workers Free で宛先固定送信は ¥0・API キー不要）。
+   - Cloudflare Dashboard（または `wrangler email sending enable tatchan.app`）で `tatchan.app` の送信設定と専用受信アドレス検証を完了し、`wrangler.jsonc` に `"send_email": [{ "name": "CONTACT_EMAIL" }]` を追加、`CONTACT_FROM_ADDRESS` を更新、受信先は Wrangler Secret（`pnpm exec wrangler secret put CONTACT_TO_ADDRESS`）へ登録（公開リポジトリに個人メールを残さず、Workers Free の検証済み宛先制限下で ¥0 運用）。
 3. **別 Stripe アカウント（`レンタルたっちゃん`）と Secrets 登録**
    - `whyly` / `runners-kit` と別アカウントを作成し、月額商品・Price ID、Customer Portal、Webhook（`https://rental.tatchan.app/api/stripe/webhook`、5 イベント: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`）を登録。
    - `pnpm exec wrangler secret put SESSION_SECRET`（24 文字以上の乱数）、`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` を登録。

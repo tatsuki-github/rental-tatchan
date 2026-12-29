@@ -31,8 +31,7 @@
   ],
   "send_email": [
     {
-      "name": "CONTACT_EMAIL",
-      "destination_address": "contact@tatchan.app"
+      "name": "CONTACT_EMAIL"
     }
   ],
   "ratelimits": [
@@ -96,8 +95,7 @@
   "vars": {
     "BILLING_CHECKOUT_ENABLED": "true",
     "APP_ORIGIN": "https://rental.tatchan.app",
-    "CONTACT_FROM_ADDRESS": "noreply@tatchan.app",
-    "CONTACT_TO_ADDRESS": "contact@tatchan.app"
+    "CONTACT_FROM_ADDRESS": "noreply@tatchan.app"
   },
   "routes": [
     {
