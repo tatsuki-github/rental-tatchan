@@ -90,7 +90,7 @@
     }
   ],
   "vars": {
-    "BILLING_CHECKOUT_ENABLED": "false",
+    "BILLING_CHECKOUT_ENABLED": "true",
     "APP_ORIGIN": "https://rental.tatchan.app",
     "CONTACT_FROM_ADDRESS": "noreply@tatchan.app",
     "CONTACT_TO_ADDRESS": "contact@tatchan.app"
