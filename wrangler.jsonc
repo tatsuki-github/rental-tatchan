@@ -17,6 +17,20 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rental-tatchan-db",
+      "database_id": "6af05f45-c610-4141-852e-1160936eac40",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "CONTACT_EMAIL",
+      "destination_address": "contact@tatchan.app"
+    }
+  ],
   "ratelimits": [
     {
       "name": "SHIFT_RATE_LIMITER",

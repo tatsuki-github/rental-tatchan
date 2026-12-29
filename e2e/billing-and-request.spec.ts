@@ -118,10 +118,16 @@ test.describe("billing, legal, and direct request flows", () => {
         preferredFormat: "email_async",
         summary: "",
         message: "直接依頼APIの疎通確認テストメッセージです。",
-        idempotencyKey: "123e4567-e89b-42d3-a456-426614174000",
+        idempotencyKey: crypto.randomUUID(),
         website: "",
       },
     });
-    expect(contactRes.status()).toBe(503);
+    expect([202, 503]).toContain(contactRes.status());
+    if (contactRes.status() === 202) {
+      expect(await contactRes.json()).toMatchObject({
+        accepted: true,
+        referenceId: expect.stringMatching(/^REQ-/),
+      });
+    }
   });
 });
