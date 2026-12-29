@@ -5,6 +5,7 @@ import {
   PLUS_DAILY_AI_LIMIT,
   formatJpy,
   getDailyAiLimitForPlan,
+  isAiUsageSummary,
   isBillingCheckoutFlagEnabled,
   isEntitledStatus,
   isSubscriptionSummaryDto,
@@ -71,5 +72,27 @@ describe("billing shared domain", () => {
         dailyAiUsed: -1,
       }),
     ).toBe(false);
+  });
+
+  it("validates AiUsageSummary strictly", () => {
+    expect(isAiUsageSummary({ used: 0, limit: 3, planTier: "free" })).toBe(
+      true,
+    );
+    expect(isAiUsageSummary({ used: 5, limit: 50, planTier: "plus" })).toBe(
+      true,
+    );
+    expect(isAiUsageSummary({ used: -1, limit: 3, planTier: "free" })).toBe(
+      false,
+    );
+    expect(isAiUsageSummary({ used: 1, limit: 0, planTier: "free" })).toBe(
+      false,
+    );
+    expect(isAiUsageSummary({ used: 1.5, limit: 3, planTier: "free" })).toBe(
+      false,
+    );
+    expect(isAiUsageSummary({ used: 1, limit: 3, planTier: "pro" })).toBe(
+      false,
+    );
+    expect(isAiUsageSummary(null)).toBe(false);
   });
 });

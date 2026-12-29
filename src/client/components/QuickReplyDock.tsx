@@ -26,6 +26,7 @@ interface QuickReplyDockProps {
   readonly copyStatus: CopyStatus;
   readonly onSelectOption: (option: QuickReplyOption) => void;
   readonly onGoBack: () => void;
+  readonly onJumpToStep?: (step: ChatStep) => void;
   readonly onCustomInputChange: (value: string) => void;
   readonly onCustomInputSubmit: (event: FormEvent<HTMLFormElement>) => void;
   readonly onCloseCustomInput: () => void;
@@ -68,6 +69,8 @@ function getOptionKey(option: QuickReplyOption): string {
     case "restart_role":
     case "back_to_roles":
       return option.kind;
+    case "followup_deliverable":
+      return `followup_deliverable-${option.followupId}`;
     default: {
       const exhaustiveCheck: never = option;
       return exhaustiveCheck;
@@ -148,6 +151,7 @@ export function QuickReplyDock({
   copyStatus,
   onSelectOption,
   onGoBack,
+  onJumpToStep,
   onCustomInputChange,
   onCustomInputSubmit,
   onCloseCustomInput,
@@ -344,11 +348,23 @@ export function QuickReplyDock({
                     className="dock-summary-chips flex items-center gap-1.5 overflow-x-auto pr-4 pb-0.5"
                   >
                     {summaryChips.map((chip) => (
-                      <li
-                        key={chip.step}
-                        className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${theme.iconBg} ${theme.accentBadgeText}`}
-                      >
-                        {chip.label}
+                      <li key={chip.step} className="shrink-0">
+                        {onJumpToStep ? (
+                          <button
+                            type="button"
+                            onClick={() => onJumpToStep(chip.step)}
+                            aria-label={`${chip.label}（タップして選び直す）`}
+                            className={`inline-flex min-h-8 items-center gap-1 whitespace-nowrap rounded-full border border-transparent px-2.5 py-1 text-xs font-medium transition-colors hover:border-slate-300 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 ${theme.focusOutline} ${theme.iconBg} ${theme.accentBadgeText}`}
+                          >
+                            <span>{chip.label}</span>
+                          </button>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${theme.iconBg} ${theme.accentBadgeText}`}
+                          >
+                            {chip.label}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>

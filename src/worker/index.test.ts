@@ -1630,6 +1630,14 @@ describe("Worker API", () => {
       { ...env, GEMINI_API_KEY: "test-gemini-key" },
     );
     expect(failedAiRes.status).toBe(200);
+    const refundedBody = (await failedAiRes.json()) as {
+      aiUsage?: { used: number; limit: number; planTier: string };
+    };
+    expect(refundedBody.aiUsage).toEqual({
+      used: 0,
+      limit: 3,
+      planTier: "free",
+    });
     expect(await getDailyUsageCount(db, refundBucket)).toBe(0);
     fetchFailSpy.mockRestore();
 
@@ -1663,10 +1671,16 @@ describe("Worker API", () => {
     const quotaBody = (await quotaRes.json()) as {
       mode: string;
       quotaExceeded?: boolean;
+      aiUsage?: { used: number; limit: number; planTier: string };
       note: { safetyNotice: string };
     };
     expect(quotaBody.mode).toBe("rule_based");
     expect(quotaBody.quotaExceeded).toBe(true);
+    expect(quotaBody.aiUsage).toEqual({
+      used: 3,
+      limit: 3,
+      planTier: "free",
+    });
     expect(quotaBody.note.safetyNotice).toContain("0120-279-338");
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

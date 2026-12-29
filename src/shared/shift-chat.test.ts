@@ -24,12 +24,15 @@ import {
   getLatestDeliverable,
   getQuickReplies,
   goBackOneStep,
+  jumpToIntakeStep,
   openCustomInput,
   resolveInitialRoleFromSearch,
+  showSampleDeliverable,
   submitCustomInput,
   validateCustomChatInput,
 } from "./shift-chat.ts";
-import { SHIFT_ROLES, type ShiftRole } from "./shifts.ts";
+import { buildSampleDeliverable } from "./shift-samples.ts";
+import { SHIFT_ROLES, type ShiftRole, getShiftQuickMeta } from "./shifts.ts";
 import { buildRuleBasedWhylyTutorPlan } from "./whyly-tutor.ts";
 
 const ALL_CATEGORIES: readonly RunnerCategory[] = [
@@ -761,5 +764,162 @@ describe("shift-chat unified state machine", () => {
       "whyly-tutor",
     );
     expect(comingSoonState.step).toBe("coming_soon");
+  });
+
+  it("jumps directly back to an earlier answered intake step without touching prior messages", () => {
+    let state = createInitialChatState(SHIFT_ROLES, "running-coach");
+    state = applyQuickReply(
+      state,
+      { kind: "set_category", label: "市民ランナー", value: "citizen" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      { kind: "set_distance", label: "10km", value: "10km" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      { kind: "set_level", label: "10km 50〜55分", value: "10km 50〜55分" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      { kind: "set_sessions", label: "週4回", value: 4 },
+      SHIFT_ROLES,
+    ).state;
+    expect(state.step).toBe("ask_fatigue");
+
+    // Jumping to same or future step is a safe no-op.
+    expect(jumpToIntakeStep(state, "ask_fatigue")).toBe(state);
+    expect(jumpToIntakeStep(state, "ask_note")).toBe(state);
+    expect(jumpToIntakeStep(state, "ask_tutor_grade")).toBe(state);
+
+    // Jump straight from Q5 (ask_fatigue) back to Q2 (ask_distance).
+    const jumped = jumpToIntakeStep(state, "ask_distance");
+    expect(jumped.step).toBe("ask_distance");
+    expect(jumped.isCustomInputOpen).toBe(false);
+    expect(getIntakeSummaryChips(jumped)).toEqual([
+      { step: "ask_category", label: "市民ランナー" },
+    ]);
+    expect(jumped.messages.at(-2)?.sender).toBe("user");
+    expect(jumped.messages.at(-2)).toMatchObject({ text: "市民ランナー" });
+  });
+
+  it("shows a sample deliverable with zero adjustment/follow-up, and returns restart CTA", () => {
+    const initial = createInitialChatState(SHIFT_ROLES);
+    const sample = buildSampleDeliverable("running-coach");
+    expect(sample.isSample).toBe(true);
+    expect(sample.roleId).toBe("running-coach");
+    expect(getShiftQuickMeta("running-coach").questionCount).toBe(6);
+    expect(getShiftQuickMeta("automation-engineer").questionCount).toBe(7);
+
+    const previewed = showSampleDeliverable(initial, sample);
+    expect(previewed.step).toBe("delivered");
+    expect(previewed.selectedRoleId).toBe("running-coach");
+    expect(previewed.pendingEffect).toBeNull();
+
+    const replies = getQuickReplies(previewed, SHIFT_ROLES, "idle");
+    expect(replies.some((r) => r.kind === "adjust_deliverable")).toBe(false);
+    expect(replies.some((r) => r.kind === "followup_deliverable")).toBe(false);
+    expect(replies.some((r) => r.kind === "restart_role")).toBe(true);
+    expect(replies.some((r) => r.kind === "back_to_roles")).toBe(true);
+
+    const restartBtn = replies.find((r) => r.kind === "restart_role");
+    expect(restartBtn?.label).toBe("この役割で自分用に相談する");
+    if (restartBtn) {
+      const restarted = applyQuickReply(previewed, restartBtn, SHIFT_ROLES);
+      expect(restarted.state.messages.at(-2)).toMatchObject({
+        sender: "user",
+        text: "この役割で自分用に相談する",
+      });
+    }
+  });
+
+  it("offers one-tap follow-up options per shift, avoids duplicates, respects max length, and hides them on high distress", () => {
+    let state = createInitialChatState(SHIFT_ROLES, "running-coach");
+    state = {
+      ...state,
+      step: "generating",
+      pendingEffect: {
+        kind: "running-coach",
+        request: { ...DEFAULT_RUNNING_COACH_REQUEST, note: "🏃".repeat(145) },
+      },
+    };
+    state = completeGeneration(state, {
+      roleId: "running-coach",
+      request: { ...DEFAULT_RUNNING_COACH_REQUEST, note: "🏃".repeat(145) },
+      response: {
+        plan: buildRuleBasedRunningPlan(DEFAULT_RUNNING_COACH_REQUEST),
+        mode: "rule_based",
+        generatedAt: "2026-12-29T00:00:00.000Z",
+      },
+    });
+
+    const replies = getQuickReplies(state, SHIFT_ROLES, "idle");
+    const followup = replies.find((r) => r.kind === "followup_deliverable");
+    expect(followup).toBeDefined();
+    if (!followup || followup.kind !== "followup_deliverable") return;
+
+    const transition = applyQuickReply(state, followup, SHIFT_ROLES);
+    expect(transition.effect.kind).toBe("generate");
+    if (transition.effect.kind === "generate") {
+      expect(transition.effect.payload.kind).toBe("running-coach");
+      expect(transition.effect.payload.request.note.length).toBeLessThanOrEqual(
+        300,
+      );
+      const afterSecond = completeGeneration(transition.state, {
+        roleId: "running-coach",
+        request: transition.effect.payload
+          .request as typeof DEFAULT_RUNNING_COACH_REQUEST,
+        response: {
+          plan: buildRuleBasedRunningPlan(DEFAULT_RUNNING_COACH_REQUEST),
+          mode: "rule_based",
+          generatedAt: "2026-12-29T00:01:00.000Z",
+        },
+      });
+      const secondReplies = getQuickReplies(afterSecond, SHIFT_ROLES, "idle");
+      expect(
+        secondReplies.some(
+          (r) =>
+            r.kind === "followup_deliverable" &&
+            r.followupId === followup.followupId,
+        ),
+      ).toBe(false);
+    }
+
+    // High-distress life-counselor must hide follow-up options completely.
+    const distressedReq = {
+      topic: "burnout" as const,
+      emotionalLoad: "exhausted" as const,
+      currentWorry: "限界に近い",
+      goal: "just_listen" as const,
+      tone: "gentle_empathy" as const,
+      note: "",
+    };
+    const distressedState = completeGeneration(
+      {
+        ...createInitialChatState(SHIFT_ROLES, "life-counselor"),
+        step: "generating",
+        pendingEffect: { kind: "life-counselor", request: distressedReq },
+      },
+      {
+        roleId: "life-counselor",
+        request: distressedReq,
+        response: {
+          note: buildRuleBasedLifeCounselorNote(distressedReq),
+          mode: "rule_based",
+          generatedAt: "2026-12-29T00:00:00.000Z",
+        },
+      },
+    );
+    const distressedReplies = getQuickReplies(
+      distressedState,
+      SHIFT_ROLES,
+      "idle",
+    );
+    expect(
+      distressedReplies.some((r) => r.kind === "followup_deliverable"),
+    ).toBe(false);
   });
 });

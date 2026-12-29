@@ -17,6 +17,7 @@ import {
   buildRuleBasedLifeCounselorNote,
 } from "../shared/life-counselor.ts";
 import {
+  DEFAULT_RUNNING_COACH_REQUEST,
   type RunningCoachRequest,
   buildRuleBasedRunningPlan,
 } from "../shared/running-coach.ts";
@@ -1617,8 +1618,81 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       ).toBeInTheDocument();
     });
     expect(
-      screen.queryByRole("complementary", { name: "ほかのシフトも試す" }),
+      screen.queryByRole("complementary", { name: "ほかの役割も試す" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("supports chip jump-back, zero-fetch sample preview, one-tap follow-up, and aiUsage remaining badge", async () => {
+    const tracked: ClientTelemetryEvent[] = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          plan: buildRuleBasedRunningPlan(DEFAULT_RUNNING_COACH_REQUEST),
+          mode: "ai",
+          generatedAt: "2026-12-29T00:00:00.000Z",
+          aiUsage: { used: 2, limit: 3, planTier: "free" },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    render(<App onTrackEvent={(event) => tracked.push(event)} />);
+
+    // Welcome shows free/duration meta and zero-fetch sample preview.
+    expect(screen.getAllByText(/無料・約1分/).length).toBeGreaterThanOrEqual(4);
+    fireEvent.click(screen.getByRole("button", { name: /サンプルを1つ見る/ }));
+    expect(
+      screen.getByText("サンプル表示（AI作成回数は使いません）"),
+    ).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Start real consultation from sample CTA, then jump straight back via summary chip.
+    fireEvent.click(
+      screen.getByRole("button", { name: "この役割で自分用に相談する" }),
+    );
+    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
+    fireEvent.click(screen.getByRole("button", { name: "10km" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "10km 42〜48分（キロ4分15秒〜4分50秒）",
+      }),
+    );
+    expect(screen.getByText("質問 4 / 6")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "10km（タップして選び直す）" }),
+    );
+    expect(screen.getByText("質問 2 / 6")).toBeInTheDocument();
+    expect(tracked).toContainEqual(
+      expect.objectContaining({ event: "step_back", step: "ask_sessions" }),
+    );
+
+    // Complete intake and verify aiUsage badge + follow-up chip.
+    fireEvent.click(screen.getByRole("button", { name: "5000m" }));
+    fireEvent.click(screen.getByRole("button", { name: "5000m 20分〜23分" }));
+    fireEvent.click(screen.getByRole("button", { name: "週4回" }));
+    fireEvent.click(screen.getByRole("button", { name: "余裕あり" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("本日の AI 作成: あと 1 回（2 / 3 回）"),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "忙しい日の短縮版にする" }),
+    );
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+    const secondBody = JSON.parse(
+      String(fetchSpy.mock.calls[1]?.[1]?.body),
+    ) as { note: string };
+    expect(secondBody.note).toContain("短縮版");
   });
 
   it("lets HistoryDrawer start a fresh consultation for a saved shift even from mid-intake", async () => {

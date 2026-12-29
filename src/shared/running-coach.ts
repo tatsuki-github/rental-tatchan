@@ -1,3 +1,4 @@
+import type { AiUsageSummary } from "./billing.ts";
 import type { AppliedPrinciple } from "./knowledge-context.ts";
 
 export type RunnerCategory = "middle_school" | "high_school" | "citizen";
@@ -46,6 +47,7 @@ export interface RunningCoachResponse {
   readonly generatedAt: string;
   readonly appliedPrinciples?: readonly AppliedPrinciple[];
   readonly quotaExceeded?: boolean;
+  readonly aiUsage?: AiUsageSummary;
 }
 
 export type ValidationResult<T> =

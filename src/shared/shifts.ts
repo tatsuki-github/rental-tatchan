@@ -115,6 +115,22 @@ export function countShiftsByStatus(
   };
 }
 
+export interface ShiftQuickMeta {
+  readonly durationLabel: string;
+  readonly questionCount: number;
+}
+
+export const SHIFT_QUICK_META: Readonly<Record<ShiftRoleId, ShiftQuickMeta>> = {
+  "running-coach": { durationLabel: "無料・約1分", questionCount: 6 },
+  "whyly-tutor": { durationLabel: "無料・約1分", questionCount: 6 },
+  "automation-engineer": { durationLabel: "無料・約1分", questionCount: 7 },
+  "life-counselor": { durationLabel: "無料・約1分", questionCount: 6 },
+};
+
+export function getShiftQuickMeta(roleId: ShiftRoleId): ShiftQuickMeta {
+  return SHIFT_QUICK_META[roleId];
+}
+
 export function findShiftRoleById(
   roles: readonly ShiftRole[],
   id: ShiftRoleId | null,

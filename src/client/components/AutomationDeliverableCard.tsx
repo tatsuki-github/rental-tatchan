@@ -12,6 +12,7 @@ interface AutomationDeliverableCardProps {
   readonly onRequestDirect?: () => void;
   readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
+  readonly isSample?: boolean;
 }
 
 export function AutomationDeliverableCard({
@@ -23,6 +24,7 @@ export function AutomationDeliverableCard({
   onRequestDirect,
   onTrackShare,
   onOpenPricing,
+  isSample = false,
 }: AutomationDeliverableCardProps) {
   const { blueprint } = response;
   const theme = getShiftTheme("automation-engineer");
@@ -38,7 +40,9 @@ export function AutomationDeliverableCard({
       onPrint={onPrint}
       onRequestDirect={onRequestDirect}
       onTrackShare={onTrackShare}
+      isSample={isSample}
       quotaExceeded={response.quotaExceeded}
+      aiUsage={response.aiUsage}
       onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}
       headline={

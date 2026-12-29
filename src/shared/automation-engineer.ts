@@ -1,3 +1,4 @@
+import type { AiUsageSummary } from "./billing.ts";
 import type { AppliedPrinciple } from "./knowledge-context.ts";
 import {
   type CoachGenerationMode,
@@ -63,6 +64,7 @@ export interface AutomationEngineerResponse {
   readonly generatedAt: string;
   readonly appliedPrinciples?: readonly AppliedPrinciple[];
   readonly quotaExceeded?: boolean;
+  readonly aiUsage?: AiUsageSummary;
 }
 
 export interface AutomationSimplerAdjustment {

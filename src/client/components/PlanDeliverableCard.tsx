@@ -53,6 +53,7 @@ interface PlanDeliverableCardProps {
   readonly onRequestDirect?: () => void;
   readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
+  readonly isSample?: boolean;
 }
 
 export function PlanDeliverableCard({
@@ -65,6 +66,7 @@ export function PlanDeliverableCard({
   onRequestDirect,
   onTrackShare,
   onOpenPricing,
+  isSample = false,
 }: PlanDeliverableCardProps) {
   return (
     <DeliverableCardShell
@@ -77,7 +79,9 @@ export function PlanDeliverableCard({
       onPrint={onPrint}
       onRequestDirect={onRequestDirect}
       onTrackShare={onTrackShare}
+      isSample={isSample}
       quotaExceeded={response.quotaExceeded}
+      aiUsage={response.aiUsage}
       onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}
       extraActions={

@@ -134,22 +134,26 @@ export type ChatDeliverable =
       readonly request: RunningCoachRequest;
       readonly response: RunningCoachResponse;
       readonly restoredFromHistory?: true;
+      readonly isSample?: true;
     }
   | {
       readonly roleId: "whyly-tutor";
       readonly request: WhylyTutorRequest;
       readonly response: WhylyTutorResponse;
+      readonly isSample?: true;
     }
   | {
       readonly roleId: "automation-engineer";
       readonly request: AutomationEngineerRequest;
       readonly response: AutomationEngineerResponse;
       readonly restoredFromHistory?: true;
+      readonly isSample?: true;
     }
   | {
       readonly roleId: "life-counselor";
       readonly request: LifeCounselorRequest;
       readonly response: LifeCounselorResponse;
+      readonly isSample?: true;
     };
 
 export interface DeliverableChatMessage {
@@ -335,6 +339,11 @@ export type QuickReplyOption =
   | { readonly kind: "retry"; readonly label: string }
   | { readonly kind: "copy_deliverable"; readonly label: string }
   | { readonly kind: "adjust_deliverable"; readonly label: string }
+  | {
+      readonly kind: "followup_deliverable";
+      readonly followupId: string;
+      readonly label: string;
+    }
   | { readonly kind: "restart_role"; readonly label: string }
   | { readonly kind: "back_to_roles"; readonly label: string };
 
@@ -1289,12 +1298,236 @@ export function buildAdjustmentForDeliverable(
   }
 }
 
+interface FollowUpOptionSpec {
+  readonly id: string;
+  readonly label: string;
+  readonly note: string;
+  readonly coachIntro: string;
+}
+
+const FOLLOWUP_SPECS: Readonly<
+  Record<ShiftRoleId, readonly FollowUpOptionSpec[]>
+> = {
+  "running-coach": [
+    {
+      id: "rc-short",
+      label: "忙しい日の短縮版にする",
+      note: "忙しい日でも続けられる20〜30分の短縮版を中心に組んでください。",
+      coachIntro:
+        "わかりました。忙しい日でも続けやすい20〜30分の短縮版を中心に組み直しました。",
+    },
+    {
+      id: "rc-raceday",
+      label: "当日のアップ・補給も知りたい",
+      note: "練習やレース当日のアップ・補給・終わりのケアも添えてください。",
+      coachIntro:
+        "わかりました。当日のウォームアップ・補給・終わりのケアもあわせてまとめました。",
+    },
+  ],
+  "whyly-tutor": [
+    {
+      id: "wt-analogy",
+      label: "たとえ話を増やす",
+      note: "身近なたとえ話を多めにして、スッと入る言い方にしてください。",
+      coachIntro:
+        "わかりました。身近なたとえ話を多めにして、イメージしやすく言い換えました。",
+    },
+    {
+      id: "wt-checklist",
+      label: "テスト前の確認リストにする",
+      note: "テスト前に5分で見直せる確認リストも最後に添えてください。",
+      coachIntro:
+        "わかりました。テスト前に5分で見直せる確認リストを添えてまとめました。",
+    },
+  ],
+  "automation-engineer": [
+    {
+      id: "ae-handoff",
+      label: "引き継ぎ用の1分メモを作る",
+      note: "ITが苦手な人へ1分で説明して引き継げる手順メモを重点的に書いてください。",
+      coachIntro:
+        "わかりました。はじめての人へ1分で引き継げる手順メモを中心にまとめました。",
+    },
+    {
+      id: "ae-checklist",
+      label: "失敗しない確認リストにする",
+      note: "導入前後に確認すべき注意点と、うまくいかない時の戻し方を添えてください。",
+      coachIntro:
+        "わかりました。導入前後の注意点とうまくいかない時の戻し方を添えて整理しました。",
+    },
+  ],
+  "life-counselor": [
+    {
+      id: "lc-one-step",
+      label: "明日までの1つだけに絞る",
+      note: "あれこれ広げず、明日までに無理なく試せる1つだけに絞ってください。",
+      coachIntro:
+        "わかりました。広げすぎず、明日までに無理なく試せる1つだけに絞りました。",
+    },
+    {
+      id: "lc-opener",
+      label: "誰かに話す切り出し方を作る",
+      note: "信頼できる人に気持ちを伝えるときの、やわらかい最初の一言案も添えてください。",
+      coachIntro:
+        "わかりました。信頼できる人へ無理なく話しかける最初の一言案も添えました。",
+    },
+  ],
+};
+
+function trimToUtf16Limit(raw: string, maxLength: number): string {
+  if (raw.length <= maxLength) {
+    return raw;
+  }
+  const codePoints = Array.from(raw);
+  while (codePoints.length > 0 && codePoints.join("").length > maxLength) {
+    codePoints.pop();
+  }
+  return codePoints.join("");
+}
+
+function mergeBoundedNote(
+  existing: string,
+  addition: string,
+  maxLength: number,
+): string {
+  const safeAddition = trimToUtf16Limit(addition, maxLength);
+  const trimmedExisting = existing.trim();
+  if (trimmedExisting.length === 0) {
+    return safeAddition;
+  }
+  if (trimmedExisting.includes(safeAddition)) {
+    return trimToUtf16Limit(trimmedExisting, maxLength);
+  }
+  if (safeAddition.length >= maxLength) {
+    return safeAddition;
+  }
+  const codePoints = Array.from(trimmedExisting);
+  while (codePoints.length > 0) {
+    const candidateKept = codePoints.join("").trimEnd();
+    const combined =
+      candidateKept.length > 0
+        ? `${candidateKept}\n${safeAddition}`
+        : safeAddition;
+    if (combined.length <= maxLength) {
+      return combined;
+    }
+    codePoints.pop();
+  }
+  return safeAddition;
+}
+
+function getPendingNoteAndMaxLength(pending: ShiftGenerateEffect): {
+  readonly note: string;
+  readonly maxLength: number;
+} {
+  switch (pending.kind) {
+    case "running-coach":
+      return { note: pending.request.note, maxLength: MAX_NOTE_LENGTH };
+    case "whyly-tutor":
+      return { note: pending.request.note, maxLength: MAX_TUTOR_NOTE_LENGTH };
+    case "automation-engineer":
+      return {
+        note: pending.request.note,
+        maxLength: MAX_AUTOMATION_NOTE_LENGTH,
+      };
+    case "life-counselor":
+      return { note: pending.request.note, maxLength: MAX_LIFE_NOTE_LENGTH };
+  }
+}
+
+export function getFollowUpOptions(
+  pending: ShiftGenerateEffect,
+): readonly FollowUpOptionSpec[] {
+  if (
+    pending.kind === "life-counselor" &&
+    isHighDistressContext(pending.request)
+  ) {
+    return [];
+  }
+  const { note } = getPendingNoteAndMaxLength(pending);
+  return FOLLOWUP_SPECS[pending.kind].filter(
+    (spec) => !note.includes(spec.note),
+  );
+}
+
+export function buildFollowUpPlan(
+  pending: ShiftGenerateEffect,
+  followupId: string,
+): AdjustmentPlan | null {
+  const spec = getFollowUpOptions(pending).find(
+    (item) => item.id === followupId,
+  );
+  if (!spec) {
+    return null;
+  }
+  const { maxLength } = getPendingNoteAndMaxLength(pending);
+  switch (pending.kind) {
+    case "running-coach":
+      return {
+        nextEffect: {
+          kind: "running-coach",
+          request: {
+            ...pending.request,
+            note: mergeBoundedNote(pending.request.note, spec.note, maxLength),
+          },
+        },
+        userLabel: spec.label,
+        coachIntro: spec.coachIntro,
+      };
+    case "whyly-tutor":
+      return {
+        nextEffect: {
+          kind: "whyly-tutor",
+          request: {
+            ...pending.request,
+            ...(spec.id === "wt-analogy"
+              ? { explanationStyle: "gentle_analogy" as const }
+              : {}),
+            note: mergeBoundedNote(pending.request.note, spec.note, maxLength),
+          },
+        },
+        userLabel: spec.label,
+        coachIntro: spec.coachIntro,
+      };
+    case "automation-engineer":
+      return {
+        nextEffect: {
+          kind: "automation-engineer",
+          request: {
+            ...pending.request,
+            note: mergeBoundedNote(pending.request.note, spec.note, maxLength),
+          },
+        },
+        userLabel: spec.label,
+        coachIntro: spec.coachIntro,
+      };
+    case "life-counselor":
+      return {
+        nextEffect: {
+          kind: "life-counselor",
+          request: {
+            ...pending.request,
+            ...(spec.id === "lc-one-step"
+              ? { goal: "tiny_step" as const }
+              : {}),
+            note: mergeBoundedNote(pending.request.note, spec.note, maxLength),
+          },
+        },
+        userLabel: spec.label,
+        coachIntro: spec.coachIntro,
+      };
+  }
+}
+
 export function getActivePendingEffect(
   state: ChatState,
 ): ShiftGenerateEffect | null {
   const latest = getLatestDeliverable(state.messages);
   if (latest) {
     const d = latest.deliverable;
+    if (d.isSample) {
+      return null;
+    }
     if (
       (d.roleId === "running-coach" || d.roleId === "automation-engineer") &&
       d.restoredFromHistory
@@ -1580,10 +1813,13 @@ export function getQuickReplies(
         { kind: "back_to_roles", label: "別のたっちゃんを選ぶ" },
       ];
     case "delivered": {
+      const latest = getLatestDeliverable(state.messages);
+      const isSample = latest?.deliverable.isSample === true;
       const pending = getActivePendingEffect(state);
       const adjustment = pending
         ? buildAdjustmentForDeliverable(pending)
         : null;
+      const followUps = pending ? getFollowUpOptions(pending) : [];
       return [
         {
           kind: "copy_deliverable",
@@ -1597,7 +1833,19 @@ export function getQuickReplies(
               },
             ]
           : []),
-        { kind: "restart_role", label: getRestartLabel(state.selectedRoleId) },
+        ...followUps.map(
+          (spec): QuickReplyOption => ({
+            kind: "followup_deliverable",
+            followupId: spec.id,
+            label: spec.label,
+          }),
+        ),
+        {
+          kind: "restart_role",
+          label: isSample
+            ? "この役割で自分用に相談する"
+            : getRestartLabel(state.selectedRoleId),
+        },
         { kind: "back_to_roles", label: "別のたっちゃんを選ぶ" },
       ];
     }
@@ -1642,6 +1890,34 @@ export function closeCustomInput(state: ChatState): ChatState {
     return state;
   }
   return { ...state, isCustomInputOpen: false };
+}
+
+export function jumpToIntakeStep(
+  state: ChatState,
+  targetStep: ChatStep,
+): ChatState {
+  for (const group of STEP_GROUPS) {
+    const currentIndex = group.indexOf(state.step);
+    const targetIndex = group.indexOf(targetStep);
+    if (
+      currentIndex === -1 ||
+      targetIndex === -1 ||
+      targetIndex >= currentIndex
+    ) {
+      continue;
+    }
+    let next = state;
+    const stepsBack = currentIndex - targetIndex;
+    for (let i = 0; i < stepsBack; i += 1) {
+      const stepped = goBackOneStep(next);
+      if (stepped === next) {
+        return state;
+      }
+      next = stepped;
+    }
+    return next;
+  }
+  return state;
 }
 
 export function goBackOneStep(state: ChatState): ChatState {
@@ -2216,6 +2492,25 @@ export function applyQuickReply(
       );
     }
 
+    case "followup_deliverable": {
+      if (state.step !== "delivered") {
+        return { state, effect: { kind: "none" } };
+      }
+      const pending = getActivePendingEffect(state);
+      const plan = pending
+        ? buildFollowUpPlan(pending, option.followupId)
+        : null;
+      if (!plan) {
+        return { state, effect: { kind: "none" } };
+      }
+      return beginGenerate(
+        state,
+        plan.userLabel,
+        plan.nextEffect,
+        plan.coachIntro,
+      );
+    }
+
     case "restart_role": {
       if (
         (state.step !== "delivered" && state.step !== "error") ||
@@ -2223,10 +2518,15 @@ export function applyQuickReply(
       ) {
         return { state, effect: { kind: "none" } };
       }
+      const isSample =
+        state.step === "delivered" &&
+        getLatestDeliverable(state.messages)?.deliverable.isSample === true;
       return startRoleState(
         state,
         state.selectedRoleId,
-        getRestartLabel(state.selectedRoleId),
+        isSample
+          ? "この役割で自分用に相談する"
+          : getRestartLabel(state.selectedRoleId),
       );
     }
 
@@ -2461,6 +2761,36 @@ export function failGeneration(
     messages: appended.messages,
     nextMessageSeq: appended.nextSeq,
     lastError: normalized,
+    isCustomInputOpen: false,
+  };
+}
+
+export function showSampleDeliverable(
+  state: ChatState,
+  deliverable: ChatDeliverable,
+): ChatState {
+  const appended = appendMessages(state, [
+    {
+      sender: "coach",
+      kind: "text",
+      text: "たとえばこんな感じの回答が届きます（サンプル表示・AI作成回数は使いません）。",
+    },
+    {
+      sender: "coach",
+      kind: "deliverable",
+      deliverable: { ...deliverable, isSample: true },
+    },
+  ]);
+
+  return {
+    ...state,
+    step: "delivered",
+    selectedRoleId: deliverable.roleId,
+    messages: appended.messages,
+    nextMessageSeq: appended.nextSeq,
+    pendingEffect: null,
+    pendingIntroText: null,
+    lastError: [],
     isCustomInputOpen: false,
   };
 }

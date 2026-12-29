@@ -364,4 +364,34 @@ test.describe("rental-tatchan E2E", () => {
     });
     expect(headerOverflow).toBe(0);
   });
+
+  test("supports sample preview and direct summary chip jump-back at 390px mobile", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    await expect(page.getByText(/無料・約1分/).first()).toBeVisible();
+    await page.getByRole("button", { name: /サンプルを1つ見る/ }).click();
+    await expect(
+      page.getByText("サンプル表示（AI作成回数は使いません）"),
+    ).toBeVisible();
+    await assertViewportContained(page);
+
+    await page
+      .getByRole("button", { name: "この役割で自分用に相談する" })
+      .click();
+    await page.getByRole("button", { name: "市民ランナー" }).click();
+    await page.getByRole("button", { name: "10km" }).click();
+    await page
+      .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
+      .click();
+    await expect(page.getByText("質問 4 / 6")).toBeVisible();
+
+    await page
+      .getByRole("button", { name: "10km（タップして選び直す）" })
+      .click();
+    await expect(page.getByText("質問 2 / 6")).toBeVisible();
+    await assertViewportContained(page);
+  });
 });

@@ -129,6 +129,29 @@ export function isPlanTier(value: unknown): value is PlanTier {
   return value === "free" || value === "plus";
 }
 
+export interface AiUsageSummary {
+  readonly used: number;
+  readonly limit: number;
+  readonly planTier: PlanTier;
+}
+
+export function isAiUsageSummary(value: unknown): value is AiUsageSummary {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.used === "number" &&
+    Number.isInteger(value.used) &&
+    Number.isFinite(value.used) &&
+    value.used >= 0 &&
+    typeof value.limit === "number" &&
+    Number.isInteger(value.limit) &&
+    Number.isFinite(value.limit) &&
+    value.limit > 0 &&
+    isPlanTier(value.planTier)
+  );
+}
+
 export interface SubscriptionSummaryDto {
   readonly configured: boolean;
   readonly syncConfigured: boolean;

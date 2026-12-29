@@ -8,6 +8,7 @@ import {
   validateAutomationEngineerRequest,
 } from "../shared/automation-engineer.ts";
 import {
+  type AiUsageSummary,
   DEFAULT_SUBSCRIPTION_SUMMARY,
   type PlanTier,
   type SubscriptionSummaryDto,
@@ -766,6 +767,7 @@ function createShiftHandler<TReq, TResult, TRes>(
     let cacheStatus: CacheStatus = "bypass";
     let degradedReason: DegradedReason | undefined;
     let quotaExceeded = false;
+    let aiUsage: AiUsageSummary | undefined;
 
     if (apiKey) {
       // Only preset-only requests with empty free-text notes are eligible for shared caching/coalescing.
@@ -838,6 +840,11 @@ function createShiftHandler<TReq, TResult, TRes>(
           } else {
             reservedQuotaBucketKey = bucketKey;
           }
+          aiUsage = {
+            used: usage.count,
+            limit: dailyLimit,
+            planTier,
+          };
         } catch (err: unknown) {
           console.warn(
             JSON.stringify({
@@ -1007,9 +1014,18 @@ function createShiftHandler<TReq, TResult, TRes>(
             cacheStatus === "hit_memory" ||
             cacheStatus === "coalesced")
         ) {
+          let released = true;
           await releaseDailyUsage(c.env.DB, reservedQuotaBucketKey).catch(
-            () => undefined,
+            () => {
+              released = false;
+            },
           );
+          if (released && aiUsage !== undefined) {
+            aiUsage = {
+              ...aiUsage,
+              used: Math.max(0, aiUsage.used - 1),
+            };
+          }
         }
       }
     }
@@ -1062,6 +1078,7 @@ function createShiftHandler<TReq, TResult, TRes>(
         ...config.buildResponse(finalResult, mode, new Date().toISOString()),
         ...(appliedPrinciples.length > 0 ? { appliedPrinciples } : {}),
         ...(quotaExceeded ? { quotaExceeded: true } : {}),
+        ...(aiUsage !== undefined ? { aiUsage } : {}),
       },
       200,
     );

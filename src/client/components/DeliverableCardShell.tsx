@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import type { AiUsageSummary } from "../../shared/billing.ts";
 import type { AppliedPrinciple } from "../../shared/knowledge-context.ts";
 import {
   buildLineShareUrl,
@@ -41,7 +42,9 @@ interface DeliverableCardShellProps {
   readonly onRequestDirect?: () => void;
   readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly showShare?: boolean;
+  readonly isSample?: boolean;
   readonly quotaExceeded?: boolean;
+  readonly aiUsage?: AiUsageSummary;
   readonly onOpenPricing?: () => void;
   readonly extraActions?: ReactNode;
   readonly appliedPrinciples?: readonly AppliedPrinciple[];
@@ -61,7 +64,9 @@ export function DeliverableCardShell({
   onRequestDirect,
   onTrackShare,
   showShare,
+  isSample = false,
   quotaExceeded = false,
+  aiUsage,
   onOpenPricing,
   extraActions,
   appliedPrinciples,
@@ -189,9 +194,11 @@ export function DeliverableCardShell({
             <span
               className={`max-w-full rounded-full border bg-white/90 px-2.5 py-0.5 text-xs font-medium ${theme.accentBadgeBorder} ${theme.accentBadgeText}`}
             >
-              {mode === "ai"
-                ? "AI生成（たっちゃん監修）"
-                : "基本パターンで作成"}
+              {isSample
+                ? "サンプル表示（AI作成回数は使いません）"
+                : mode === "ai"
+                  ? "AI生成（たっちゃん監修）"
+                  : "基本パターンで作成"}
             </span>
           </div>
 
@@ -392,6 +399,27 @@ export function DeliverableCardShell({
               料金プランを見る
             </button>
           )}
+        </div>
+      )}
+
+      {!isSample && !quotaExceeded && aiUsage && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2 text-xs text-slate-600 print:hidden">
+          <span className="tabular-nums">
+            本日の AI 作成: あと {Math.max(0, aiUsage.limit - aiUsage.used)}{" "}
+            回（
+            {aiUsage.used} / {aiUsage.limit} 回）
+          </span>
+          {onOpenPricing &&
+            aiUsage.planTier === "free" &&
+            aiUsage.limit - aiUsage.used <= 1 && (
+              <button
+                type="button"
+                onClick={onOpenPricing}
+                className="min-h-11 shrink-0 rounded-full border border-slate-300 bg-white px-3.5 py-1 font-semibold text-slate-800 hover:bg-slate-100"
+              >
+                料金プラン
+              </button>
+            )}
         </div>
       )}
 

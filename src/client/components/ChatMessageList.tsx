@@ -35,6 +35,7 @@ interface ChatMessageListProps {
   readonly copyFailedMessageId?: string | null;
   readonly printingMessageId?: string | null;
   readonly onSelectRole?: (roleId: ShiftRoleId, title: string) => void;
+  readonly onPreviewSample?: () => void;
   readonly onOpenGuide?: (trigger: HTMLButtonElement) => void;
   readonly onCopyDeliverable?: (message: DeliverableChatMessage) => void;
   readonly onPrintDeliverable?: (message: DeliverableChatMessage) => void;
@@ -77,6 +78,7 @@ function renderDeliverable(
       return (
         <PlanDeliverableCard
           response={deliverable.response}
+          isSample={deliverable.isSample === true}
           isCopied={isCopied}
           copyFailed={copyFailed}
           onCopy={onCopy}
@@ -91,6 +93,7 @@ function renderDeliverable(
       return (
         <TutorDeliverableCard
           response={deliverable.response}
+          isSample={deliverable.isSample === true}
           isCopied={isCopied}
           copyFailed={copyFailed}
           onCopy={onCopy}
@@ -104,6 +107,7 @@ function renderDeliverable(
       return (
         <AutomationDeliverableCard
           response={deliverable.response}
+          isSample={deliverable.isSample === true}
           isCopied={isCopied}
           copyFailed={copyFailed}
           onCopy={onCopy}
@@ -118,6 +122,7 @@ function renderDeliverable(
         <LifeCounselorDeliverableCard
           request={deliverable.request}
           response={deliverable.response}
+          isSample={deliverable.isSample === true}
           isCopied={isCopied}
           copyFailed={copyFailed}
           onCopy={onCopy}
@@ -144,6 +149,7 @@ export function ChatMessageList({
   copyFailedMessageId = null,
   printingMessageId = null,
   onSelectRole,
+  onPreviewSample,
   onOpenGuide,
   onCopyDeliverable,
   onPrintDeliverable,
@@ -420,7 +426,8 @@ export function ChatMessageList({
                       : undefined,
                     onOpenPricing,
                   )}
-                  {onRateHelpful &&
+                  {message.deliverable.isSample !== true &&
+                    onRateHelpful &&
                     onOpenFeedbackReasons &&
                     onCancelFeedbackReasons &&
                     onSubmitFeedbackReason && (
@@ -466,6 +473,7 @@ export function ChatMessageList({
               <WelcomeShiftGrid
                 roles={roles}
                 onSelectRole={onSelectRole}
+                onPreviewSample={onPreviewSample}
                 onOpenGuide={onOpenGuide}
                 onOpenDirectRequest={
                   onNavigate ? () => onNavigate("/request") : undefined

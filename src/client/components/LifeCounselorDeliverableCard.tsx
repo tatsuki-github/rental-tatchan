@@ -16,6 +16,7 @@ interface LifeCounselorDeliverableCardProps {
   readonly onRequestDirect?: () => void;
   readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
+  readonly isSample?: boolean;
 }
 
 export function LifeCounselorDeliverableCard({
@@ -28,6 +29,7 @@ export function LifeCounselorDeliverableCard({
   onRequestDirect,
   onTrackShare,
   onOpenPricing,
+  isSample = false,
 }: LifeCounselorDeliverableCardProps) {
   const { note } = response;
   const highDistress = isHighDistressContext(request);
@@ -43,7 +45,9 @@ export function LifeCounselorDeliverableCard({
       onPrint={onPrint}
       onRequestDirect={onRequestDirect}
       onTrackShare={onTrackShare}
+      isSample={isSample}
       quotaExceeded={response.quotaExceeded}
+      aiUsage={response.aiUsage}
       onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}
       spacious

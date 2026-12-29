@@ -13,6 +13,7 @@ import {
 import {
   DEFAULT_SUBSCRIPTION_SUMMARY,
   type SubscriptionSummaryDto,
+  isAiUsageSummary,
   isSubscriptionSummaryDto,
 } from "../shared/billing.ts";
 import {
@@ -36,6 +37,7 @@ import {
 } from "../shared/running-coach.ts";
 import {
   type ChatDeliverable,
+  type ChatStep,
   type CopyStatus,
   type DeliverableChatMessage,
   type QuickReplyOption,
@@ -54,8 +56,10 @@ import {
   getLatestDeliverable,
   getQuickReplies,
   goBackOneStep,
+  jumpToIntakeStep,
   resolveInitialRoleFromSearch,
   restoreSavedDeliverable,
+  showSampleDeliverable,
   submitCustomInput,
 } from "../shared/shift-chat.ts";
 import {
@@ -63,6 +67,7 @@ import {
   isNonEmptyString,
   isRecord,
 } from "../shared/shift-common.ts";
+import { buildSampleDeliverable } from "../shared/shift-samples.ts";
 import {
   SHIFT_ROLES,
   type ShiftRole,
@@ -197,12 +202,14 @@ function parseRunningCoachResponse(
     return null;
   }
   const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
+  const aiUsage = isAiUsageSummary(value.aiUsage) ? value.aiUsage : undefined;
   return {
     plan: value.plan,
     mode: value.mode,
     generatedAt: value.generatedAt,
     ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
     ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
+    ...(aiUsage !== undefined ? { aiUsage } : {}),
   };
 }
 
@@ -216,12 +223,14 @@ function parseWhylyTutorResponse(value: unknown): WhylyTutorResponse | null {
     return null;
   }
   const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
+  const aiUsage = isAiUsageSummary(value.aiUsage) ? value.aiUsage : undefined;
   return {
     plan: value.plan,
     mode: value.mode,
     generatedAt: value.generatedAt,
     ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
     ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
+    ...(aiUsage !== undefined ? { aiUsage } : {}),
   };
 }
 
@@ -237,12 +246,14 @@ function parseAutomationResponse(
     return null;
   }
   const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
+  const aiUsage = isAiUsageSummary(value.aiUsage) ? value.aiUsage : undefined;
   return {
     blueprint: value.blueprint,
     mode: value.mode,
     generatedAt: value.generatedAt,
     ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
     ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
+    ...(aiUsage !== undefined ? { aiUsage } : {}),
   };
 }
 
@@ -259,12 +270,14 @@ function parseLifeCounselorResponse(
     return null;
   }
   const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
+  const aiUsage = isAiUsageSummary(value.aiUsage) ? value.aiUsage : undefined;
   return {
     note: enforceSafetyNotice(value.note, request),
     mode: value.mode,
     generatedAt: value.generatedAt,
     ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
     ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
+    ...(aiUsage !== undefined ? { aiUsage } : {}),
   };
 }
 
@@ -798,6 +811,15 @@ export function App({
       }
 
       setChatState((prev) => completeGeneration(prev, deliverable));
+      if (deliverable.response.aiUsage !== undefined) {
+        const usage = deliverable.response.aiUsage;
+        setSubscription((prev) => ({
+          ...prev,
+          planTier: usage.planTier,
+          dailyAiUsed: usage.used,
+          dailyAiLimit: usage.limit,
+        }));
+      }
       if (historyStateRef.current.enabled) {
         const entry = createSavedHistoryEntry(deliverable, createSessionId());
         if (entry !== null) {
@@ -913,7 +935,8 @@ export function App({
         step: current.step,
       });
     } else if (
-      option.kind === "adjust_deliverable" &&
+      (option.kind === "adjust_deliverable" ||
+        option.kind === "followup_deliverable") &&
       didTransition &&
       transition.effect.kind !== "none" &&
       current.selectedRoleId !== null
@@ -950,6 +973,45 @@ export function App({
       roleId,
       label: title,
     });
+  };
+
+  const handlePreviewSample = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    inFlightRef.current = false;
+    copyTokenRef.current += 1;
+    const sample = buildSampleDeliverable("running-coach");
+    const next = showSampleDeliverable(stateRef.current, sample);
+    stateRef.current = next;
+    setChatState(next);
+    setCustomInput("");
+    setCustomError(null);
+    setCopiedMessageId(null);
+    setCopyFailedTarget(null);
+  };
+
+  const handleJumpToStep = (targetStep: ChatStep) => {
+    const prev = stateRef.current;
+    const next = jumpToIntakeStep(prev, targetStep);
+    if (next === prev) {
+      return;
+    }
+    stateRef.current = next;
+    setChatState(next);
+    setCustomInput("");
+    setCustomError(null);
+    copyTokenRef.current += 1;
+    setCopiedMessageId(null);
+    setCopyFailedTarget(null);
+    if (prev.selectedRoleId !== null) {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "step_back",
+        sessionId: getSessionId(),
+        roleId: prev.selectedRoleId,
+        step: prev.step,
+      });
+    }
   };
 
   const handleGoBack = () => {
@@ -1202,6 +1264,7 @@ export function App({
             }
             printingMessageId={printingMessageId}
             onSelectRole={handleSelectRoleFromWelcome}
+            onPreviewSample={handlePreviewSample}
             onOpenGuide={handleOpenGuide}
             onCopyDeliverable={(message) => {
               void handleCopyDeliverable(message, "card");
@@ -1240,6 +1303,7 @@ export function App({
             copyStatus={dockCopyStatus}
             onSelectOption={handleSelectOption}
             onGoBack={handleGoBack}
+            onJumpToStep={handleJumpToStep}
             onCustomInputChange={(value) => {
               setCustomInput(value);
               if (customError !== null) {

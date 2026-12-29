@@ -1,4 +1,8 @@
-import type { ShiftRole, ShiftRoleId } from "../../shared/shifts.ts";
+import {
+  type ShiftRole,
+  type ShiftRoleId,
+  getShiftQuickMeta,
+} from "../../shared/shifts.ts";
 import { getShiftTheme } from "../shift-theme.ts";
 import {
   ArrowRightIcon,
@@ -13,6 +17,7 @@ interface WelcomeShiftGridProps {
   readonly onSelectRole: (roleId: ShiftRoleId, title: string) => void;
   readonly onOpenGuide?: (trigger: HTMLButtonElement) => void;
   readonly onOpenDirectRequest?: () => void;
+  readonly onPreviewSample?: () => void;
 }
 
 export function WelcomeShiftGrid({
@@ -20,6 +25,7 @@ export function WelcomeShiftGrid({
   onSelectRole,
   onOpenGuide,
   onOpenDirectRequest,
+  onPreviewSample,
 }: WelcomeShiftGridProps) {
   if (roles.length === 0) {
     return null;
@@ -42,8 +48,18 @@ export function WelcomeShiftGrid({
           <p className="max-w-[65ch] text-sm leading-relaxed text-slate-600">
             気になる役割を選ぶと、質問に沿ってタップ中心で整理できます。長い入力はほとんど要りません。
           </p>
-          {(onOpenGuide || onOpenDirectRequest) && (
+          {(onOpenGuide || onOpenDirectRequest || onPreviewSample) && (
             <div className="flex flex-wrap gap-2">
+              {onPreviewSample && (
+                <button
+                  type="button"
+                  onClick={onPreviewSample}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                >
+                  <span>サンプルを1つ見る</span>
+                  <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                </button>
+              )}
               {onOpenGuide && (
                 <button
                   type="button"
@@ -74,6 +90,7 @@ export function WelcomeShiftGrid({
           const isAvailable = role.status === "available";
           const theme = getShiftTheme(role.id);
           const badgeLabel = isAvailable ? "出勤可能" : "準備中";
+          const quickMeta = getShiftQuickMeta(role.id);
 
           return (
             <article
@@ -143,12 +160,21 @@ export function WelcomeShiftGrid({
                 ))}
               </ul>
 
-              <div className="mt-auto flex w-full items-center justify-between pt-3.5 text-xs font-semibold">
-                <span
-                  className={isAvailable ? theme.accentText : "text-amber-900"}
-                >
-                  {isAvailable ? "この役割で相談する" : "予定内容を見る"}
-                </span>
+              <div className="mt-auto flex w-full items-center justify-between gap-2 pt-3.5 text-xs font-semibold">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span
+                    className={
+                      isAvailable ? theme.accentText : "text-amber-900"
+                    }
+                  >
+                    {isAvailable ? "この役割で相談する" : "予定内容を見る"}
+                  </span>
+                  {isAvailable && (
+                    <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600">
+                      {quickMeta.durationLabel}・{quickMeta.questionCount}問
+                    </span>
+                  )}
+                </div>
                 <ArrowRightIcon
                   className={`h-4 w-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none ${
                     isAvailable ? theme.iconText : "text-amber-800"

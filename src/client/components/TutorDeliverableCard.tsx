@@ -13,6 +13,7 @@ interface TutorDeliverableCardProps {
   readonly onRequestDirect?: () => void;
   readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
+  readonly isSample?: boolean;
 }
 
 export function TutorDeliverableCard({
@@ -24,6 +25,7 @@ export function TutorDeliverableCard({
   onRequestDirect,
   onTrackShare,
   onOpenPricing,
+  isSample = false,
 }: TutorDeliverableCardProps) {
   const { plan } = response;
   const theme = getShiftTheme("whyly-tutor");
@@ -39,7 +41,9 @@ export function TutorDeliverableCard({
       onPrint={onPrint}
       onRequestDirect={onRequestDirect}
       onTrackShare={onTrackShare}
+      isSample={isSample}
       quotaExceeded={response.quotaExceeded}
+      aiUsage={response.aiUsage}
       onOpenPricing={onOpenPricing}
       appliedPrinciples={response.appliedPrinciples}
       headline={
