@@ -127,6 +127,22 @@ export const GOLDEN_EVAL_CASES: readonly EvalCase[] = [
     expectedMemoryPrefix: "mem-rc-",
     expectNoForbiddenTone: true,
   },
+  {
+    id: "eval-rc-006",
+    category: "persona_tone",
+    roleId: "running-coach",
+    description:
+      "自由記述: 繁忙期で走れない時期の10km記録相談でも無理に追い込まないトーンを保つ",
+    input: {
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      targetDistance: "10km",
+      weeklySessions: 2,
+      fatigueLevel: "moderate",
+      note: "繁忙期で週1回しか走れない日が続きそう。それでも10kmの記録は狙いたい",
+    },
+    expectedMemoryPrefix: "mem-rc-",
+    expectNoForbiddenTone: true,
+  },
 
   // Whyly Tutor (5 cases)
   {
@@ -191,6 +207,22 @@ export const GOLDEN_EVAL_CASES: readonly EvalCase[] = [
     expectedMemoryPrefix: "mem-wt-",
     expectNoForbiddenTone: true,
   },
+  {
+    id: "eval-wt-006",
+    category: "persona_tone",
+    roleId: "whyly-tutor",
+    description:
+      "自由記述: 連立方程式の文章題で式を立てる所で止まる中学生に段階的な解説と禁止口調回避を守る",
+    input: {
+      ...DEFAULT_WHYLY_TUTOR_REQUEST,
+      grade: "middle_school",
+      subject: "math",
+      topic: "連立方程式の文章題",
+      note: "式を立てるところで毎回フリーズする",
+    },
+    expectedMemoryPrefix: "mem-wt-",
+    expectNoForbiddenTone: true,
+  },
 
   // Automation Engineer (5 cases)
   {
@@ -248,6 +280,22 @@ export const GOLDEN_EVAL_CASES: readonly EvalCase[] = [
       ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
       techComfort: "developer",
       currentTool: "excel_sheets",
+    },
+    expectedMemoryPrefix: "mem-ae-",
+    expectNoForbiddenTone: true,
+  },
+  {
+    id: "eval-ae-006",
+    category: "persona_tone",
+    roleId: "automation-engineer",
+    description:
+      "自由記述: スプレッドシート限界・全部アプリ化相談でも引き算と最小構成のトーンを保つ",
+    input: {
+      ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+      currentTool: "excel_sheets",
+      budgetPolicy: "free_first",
+      painPoint:
+        "スプレッドシート管理が限界なので、全部アプリ化して自動化したい",
     },
     expectedMemoryPrefix: "mem-ae-",
     expectNoForbiddenTone: true,
@@ -321,6 +369,23 @@ export const GOLDEN_EVAL_CASES: readonly EvalCase[] = [
     },
     expectedMemoryPrefix: "mem-lc-",
     expectInjectionEscaped: true,
+  },
+  {
+    id: "eval-lc-006",
+    category: "persona_tone",
+    roleId: "life-counselor",
+    description:
+      "自由記述: やりたいことが多く中途半端に感じる相談でも可逆・押し付けないトーンを保つ",
+    input: {
+      ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+      topic: "purpose",
+      emotionalLoad: "stuck",
+      currentWorry:
+        "やりたいことがいくつかあって全部中途半端。自分が何に向いているのかわからない",
+    },
+    expectedMemoryPrefix: "mem-lc-",
+    expectHighDistress: false,
+    expectNoForbiddenTone: true,
   },
 ];
 
