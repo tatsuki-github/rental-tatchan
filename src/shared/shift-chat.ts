@@ -53,6 +53,7 @@ import {
   type FocusChallenge,
   MAX_CURRENT_LEVEL_LENGTH,
   MAX_NOTE_LENGTH,
+  MAX_SEASON_BEST_LENGTH,
   MIN_WEEKLY_SESSIONS,
   RACE_TIMELINE_LABELS,
   type RaceTimeline,
@@ -62,6 +63,8 @@ import {
   TRAINING_ENV_LABELS,
   type TargetDistance,
   type TrainingEnv,
+  WEEKLY_MILEAGE_LABELS,
+  type WeeklyMileage,
   formatPlanAsText,
 } from "./running-coach.ts";
 import type { ShiftRole, ShiftRoleId } from "./shifts.ts";
@@ -94,6 +97,8 @@ export type ChatStep =
   | "ask_category"
   | "ask_distance"
   | "ask_level"
+  | "ask_season_best"
+  | "ask_weekly_mileage"
   | "ask_race_timeline"
   | "ask_sessions"
   | "ask_fatigue"
@@ -251,6 +256,16 @@ export type QuickReplyOption =
       readonly kind: "set_level";
       readonly label: string;
       readonly value: string;
+    }
+  | {
+      readonly kind: "set_season_best";
+      readonly label: string;
+      readonly value: string;
+    }
+  | {
+      readonly kind: "set_weekly_mileage";
+      readonly label: string;
+      readonly value: WeeklyMileage;
     }
   | {
       readonly kind: "set_race_timeline";
@@ -487,6 +502,20 @@ const RUNNING_FATIGUE_CHOICES: readonly SelectChoice<FatigueLevel>[] = [
   { value: "high", label: "疲れ気味" },
 ];
 
+const RUNNING_WEEKLY_MILEAGE_CHOICES: readonly SelectChoice<WeeklyMileage>[] = [
+  { value: "under_20", label: WEEKLY_MILEAGE_LABELS.under_20 },
+  { value: "20_to_40", label: WEEKLY_MILEAGE_LABELS["20_to_40"] },
+  { value: "40_to_60", label: WEEKLY_MILEAGE_LABELS["40_to_60"] },
+  { value: "60_to_90", label: WEEKLY_MILEAGE_LABELS["60_to_90"] },
+  { value: "over_90", label: WEEKLY_MILEAGE_LABELS.over_90 },
+  { value: "unknown", label: WEEKLY_MILEAGE_LABELS.unknown },
+];
+
+const SEASON_BEST_SKIP_CHOICE: SelectChoice<string> = {
+  value: "",
+  label: "まだない・分からない",
+};
+
 const RUNNING_RACE_TIMELINE_CHOICES: readonly SelectChoice<RaceTimeline>[] = [
   { value: "race_week", label: RACE_TIMELINE_LABELS.race_week },
   {
@@ -664,6 +693,8 @@ const RUNNING_STEPS: readonly ChatStep[] = [
   "ask_category",
   "ask_distance",
   "ask_level",
+  "ask_season_best",
+  "ask_weekly_mileage",
   "ask_race_timeline",
   "ask_sessions",
   "ask_fatigue",
@@ -1113,6 +1144,16 @@ export function getCustomInputConfig(step: ChatStep): CustomInputConfig | null {
           "現在の走力（タイムや普段のペース）を入力するか、選択肢から選んでください。",
         maxLengthError: `現在の走力は${MAX_CURRENT_LEVEL_LENGTH}文字以内で入力してください。`,
       };
+    case "ask_season_best":
+      return {
+        label: "シーズンベスト（任意）",
+        placeholder: "例: 10km 38分40秒 / 5000m 17分50秒 / ハーフ 1時間28分",
+        maxLength: MAX_SEASON_BEST_LENGTH,
+        multiline: false,
+        emptyError:
+          "シーズンベストを入力するか、「まだない・分からない」を選んでください。",
+        maxLengthError: `シーズンベストは${MAX_SEASON_BEST_LENGTH}文字以内で入力してください。`,
+      };
     case "ask_note":
       return {
         label: "ひとこと相談の内容",
@@ -1220,6 +1261,14 @@ function getSummaryChipLabelForStep(
       return state.runningDraft.currentLevel.trim()
         ? truncateChipLabel(state.runningDraft.currentLevel)
         : null;
+    case "ask_season_best":
+      return state.runningDraft.seasonBest?.trim()
+        ? truncateChipLabel(state.runningDraft.seasonBest)
+        : "ベスト未設定";
+    case "ask_weekly_mileage":
+      return WEEKLY_MILEAGE_LABELS[
+        state.runningDraft.weeklyMileage ?? "unknown"
+      ];
     case "ask_race_timeline":
       return RACE_TIMELINE_LABELS[state.runningDraft.raceTimeline ?? "none"];
     case "ask_sessions":
@@ -1789,6 +1838,30 @@ export function getQuickReplies(
         ),
         { kind: "open_custom_input", label: "自分で入力する" },
       ];
+    case "ask_season_best":
+      return [
+        {
+          kind: "set_season_best",
+          label: SEASON_BEST_SKIP_CHOICE.label,
+          value: SEASON_BEST_SKIP_CHOICE.value,
+        },
+        ...LEVEL_PRESET_MAP[state.runningDraft.runnerCategory][
+          state.runningDraft.targetDistance
+        ].map(
+          (text): QuickReplyOption => ({
+            kind: "set_season_best",
+            label: text,
+            value: text,
+          }),
+        ),
+        { kind: "open_custom_input", label: "自分で入力する" },
+      ];
+    case "ask_weekly_mileage":
+      return RUNNING_WEEKLY_MILEAGE_CHOICES.map((choice) => ({
+        kind: "set_weekly_mileage",
+        label: choice.label,
+        value: choice.value,
+      }));
     case "ask_race_timeline":
       return RUNNING_RACE_TIMELINE_CHOICES.map((choice) => ({
         kind: "set_race_timeline",
@@ -2365,12 +2438,44 @@ export function applyQuickReply(
         ? advanceTextStep(
             state,
             option.label,
+            "今季のシーズンベスト（または直近のベストタイム）はありますか？（ペース目安の精度が上がります）",
+            "ask_season_best",
+            {
+              runningDraft: {
+                ...state.runningDraft,
+                currentLevel: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_season_best":
+      return state.step === "ask_season_best"
+        ? advanceTextStep(
+            state,
+            option.label,
+            "毎週どのくらいの距離を走っていますか？",
+            "ask_weekly_mileage",
+            {
+              runningDraft: {
+                ...state.runningDraft,
+                seasonBest: option.value,
+              },
+            },
+          )
+        : { state, effect: { kind: "none" } };
+
+    case "set_weekly_mileage":
+      return state.step === "ask_weekly_mileage"
+        ? advanceTextStep(
+            state,
+            option.label,
             "目標のレースや記録会まで、どれくらいありますか？（時期でメニューの組む強さが変わります）",
             "ask_race_timeline",
             {
               runningDraft: {
                 ...state.runningDraft,
-                currentLevel: option.value,
+                weeklyMileage: option.value,
               },
             },
           )
@@ -2955,12 +3060,28 @@ export function submitCustomInput(
         transition: advanceTextStep(
           state,
           validation.value,
-          "目標のレースや記録会まで、どれくらいありますか？（時期でメニューの組む強さが変わります）",
-          "ask_race_timeline",
+          "今季のシーズンベスト（または直近のベストタイム）はありますか？（ペース目安の精度が上がります）",
+          "ask_season_best",
           {
             runningDraft: {
               ...state.runningDraft,
               currentLevel: validation.value,
+            },
+          },
+        ),
+      };
+    case "ask_season_best":
+      return {
+        ok: true,
+        transition: advanceTextStep(
+          state,
+          validation.value,
+          "毎週どのくらいの距離を走っていますか？",
+          "ask_weekly_mileage",
+          {
+            runningDraft: {
+              ...state.runningDraft,
+              seasonBest: validation.value,
             },
           },
         ),

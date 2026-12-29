@@ -8,6 +8,7 @@ import {
   type RunningCoachPlan,
   type RunningCoachRequest,
   TRAINING_ENV_LABELS,
+  WEEKLY_MILEAGE_LABELS,
   estimatePaceGuide,
   isRunningCoachPlan,
 } from "../shared/running-coach.ts";
@@ -63,7 +64,15 @@ function buildCoachUserPrompt(
   const noteSection =
     input.note.length > 0 ? input.note : "特になし（おまかせ）";
   const contextSection = formatContextBundleForPrompt(contextBundle);
-  const paceHint = estimatePaceGuide(input.currentLevel, input.targetDistance);
+  const paceHint = estimatePaceGuide(
+    input.currentLevel,
+    input.targetDistance,
+    input.seasonBest,
+  );
+  const seasonBestDisplay =
+    input.seasonBest && input.seasonBest.trim().length > 0
+      ? input.seasonBest.trim()
+      : "未設定・なし";
 
   return [
     ...(contextSection ? [contextSection, ""] : []),
@@ -72,6 +81,7 @@ function buildCoachUserPrompt(
     `- 目標種目・距離: ${input.targetDistance}`,
     `- 目標レースまでの時期: ${RACE_TIMELINE_LABELS[input.raceTimeline ?? "none"]}`,
     `- 週の練習回数: ${input.weeklySessions}回`,
+    `- 毎週の走行距離: ${WEEKLY_MILEAGE_LABELS[input.weeklyMileage ?? "unknown"]}`,
     `- 現在の疲労度: ${FATIGUE_LABELS[input.fatigueLevel]}`,
     `- 違和感・痛みの部位: ${DISCOMFORT_AREA_LABELS[input.discomfortArea ?? "none"]}`,
     `- 練習環境・1回の時間: ${TRAINING_ENV_LABELS[input.trainingEnv ?? "road"]}`,
@@ -79,6 +89,7 @@ function buildCoachUserPrompt(
     `- 参考ペース計算: ${paceHint}`,
     formatUserInputBlock({
       currentLevel: input.currentLevel,
+      seasonBest: seasonBestDisplay,
       note: noteSection,
     }),
     "",

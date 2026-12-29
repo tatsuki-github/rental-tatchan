@@ -121,7 +121,7 @@ export interface ShiftQuickMeta {
 }
 
 export const SHIFT_QUICK_META: Readonly<Record<ShiftRoleId, ShiftQuickMeta>> = {
-  "running-coach": { durationLabel: "無料・約1〜2分", questionCount: 10 },
+  "running-coach": { durationLabel: "無料・約1〜2分", questionCount: 12 },
   "whyly-tutor": { durationLabel: "無料・約1分", questionCount: 7 },
   "automation-engineer": { durationLabel: "無料・約1〜2分", questionCount: 9 },
   "life-counselor": { durationLabel: "無料・約1分", questionCount: 7 },

@@ -155,10 +155,44 @@ describe("running-coach domain", () => {
       discomfortArea: "hair",
       trainingEnv: "mars",
       focusChallenge: "telepathy",
+      weeklyMileage: "1000km",
+      seasonBest: "a".repeat(65),
     });
     expect(invalid.ok).toBe(false);
     if (!invalid.ok) {
-      expect(invalid.errors.length).toBeGreaterThanOrEqual(4);
+      expect(invalid.errors.length).toBeGreaterThanOrEqual(6);
     }
+  });
+
+  it("prioritizes seasonBest in pace guide and scales easy duration by weeklyMileage", () => {
+    const withBest = estimatePaceGuide("わからない", "10km", "10km 38分00秒");
+    expect(withBest).toContain("シーズンベスト基準");
+    expect(withBest).toContain("4:43");
+
+    const lowVolume = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      weeklyMileage: "under_20",
+      fatigueLevel: "moderate",
+    });
+    const highVolume = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      weeklyMileage: "60_to_90",
+      fatigueLevel: "moderate",
+    });
+    const lowEasy = lowVolume.weeklyMenu.find((d) => d.intensity === "easy");
+    const highEasy = highVolume.weeklyMenu.find((d) => d.intensity === "easy");
+    expect(lowEasy?.durationHint).toBe("20〜30分");
+    expect(highEasy?.durationHint).toBe("40〜55分");
+
+    const text = formatPlanAsText(
+      {
+        ...DEFAULT_RUNNING_COACH_REQUEST,
+        seasonBest: "10km 39分00秒",
+        weeklyMileage: "40_to_60",
+      },
+      highVolume,
+    );
+    expect(text).toContain("シーズンベスト: 10km 39分00秒");
+    expect(text).toContain("週間距離: 40〜60km");
   });
 });

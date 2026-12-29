@@ -165,6 +165,8 @@ test.describe("rental-tatchan E2E", () => {
     await page
       .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
       .click();
+    await page.getByRole("button", { name: "まだない・分からない" }).click();
+    await page.getByRole("button", { name: "40〜60km" }).click();
     await page
       .getByRole("button", { name: "1〜3か月先（積み上げ期）" })
       .click();
@@ -205,6 +207,8 @@ test.describe("rental-tatchan E2E", () => {
     await page
       .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
       .click();
+    await page.getByRole("button", { name: "まだない・分からない" }).click();
+    await page.getByRole("button", { name: "40〜60km" }).click();
     await page
       .getByRole("button", { name: "1〜3か月先（積み上げ期）" })
       .click();
@@ -280,7 +284,7 @@ test.describe("rental-tatchan E2E", () => {
     }
 
     await page.goto("/?role=running-coach");
-    await expect(page.getByText("質問 1 / 10")).toBeVisible();
+    await expect(page.getByText("質問 1 / 12")).toBeVisible();
     await assertViewportContained(page);
 
     await page.getByRole("button", { name: "市民ランナー" }).click();
@@ -288,6 +292,8 @@ test.describe("rental-tatchan E2E", () => {
     await page
       .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
       .click();
+    await page.getByRole("button", { name: "まだない・分からない" }).click();
+    await page.getByRole("button", { name: "40〜60km" }).click();
     await page
       .getByRole("button", { name: "1〜3か月先（積み上げ期）" })
       .click();
@@ -369,6 +375,8 @@ test.describe("rental-tatchan E2E", () => {
     await page
       .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
       .click();
+    await page.getByRole("button", { name: "まだない・分からない" }).click();
+    await page.getByRole("button", { name: "40〜60km" }).click();
     await page
       .getByRole("button", { name: "1〜3か月先（積み上げ期）" })
       .click();
@@ -416,12 +424,12 @@ test.describe("rental-tatchan E2E", () => {
     await page
       .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
       .click();
-    await expect(page.getByText("質問 4 / 10")).toBeVisible();
+    await expect(page.getByText("質問 4 / 12")).toBeVisible();
 
     await page
       .getByRole("button", { name: "10km（タップして選び直す）" })
       .click();
-    await expect(page.getByText("質問 2 / 10")).toBeVisible();
+    await expect(page.getByText("質問 2 / 12")).toBeVisible();
     await assertViewportContained(page);
   });
 });

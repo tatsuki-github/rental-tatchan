@@ -190,7 +190,7 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     kind: "experience",
     priority: 1,
     content:
-      "自身も10km 34分切りを目指して400mトラックやGarminログで日々走っており、地域クラブで中学生の長距離指導も行っている。",
+      "自身も10km 34分切りを目指して試行錯誤して走っており、地域クラブで中学生の長距離指導も行っている。",
     tags: ["running", "citizen", "middle_school", "garmin", "track"],
     source: "curated",
     status: "active",

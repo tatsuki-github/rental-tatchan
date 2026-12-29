@@ -46,6 +46,7 @@ describe("generateRunningPlanWithGemini", () => {
       "テーパリング",
     );
     expect(reqBody.contents[0]?.parts[0]?.text).toContain("参考ペース計算:");
+    expect(reqBody.contents[0]?.parts[0]?.text).toContain("毎週の走行距離:");
     expect(reqBody.contents[0]?.parts[0]?.text).toContain(
       "違和感・痛みの部位:",
     );

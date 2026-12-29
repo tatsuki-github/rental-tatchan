@@ -23,7 +23,7 @@ describe("tatchan-persona", () => {
   it("includes running-specific first-hand context for running-coach", () => {
     const block = buildTatchanVoicePromptBlock("running-coach");
     expect(block).toContain("45/15");
-    expect(block).toContain("Garmin");
+    expect(block).toContain("試行錯誤して走っており");
   });
 
   it("includes subtraction-first mindset for automation-engineer", () => {

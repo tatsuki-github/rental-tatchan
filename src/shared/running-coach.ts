@@ -36,12 +36,22 @@ export type FocusChallenge =
   | "consistency"
   | "return_from_injury";
 
+export type WeeklyMileage =
+  | "under_20"
+  | "20_to_40"
+  | "40_to_60"
+  | "60_to_90"
+  | "over_90"
+  | "unknown";
+
 export type WorkoutIntensity = "rest" | "easy" | "steady" | "quality";
 
 export interface RunningCoachRequest {
   readonly runnerCategory: RunnerCategory;
   readonly targetDistance: TargetDistance;
   readonly currentLevel: string;
+  readonly seasonBest?: string;
+  readonly weeklyMileage?: WeeklyMileage;
   readonly weeklySessions: number;
   readonly fatigueLevel: FatigueLevel;
   readonly raceTimeline?: RaceTimeline;
@@ -133,6 +143,26 @@ const VALID_FOCUS_CHALLENGES: readonly FocusChallenge[] = [
   "consistency",
   "return_from_injury",
 ];
+
+const VALID_WEEKLY_MILEAGES: readonly WeeklyMileage[] = [
+  "under_20",
+  "20_to_40",
+  "40_to_60",
+  "60_to_90",
+  "over_90",
+  "unknown",
+];
+
+export const WEEKLY_MILEAGE_LABELS: Readonly<Record<WeeklyMileage, string>> = {
+  under_20: "20km未満",
+  "20_to_40": "20〜40km",
+  "40_to_60": "40〜60km",
+  "60_to_90": "60〜90km",
+  over_90: "90km以上",
+  unknown: "分からない・計っていない",
+};
+
+export const MAX_SEASON_BEST_LENGTH = 60;
 
 export const RACE_TIMELINE_LABELS: Readonly<Record<RaceTimeline, string>> = {
   race_week: "直前（1週間以内・調整週）",
@@ -280,6 +310,31 @@ export function validateRunningCoachRequest(
     }
   }
 
+  let weeklyMileage: WeeklyMileage | undefined;
+  if (record.weeklyMileage !== undefined) {
+    if (!isOneOf(record.weeklyMileage, VALID_WEEKLY_MILEAGES)) {
+      errors.push("毎週の走行距離を正しく選択してください。");
+    } else {
+      weeklyMileage = record.weeklyMileage;
+    }
+  }
+
+  let seasonBest: string | undefined;
+  if (record.seasonBest !== undefined) {
+    if (typeof record.seasonBest !== "string") {
+      errors.push("シーズンベストは文字列で入力してください。");
+    } else {
+      const trimmed = record.seasonBest.trim();
+      if (trimmed.length > MAX_SEASON_BEST_LENGTH) {
+        errors.push(
+          `シーズンベストは${MAX_SEASON_BEST_LENGTH}文字以内で入力してください。`,
+        );
+      } else {
+        seasonBest = trimmed;
+      }
+    }
+  }
+
   const note = typeof record.note === "string" ? record.note.trim() : "";
   if (note.length > MAX_NOTE_LENGTH) {
     errors.push(`ひとこと相談は${MAX_NOTE_LENGTH}文字以内で入力してください。`);
@@ -295,6 +350,8 @@ export function validateRunningCoachRequest(
       runnerCategory: record.runnerCategory as RunnerCategory,
       targetDistance: record.targetDistance as TargetDistance,
       currentLevel,
+      ...(seasonBest !== undefined ? { seasonBest } : {}),
+      ...(weeklyMileage !== undefined ? { weeklyMileage } : {}),
       weeklySessions: weeklySessions as number,
       fatigueLevel: record.fatigueLevel as FatigueLevel,
       ...(raceTimeline !== undefined ? { raceTimeline } : {}),
@@ -485,11 +542,19 @@ function extractRacePaceSecondsPerKm(
 export function estimatePaceGuide(
   currentLevel: string,
   targetDistance: TargetDistance,
+  seasonBest?: string,
 ): string {
-  const basePace = extractRacePaceSecondsPerKm(currentLevel, targetDistance);
+  const trimmedBest = seasonBest?.trim() ?? "";
+  const bestPace =
+    trimmedBest.length > 0
+      ? extractRacePaceSecondsPerKm(trimmedBest, targetDistance)
+      : null;
+  const basePace =
+    bestPace ?? extractRacePaceSecondsPerKm(currentLevel, targetDistance);
   if (basePace === null) {
     return "目安: ジョグは会話できる余裕ペース（息が上がらない強度）／ しっかり練習も8割の余力を残す感覚で。";
   }
+  const sourceLabel = bestPace !== null ? "シーズンベスト基準" : "現在走力基準";
   const jogLow = basePace + 55;
   const jogHigh = basePace + 80;
   const steadyLow = basePace + 20;
@@ -498,7 +563,7 @@ export function estimatePaceGuide(
   const tempoHigh = basePace + 18;
   const shortIntervalLow = Math.max(150, basePace - 12);
   const shortIntervalHigh = Math.max(160, basePace - 2);
-  return `目安ペース: ジョグ ${formatPace(jogLow)}〜${formatPace(jogHigh)}/km ｜ 時間走・ビルドアップ ${formatPace(steadyLow)}〜${formatPace(steadyHigh)}/km ｜ テンポ ${formatPace(tempoLow)}〜${formatPace(tempoHigh)}/km ｜ 45/15疾走 ${formatPace(shortIntervalLow)}〜${formatPace(shortIntervalHigh)}/km`;
+  return `目安ペース（${sourceLabel}）: ジョグ ${formatPace(jogLow)}〜${formatPace(jogHigh)}/km ｜ 時間走・ビルドアップ ${formatPace(steadyLow)}〜${formatPace(steadyHigh)}/km ｜ テンポ ${formatPace(tempoLow)}〜${formatPace(tempoHigh)}/km ｜ 45/15疾走 ${formatPace(shortIntervalLow)}〜${formatPace(shortIntervalHigh)}/km`;
 }
 
 const DISCOMFORT_GUIDANCE: Readonly<
@@ -695,7 +760,23 @@ export function buildRuleBasedRunningPlan(
     focusChallenge,
   );
   const envSuffix = getEnvDetailSuffix(trainingEnv);
-  const paceGuide = estimatePaceGuide(input.currentLevel, input.targetDistance);
+  const paceGuide = estimatePaceGuide(
+    input.currentLevel,
+    input.targetDistance,
+    input.seasonBest,
+  );
+  const weeklyMileage = input.weeklyMileage ?? "unknown";
+  const easyDurationHint = isShort
+    ? "20〜30分"
+    : input.fatigueLevel === "high" || raceTimeline === "race_week"
+      ? "20〜30分"
+      : weeklyMileage === "under_20"
+        ? "20〜30分"
+        : weeklyMileage === "60_to_90" || weeklyMileage === "over_90"
+          ? "40〜55分"
+          : input.runnerCategory === "middle_school"
+            ? "30分前後"
+            : "35〜45分";
   const discomfortInfo =
     discomfortArea !== "none" ? DISCOMFORT_GUIDANCE[discomfortArea] : null;
 
@@ -791,13 +872,7 @@ export function buildRuleBasedRunningPlan(
           ? `時計は見すぎず、呼吸がラクなペースで短めに。走り終えたときに『もう少し走れそう』がベストです。${envSuffix}`
           : `会話できるペースでリズムよく走り、最後に気持ちよく80mの流しを入れて動きを整えます。${envSuffix}`,
       intensity: "easy",
-      durationHint: isShort
-        ? "20〜30分"
-        : input.fatigueLevel === "high" || raceTimeline === "race_week"
-          ? "20〜30分"
-          : input.runnerCategory === "middle_school"
-            ? "30分前後"
-            : "35〜45分",
+      durationHint: easyDurationHint,
     };
   });
 
@@ -853,7 +928,13 @@ export function formatPlanAsText(
     ...(plan.paceGuide ? [plan.paceGuide] : []),
     ...(input !== null
       ? [
-          `条件: ${input.targetDistance} / 週${input.weeklySessions}回 / 走力: ${input.currentLevel}`,
+          `条件: ${input.targetDistance} / 週${input.weeklySessions}回 / 走力: ${input.currentLevel}${
+            input.seasonBest ? ` / シーズンベスト: ${input.seasonBest}` : ""
+          }${
+            input.weeklyMileage && input.weeklyMileage !== "unknown"
+              ? ` / 週間距離: ${WEEKLY_MILEAGE_LABELS[input.weeklyMileage]}`
+              : ""
+          }`,
         ]
       : []),
     "",

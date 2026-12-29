@@ -39,6 +39,8 @@ function getOptionKey(option: QuickReplyOption): string {
     case "set_category":
     case "set_distance":
     case "set_level":
+    case "set_season_best":
+    case "set_weekly_mileage":
     case "set_race_timeline":
     case "set_sessions":
     case "set_fatigue":
@@ -89,6 +91,8 @@ function getOptionKey(option: QuickReplyOption): string {
 
 const GRID_LAYOUT_STEPS: ReadonlySet<ChatStep> = new Set([
   "ask_level",
+  "ask_season_best",
+  "ask_weekly_mileage",
   "ask_race_timeline",
   "ask_discomfort",
   "ask_training_env",
