@@ -53,8 +53,10 @@ export interface AutomationBlueprint {
   readonly headline: string;
   readonly recommendedStack: readonly StackItem[];
   readonly roadmap: readonly RoadmapStep[];
+  readonly keepManual?: string;
   readonly pitfalls: string;
   readonly firstStep: string;
+  readonly starterPrompt?: string;
   readonly engineerAdvice: string;
 }
 
@@ -328,123 +330,524 @@ export function isAutomationBlueprint(
     return true;
   });
 
-  return stackValid && roadmapValid;
+  const optionalFieldsValid =
+    (value.keepManual === undefined ||
+      isBoundedNonEmptyString(value.keepManual, 1000)) &&
+    (value.starterPrompt === undefined ||
+      isBoundedNonEmptyString(value.starterPrompt, 1000));
+
+  return stackValid && roadmapValid && optionalFieldsValid;
 }
 
-function buildRecommendedStack(
+interface DomainBlueprintTemplate {
+  readonly headline: (input: AutomationEngineerRequest) => string;
+  readonly stack: (input: AutomationEngineerRequest) => readonly StackItem[];
+  readonly roadmap: (
+    input: AutomationEngineerRequest,
+  ) => readonly RoadmapStep[];
+  readonly keepManual: (input: AutomationEngineerRequest) => string;
+  readonly firstStep: (input: AutomationEngineerRequest) => string;
+  readonly starterPrompt: (input: AutomationEngineerRequest) => string;
+}
+
+function getScaleLabel(teamScale: TeamScale): string {
+  if (teamScale === "organization") return "引き継ぎ前提";
+  if (teamScale === "solo") return "管理ゼロ優先";
+  return "少人数で迷わず回る";
+}
+
+function getBudgetNote(budgetPolicy: BudgetPolicy): string {
+  if (budgetPolicy === "free_first") return "無料枠のみ";
+  if (budgetPolicy === "low_monthly") return "月1,000円以内の実用枠";
+  return "手間削減を優先した実用構成";
+}
+
+function resolvePainSnippet(painPoint: string): string {
+  const trimmed = painPoint.trim();
+  return trimmed.length > 0 ? trimmed : "今のいちばん手間がかかる作業";
+}
+
+function buildDomainBlueprintTemplate(
   input: AutomationEngineerRequest,
-): readonly StackItem[] {
-  if (input.techComfort === "developer" || input.domain === "dev_mcp") {
-    return [
-      {
-        tool: "Cloudflare Workers + Hono",
-        role: "毎月の費用を抑えて動かせる軽量なWebサービス",
-      },
-      {
-        tool: "TypeScript + 自動チェック",
-        role: "入力ミスやズレを自動で防ぐ仕組み",
-      },
-      {
-        tool: "AIツールとの最小連携（MCPなど）",
-        role: "定型調査・整形・ドキュメント更新を対話で自動化",
-      },
-    ];
-  }
+): DomainBlueprintTemplate {
+  const hasForms = input.currentTool === "google_forms";
+  const hasSheets = input.currentTool === "excel_sheets";
+  const pain = resolvePainSnippet(input.painPoint);
+  const scaleTag = getScaleLabel(input.teamScale);
+  const budgetTag = getBudgetNote(input.budgetPolicy);
 
-  if (input.techComfort === "ai_assisted") {
-    return [
-      {
-        tool: "Googleフォーム",
-        role: "入力窓口を1つにまとめ、選択式で表記ゆれを防ぐ",
-      },
-      {
-        tool: "Googleスプレッドシート（まとめる表1枚）",
-        role: "集計・一覧を関数とテンプレートで自動反映",
-      },
-      {
-        tool: "AIに作ってもらう自動化プログラム",
-        role: "通知・定型メール・転記をワンクリックで省力化",
-      },
-    ];
-  }
+  switch (input.domain) {
+    case "roster_comms":
+      return {
+        headline: () =>
+          hasForms
+            ? `名簿・連絡は既存のGoogleフォームを活かし、確認とリマインドだけ半自動化（${scaleTag}）`
+            : `名簿・連絡は「受付窓口1つ＋名簿1枚」に集約し、転記と確認漏れを減らす（${scaleTag}・${budgetTag}）`,
+        stack: () => {
+          if (input.techComfort === "developer") {
+            return [
+              {
+                tool: hasForms
+                  ? "既存Googleフォーム + スプレッドシート"
+                  : "Googleフォーム + スプレッドシート",
+                role: "回答を自動で1枚の最新名簿へ集約する土台",
+              },
+              {
+                tool: "Google Apps Script（トリガー）",
+                role: "未回答者の抽出・定型リマインド文の自動作成",
+              },
+              {
+                tool: "LINE Messaging API / メール下書き",
+                role: "送信前の確認だけ人が行う安全な通知連携",
+              },
+            ];
+          }
+          if (input.techComfort === "ai_assisted") {
+            return [
+              {
+                tool: hasForms
+                  ? "既存のGoogleフォーム（項目を3〜5個に整理）"
+                  : "Googleフォーム",
+                role: "個別連絡を1か所にまとめ、選択式で表記ゆれを防止",
+              },
+              {
+                tool: "Googleスプレッドシート（回答シート＋集計1枚）",
+                role: "FILTER・COUNTIF関数で未提出・欠席を自動一覧化",
+              },
+              {
+                tool: "Google Apps Script（AIで作成する最小通知）",
+                role: "未回答者リストの下書き作成や定期確認を省力化",
+              },
+            ];
+          }
+          return [
+            {
+              tool: hasForms
+                ? "既存のGoogleフォーム（選択式に統一）"
+                : "Googleフォーム",
+              role: "LINEや紙からの個別転記をゼロに近づける受付口",
+            },
+            {
+              tool: "Googleスプレッドシート（最新名簿タブ1枚）",
+              role: "回答結果が自動で並び、条件付き書式で未提出が目立つ表",
+            },
+            {
+              tool: "定型リマインド文メモ（コピペ用3種）",
+              role: "未回答・前日案内・変更連絡を誰でも同じ温度で送れる",
+            },
+          ];
+        },
+        roadmap: () => [
+          {
+            phase: "Step 1",
+            title: hasForms
+              ? "既存フォームの項目と名簿タブを整理する"
+              : "受付窓口と最新名簿を1組に絞る",
+            action: hasForms
+              ? `「${pain}」を解決するため、すでに使っているGoogleフォームで自由記述を減らし、名前・日付などを選択式に揃えます。`
+              : `「${pain}」について、連絡が入ってくる窓口を1本に決め、書き込む最新名簿を1枚だけ固定します。`,
+            estimate: "約30分",
+          },
+          {
+            phase: "Step 2",
+            title: "未確認・転記の1か所だけ自動抽出する",
+            action:
+              input.painPoint.includes("リマインド") ||
+              input.painPoint.includes("見落とし")
+                ? "スプレッドシートのCOUNTIF/FILTER関数で「まだ出していない人」が自動で上に出る確認欄を1つだけ作ります。"
+                : "フォーム回答がそのまま名簿タブに並ぶようにし、毎回のコピペ転記を1か所だけなくします。",
+            estimate: "1時間",
+          },
+          {
+            phase: "Step 3",
+            title: "1〜2人の担当で試して不要項目を削る",
+            action:
+              "全員に一斉導入せず、一番困っている1〜2人で1回だけ回して、迷った入力項目を削り手順を3行にまとめます。",
+            estimate: "運用後15分",
+          },
+        ],
+        keepManual: () =>
+          "体調不良・遅刻・個別事情への返信や、対外的なお詫び・お断りの文面は自動送信せず、必ず人が目で見て温度を乗せます。",
+        firstStep: () =>
+          hasForms
+            ? "今日15分で、既存のGoogleフォームを開いて『毎回あとから手で直している自由記述欄』を1つだけ選択式に変えてみましょう。"
+            : "今日15分で、直近の連絡10件を見て『毎回同じことを聞いている項目』を3つだけ書き出し、質問項目にしてみましょう。",
+        starterPrompt: () =>
+          `対象: ${AUTOMATION_SCALE_LABELS[input.teamScale]} / 現状: ${AUTOMATION_TOOL_LABELS[input.currentTool]}\n困りごと: ${pain}\n条件: ${AUTOMATION_COMFORT_LABELS[input.techComfort]}・${AUTOMATION_BUDGET_LABELS[input.budgetPolicy]}\n\n既存の道具をできるだけ活かして、転記や確認漏れを減らす最小構成（使う関数やフォーム項目案・手で残す作業）を3ステップで提案してください。`,
+      };
 
-  return [
-    {
-      tool: "Googleフォーム",
-      role: "紙やLINEの個別連絡をフォーム1本に集約",
-    },
-    {
-      tool: "Googleスプレッドシート（テンプレート化）",
-      role: "入力されたデータが自動で一覧化される管理シート",
-    },
-    {
-      tool: "定型文テンプレート + チェックリスト",
-      role: "担当者以外でも5分で同じ品質で回せる運用手順",
-    },
-  ];
+    case "spreadsheet_ops": {
+      const isVersionConfusion =
+        input.painPoint.includes("最新版") ||
+        input.painPoint.includes("ファイル");
+      const isNormalization =
+        input.painPoint.includes("表記ゆれ") ||
+        input.painPoint.includes("入力ミス");
+      const isReport =
+        input.painPoint.includes("レポート") ||
+        input.painPoint.includes("月次") ||
+        input.painPoint.includes("週次");
+      return {
+        headline: () =>
+          isVersionConfusion
+            ? `集計・管理は「置き場所1か所＋命名ルール1行」で最新版迷子を終わらせる（${scaleTag}）`
+            : isNormalization
+              ? `集計・転記は「入力ルール＋エラー強調」で手直し作業を上流から消す（${scaleTag}・${budgetTag}）`
+              : `集計・転記は「元シートを変えず1枚の集計タブへ集める」最小構成にする（${scaleTag}・${budgetTag}）`,
+        stack: () => {
+          if (isVersionConfusion) {
+            return [
+              {
+                tool: "Googleドライブ（共有フォルダ1か所）",
+                role: "メール添付や個人デスクトップ保存をやめ、正本を1か所に集約",
+              },
+              {
+                tool: "ファイル命名ルール（YYYYMM_名称）＋URL固定ブックマーク",
+                role: "開けば必ず最新版に辿り着く目印づくり",
+              },
+              {
+                tool: "更新履歴メモタブ（1行記録）",
+                role: "誰が・いつ・何を変えたか10秒で確認可能",
+              },
+            ];
+          }
+          if (input.techComfort === "developer") {
+            return [
+              {
+                tool: hasSheets
+                  ? "既存スプレッドシート / Excel（原本シート固定）"
+                  : "Googleスプレッドシート（データ原本＋集計タブ）",
+                role: "手入力データと集計ロジックを明確に分離",
+              },
+              {
+                tool: "Google Apps Script または Python / TypeScript スクリプト",
+                role: "複数シート統合・表記ゆれ整形をワンクリック実行",
+              },
+              {
+                tool: "入力規則（バリデーション）+ 異常値アラート",
+                role: "壊れたデータが集計へ混ざる前に自動検知",
+              },
+            ];
+          }
+          return [
+            {
+              tool: hasSheets
+                ? "既存のExcel / スプレッドシート（入力規則＋関数）"
+                : "Googleスプレッドシート（テンプレート1枚）",
+              role: isNormalization
+                ? "プルダウン選択と条件付き書式で表記ゆれをその場で防止"
+                : "XLOOKUP・SUMIFS・QUERYで手コピペ集計を自動化",
+            },
+            {
+              tool: isReport
+                ? "定型レポートタブ（印刷/PDF用レイアウト固定）"
+                : "IMPORTRANGE / ピボットテーブル",
+              role: isReport
+                ? "数値を入れるだけで週次・月次の見た目まで自動更新"
+                : "別シートの数字をコピペなしで自動集約",
+            },
+            {
+              tool:
+                input.techComfort === "ai_assisted"
+                  ? "Gemini / AIに書かせる関数・GAS断片"
+                  : "更新手順チェックリスト（3行）",
+              role:
+                input.techComfort === "ai_assisted"
+                  ? "複雑な数式や月1回の整形だけAIと一緒に作成"
+                  : "本人以外でも5分で同じ集計を回せる手順",
+            },
+          ];
+        },
+        roadmap: () => [
+          {
+            phase: "Step 1",
+            title: isVersionConfusion
+              ? "「正本ファイル」を1つだけ決めて他を退避する"
+              : "元データと集計表のタブを分ける",
+            action: isVersionConfusion
+              ? `「${pain}」を止めるため、今ある最新ファイルを1つだけ共有フォルダへ置き、古い版は「_archive」フォルダへ移します。`
+              : `「${pain}」について、触ってよい「入力タブ」と関数だけが入った「集計タブ」を分け、数式の上書き事故を防ぎます。`,
+            estimate: "約30分",
+          },
+          {
+            phase: "Step 2",
+            title: isNormalization
+              ? "一番直している1列だけプルダウンにする"
+              : "一番時間がかかる集計1か所だけ関数化する",
+            action: isNormalization
+              ? "毎週あとから直している列を1つ選び、入力規則（ドロップダウン）と重複・空欄ハイライトを設定します。"
+              : "手作業のコピペ1か所だけをSUMIFS・XLOOKUP・ピボットテーブルに置き換え、合計値の一致を確認します。",
+            estimate: "1時間",
+          },
+          {
+            phase: "Step 3",
+            title: "実際の数字で1回検証し、不要な列を削る",
+            action:
+              "過去1か月分のデータで元手集計と数字が一致するか確認し、誰も見ていない列を削ってシンプルに保ちます。",
+            estimate: "約20分",
+          },
+        ],
+        keepManual: () =>
+          "金額・請求・評価などミスが許されない数字の最終チェックと、例外的なデータの意味判断は必ず人が確認します。",
+        firstStep: () =>
+          isVersionConfusion
+            ? "今日15分で、使っているフォルダ内に『_archive（過去版）』を1つ作り、今使う最新ファイル以外を移動してURLを関係者に1行共有しましょう。"
+            : isNormalization
+              ? "今日15分で、直近の表から『同じ意味なのに書き方がバラバラな列』を1つだけ見つけ、候補をリスト化してプルダウンに切り替えましょう。"
+              : "今日15分で、今の集計作業の元シート名・使う列・貼る先の3点をメモし、どの1か所を関数にできるかだけ決めましょう。",
+        starterPrompt: () =>
+          `現状の道具: ${AUTOMATION_TOOL_LABELS[input.currentTool]} / 規模: ${AUTOMATION_SCALE_LABELS[input.teamScale]}\n困りごと: ${pain}\n\nシート構成（例: A列=日付, B列=種別, C列=金額）を変えずにできる、数式（XLOOKUP/SUMIFS/QUERY等）または入力規則の具体案と、検算チェック手順を教えてください。`,
+      };
+    }
+
+    case "event_ops": {
+      const isResultFlash =
+        input.painPoint.includes("結果") ||
+        input.painPoint.includes("速報") ||
+        input.painPoint.includes("記録");
+      const isThanksFollowup =
+        input.painPoint.includes("お礼") || input.painPoint.includes("終了後");
+      return {
+        headline: () =>
+          isResultFlash
+            ? `イベント運営は「入力1回→表示シート自動反映」で速報の手間を減らす（${scaleTag}）`
+            : isThanksFollowup
+              ? `イベント運営は「申込データ再利用＋お礼下書き」で終了後作業を15分化する（${scaleTag}）`
+              : `イベント運営は「当日迷わない1枚進行表」と既存受付の連携から始める（${scaleTag}・${budgetTag}）`,
+        stack: () => {
+          if (input.techComfort === "developer") {
+            return [
+              {
+                tool: hasForms
+                  ? "既存Googleフォーム + スプレッドシート（マスタ）"
+                  : "Googleフォーム + スプレッドシート（受付DB）",
+                role: "申込・変更・出欠を1つの正本テーブルで管理",
+              },
+              {
+                tool: "Cloudflare Workers / 静的HTML（閲覧専用画面）",
+                role: isResultFlash
+                  ? "入力シートの速報結果をスマホ見やすいWeb画面へ反映"
+                  : "最新の進行表・係分担をURL1本で共有",
+              },
+              {
+                tool: "Google Apps Script（一斉下書き生成）",
+                role: "終了後のお礼・集計メールの下書きを自動作成",
+              },
+            ];
+          }
+          return [
+            {
+              tool: hasForms
+                ? "既存Googleフォーム（受付・変更専用）"
+                : "Googleフォーム（申込＋当日の記録用）",
+              role: isResultFlash
+                ? "現場スタッフがスマホから結果を送るとシートへ即反映"
+                : "電話や個別チャットの申込を1か所に集約",
+            },
+            {
+              tool: "Googleスプレッドシート（公開用ビュー1枚）",
+              role: "見やすい閲覧専用リンクを関係者へ配り、二重配信を解消",
+            },
+            {
+              tool: isThanksFollowup
+                ? "Gmail下書きテンプレート + AI要約"
+                : "共有メモ / 当日変更連絡フォーマット（1枚）",
+              role: isThanksFollowup
+                ? "集計メモからお礼メールと次回改善案の下書きを作成"
+                : "変更時刻・対象・更新先URLの3項目だけで連絡を統一",
+            },
+          ];
+        },
+        roadmap: () => [
+          {
+            phase: "Step 1",
+            title: "受付・変更・速報の「正本URL」を1つに決める",
+            action: `「${pain}」について、関係者が迷わず開く閲覧用シートまたは進行表のURLを1つに固定します。`,
+            estimate: "約30分",
+          },
+          {
+            phase: "Step 2",
+            title: "当日の1往復だけ手入力を減らす",
+            action: isResultFlash
+              ? "結果入力タブと表示用タブを分け、スマホ入力1回で順位・速報一覧が更新される形にします。"
+              : "申込データをそのまま名簿・受付チェック・お礼連絡リストに使い回せる1列設計に整えます。",
+            estimate: "1〜2時間",
+          },
+          {
+            phase: "Step 3",
+            title: "本番前に係1〜2人で模擬リハーサルする",
+            action:
+              "全員に説明スライドを配らず、主要係1〜2人と5分だけテスト入力して詰まった箇所を削ります。",
+            estimate: "約20分",
+          },
+        ],
+        keepManual: () =>
+          "急な安全判断・天候中止の決定・参加者への個別の謝罪やお詫び連絡は、自動配信にせず必ず運営責任者が判断して送信します。",
+        firstStep: () =>
+          "今日15分で、次回イベントで『当日いちばん問い合わせが多い情報』を3つ書き出し、1枚の閲覧用シートの見出しに置いてみましょう。",
+        starterPrompt: () =>
+          `規模: ${AUTOMATION_SCALE_LABELS[input.teamScale]} / 現状: ${AUTOMATION_TOOL_LABELS[input.currentTool]}\n困りごと: ${pain}\n\n当日の係がスマホだけで迷わず回せるよう、「受付→当日運用→終了後」で自動化する1か所と手で残す判断、最小のシート列構成を提案してください。`,
+      };
+    }
+
+    case "content_docs": {
+      const isMinutes =
+        input.painPoint.includes("議事録") ||
+        input.painPoint.includes("お知らせ");
+      const isRepurpose =
+        input.painPoint.includes("SNS") ||
+        input.painPoint.includes("書き直し") ||
+        input.painPoint.includes("ブログ");
+      const isPdfOrNotes =
+        input.painPoint.includes("PDF") ||
+        input.painPoint.includes("要点") ||
+        input.painPoint.includes("散らば");
+      return {
+        headline: () =>
+          isPdfOrNotes
+            ? `資料作成は「資料を1フォルダへ集約＋AIで要点抽出」で探し直しを消す（${scaleTag}）`
+            : isRepurpose
+              ? `情報発信は「元のメモ1本からAIで各媒体へ展開」して書き直し時間を削る（${scaleTag}・${budgetTag}）`
+              : `資料作成は「箇条書きメモ→定型テンプレ＋AI下書き」でゼロ書きを卒業する（${scaleTag}・${budgetTag}）`,
+        stack: () => [
+          {
+            tool: isPdfOrNotes
+              ? "NotebookLM または Googleドライブ（過去資料フォルダ）"
+              : "Googleドキュメント / Notion（下書きテンプレ1枚）",
+            role: isPdfOrNotes
+              ? "過去のお知らせやPDFをまとめて入れ、出典付きで要点検索"
+              : "結論・日時・次の行動など毎回同じ枠だけを固定",
+          },
+          {
+            tool:
+              input.budgetPolicy === "free_first"
+                ? "Gemini / ChatGPT（無料枠で使える定型プロンプト）"
+                : "Gemini / ChatGPT（履歴・カスタム指示で口調統一）",
+            role: isRepurpose
+              ? "元メモ1本をSNS用・ブログ用・配布文へ一括下書き変換"
+              : "箇条書きや文字起こしから議事録・案内文のたたき台を作成",
+          },
+          {
+            tool: "事実確認チェックリスト（日時・金額・名前・出典）",
+            role: "AIの下書きを出す前に30秒で誤りを防ぐ最後の関門",
+          },
+        ],
+        roadmap: () => [
+          {
+            phase: "Step 1",
+            title: isMinutes
+              ? "よく使う文書の「見出し型」を1つ固定する"
+              : "元データ（過去例・箇条書き）を1か所にまとめる",
+            action: `「${pain}」に向けて、よかった過去文を2〜3本集め、毎回使う見出し・長さ・トーンを3行で書き出します。`,
+            estimate: "約20分",
+          },
+          {
+            phase: "Step 2",
+            title: "下書き生成プロンプトを1本だけ保存する",
+            action:
+              "箇条書きを入れるだけで7割の下書きが出る定型プロンプトを作り、メモ帳やスニペットにピン留めします。",
+            estimate: "約30分",
+          },
+          {
+            phase: "Step 3",
+            title: "公開前チェックを通して1回実戦運用する",
+            action:
+              "事実関係・日付・出典・相手の温度感だけ人が確認して仕上げ、削りたい表現をプロンプトに1行戻します。",
+            estimate: "約15分",
+          },
+        ],
+        keepManual: () =>
+          "事実関係・数字・出典の確認、個人情報が含まれていないかのチェック、そして対外的な謝罪・お断りなど温度が乗る最終文面は必ず人が確認します。",
+        firstStep: () =>
+          "今日15分で、過去に使って評判がよかったお知らせや資料を1本選び、下の依頼メモにそのまま貼ってAIでたたき台を1回作ってみましょう。",
+        starterPrompt: () =>
+          `目的: ${pain}\n条件: 中学生にも伝わる平易な日本語、断定や押し付けを避ける落ち着いた丁寧語。\n\n以下の箇条書きから、(1) 件名案2つ、(2) そのまま送れる本文たたき台、(3) 人が公開前に最終確認すべき事実・数字のチェック項目を出してください。\n---\n[ここに箇条書きメモを貼る]`,
+      };
+    }
+
+    case "dev_mcp":
+      return {
+        headline: () =>
+          input.budgetPolicy === "free_first"
+            ? `開発・AI連携は「固定費ゼロの最小構成＋自動化1本」から試す（${scaleTag}）`
+            : `開発・AI連携は「手作業を3行分解→必要な処理だけ小さく実装」で回す（${scaleTag}・${budgetTag}）`,
+        stack: () => [
+          {
+            tool:
+              input.techComfort === "no_code"
+                ? "Googleスプレッドシート + Apps Script / 既存AI連携"
+                : "Cloudflare Workers + Hono（または軽量CLIスクリプト）",
+            role: "毎月の固定費とサーバー管理の手間を抑えて動かせる土台",
+          },
+          {
+            tool:
+              input.techComfort === "no_code"
+                ? "定型ワークフロー＋入力テンプレート"
+                : "TypeScript（strict）+ Zod/型ガード検証",
+            role: "入力ミス・スキーマ崩れ・セキュリティ事故を事前に防止",
+          },
+          {
+            tool: "AIツール連携（MCP / Structured Output）",
+            role: "定型調査・整形・チェックを対話で回し、毎回やる価値を検証",
+          },
+        ],
+        roadmap: () => [
+          {
+            phase: "Step 1",
+            title: "手作業の流れを「入力→変換→出力」3行にする",
+            action: `「${pain}」をコード化する前に、そもそも毎回やる価値があるか確認し、流れと境界（認証・個人情報）を3行で書き出します。`,
+            estimate: "約20分",
+          },
+          {
+            phase: "Step 2",
+            title: "最小1機能だけ作って実データで動かす",
+            action:
+              "認証や多機能UIから作らず、まず一番時間を食っている変換処理1つだけを動かし、テスト1本とエラー時の安全策を添えます。",
+            estimate: "1〜2時間",
+          },
+          {
+            phase: "Step 3",
+            title: "1週間回して使われない機能・プロンプトを削る",
+            action:
+              "説明1分で引き継げる単純さまで削り、ログや出力を見て本当に役立った部分だけ残します。",
+            estimate: "運用後15分",
+          },
+        ],
+        keepManual: () =>
+          "お金・契約・個人情報・セキュリティ設定が絡む操作、本番データの破壊的変更、事実・出典の最終検証はAI任せにせず必ず人が承認します。",
+        firstStep: () =>
+          "今日15分で、いま手作業している手順を「入力 → 変換 → 出力 → 人間が確認する境界」の4行メモに書き出し、最初の1関数だけ試作してみましょう。",
+        starterPrompt: () =>
+          `課題: ${pain}\n技術スタイル: ${AUTOMATION_COMFORT_LABELS[input.techComfort]} / 予算: ${AUTOMATION_BUDGET_LABELS[input.budgetPolicy]}\n\n固定費を抑えた最小構成で、(1) やらなくていいこと（引き算）、(2) 推奨構成と理由、(3) セキュリティ・失敗時の最低限チェック、(4) 最初15分で動かせる最小コードを整理してください。`,
+      };
+  }
 }
 
 export function buildRuleBasedAutomationBlueprint(
   input: AutomationEngineerRequest,
 ): AutomationBlueprint {
-  const domainLabel = AUTOMATION_DOMAIN_LABELS[input.domain];
-  const recommendedStack = buildRecommendedStack(input);
-  const scaleSuffix =
-    input.teamScale === "organization"
-      ? "（引き継ぎ前提のシンプル構成）"
-      : input.teamScale === "solo"
-        ? "（管理ゼロ優先の軽量構成）"
-        : "（少人数で迷わず回せる構成）";
-
-  const headline =
-    input.budgetPolicy === "free_first"
-      ? `${domainLabel}は「連絡先を1つにまとめる → 管理する表を1枚にする」無料のシンプル構成からスタート${scaleSuffix}`
-      : `${domainLabel}の一番時間がかかる作業から減らし、続けやすいシンプルな道具で自動化${scaleSuffix}`;
-
-  const roadmap: readonly RoadmapStep[] = [
-    {
-      phase: "Step 1",
-      title: "「連絡先」と「管理表」を1か所に決める",
-      action: `今の「${input.painPoint}」について、情報が入ってくる場所を1つに絞り、書き込む管理ファイルを1枚に固定します。`,
-      estimate: "約30分",
-    },
-    {
-      phase: "Step 2",
-      title: "一番面倒な転記1つだけ仕組み化する",
-      action: `${recommendedStack[0]?.tool ?? "シンプルな道具"}と${recommendedStack[1]?.tool ?? "管理シート"}をつなぎ、毎回手でコピーしている1箇所だけを自動化します。最初から100%自動化しません。`,
-      estimate: "1〜2時間",
-    },
-    {
-      phase: "Step 3",
-      title: "1回だけ試して、迷った箇所を削る",
-      action:
-        "実際に1回ためしに使い、入力しづらかった項目や誰も見ない列を削って手順を3行にまとめます。",
-      estimate: "運用後15分",
-    },
-  ];
+  const template = buildDomainBlueprintTemplate(input);
+  const recommendedStack = template.stack(input);
 
   const pitfalls =
     input.teamScale === "organization"
-      ? "多機能すぎるツールを入れると、翌年度に引き継げず結局紙やExcelに戻ります。最初に『誰でも3分で入力できるか』を合格基準にしてください。"
-      : "いきなり全自動化を目指すと、例外対応だけで疲れてしまいます。まずは『毎月必ず発生する定型8割』だけを自動化し、残り2割は手動で残すのが長く続くコツです。";
-
-  const firstStep =
-    input.domain === "dev_mcp"
-      ? "今日15分で、いま手作業している手順を「入力 → 変換 → 出力」の3行メモに書き出し、一番小さな処理1つから作ってみましょう。"
-      : "今日15分で、直近1回分の作業で『コピペした場所』を3つだけ書き出し、一番回数が多い1つを入力フォーム化してみましょう。";
+      ? "失敗・放置されやすいのは『現場が使わない新ツールを勝手に増やす』『本人以外直せないブラックボックス』『入力の手間が増えて手作業に戻る』の3つです。まずは説明1分で回る単純さを合格基準にしましょう。"
+      : "いきなり全自動化を目指すと、例外対応だけで疲れて誰も触らなくなります。まずは『毎月必ず発生する定型8割』だけを自動化し、1〜2人で回してから広げるのが長続きするコツです。";
 
   const noteLine =
     input.note.length > 0
       ? `「${input.note}」という制約も踏まえて整理しています。`
-      : "ツール選びより、運用が続くシンプルさを最優先にしています。";
+      : "ツール選びより、運用が続くシンプルさと引き算を最優先にしています。";
 
   return {
-    headline,
+    headline: template.headline(input),
     recommendedStack,
-    roadmap,
+    roadmap: template.roadmap(input),
+    keepManual: template.keepManual(input),
     pitfalls,
-    firstStep,
-    engineerAdvice: `${noteLine}仕組み化って、豪華なシステムを作るより「明日からの手作業が1つ減った」を最速で作るほうが大事かなと思っています。まずは小さく試して育てていきましょう。`,
+    firstStep: template.firstStep(input),
+    starterPrompt: template.starterPrompt(input),
+    engineerAdvice: `${noteLine}豪華なシステムを作るより「明日からの手作業が1つ減った」を最速で作るほうが大事かなと思っています。やってみてズレたら、また一緒に調整しましょう。`,
   };
 }
 
@@ -505,12 +908,18 @@ export function formatAutomationBlueprintAsText(
       (step) =>
         `- ${step.phase} ${step.title}（${step.estimate}）\n  ${step.action}`,
     ),
+    ...(blueprint.keepManual
+      ? ["", "■ 今回は自動化しない・手で残す所", blueprint.keepManual]
+      : []),
     "",
     "■ 現場でつまずきやすい注意点",
     blueprint.pitfalls,
     "",
     "■ 今日15分で試せる最初の一歩",
     blueprint.firstStep,
+    ...(blueprint.starterPrompt
+      ? ["", "■ そのまま試せる依頼メモ（コピペ用）", blueprint.starterPrompt]
+      : []),
     "",
     "■ たっちゃんの一言",
     blueprint.engineerAdvice,

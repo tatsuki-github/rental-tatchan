@@ -157,4 +157,61 @@ describe("automation-engineer domain", () => {
       : null;
     expect(step4).toBeNull();
   });
+
+  it("tailors stack, keepManual, firstStep, and starterPrompt per domain and existing tools", () => {
+    for (const domain of ALL_DOMAINS) {
+      const presets = buildAutomationPainPresets(domain);
+      const bp = buildRuleBasedAutomationBlueprint({
+        ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+        domain,
+        painPoint: presets[0]?.value ?? "作業が大変",
+      });
+      expect(isAutomationBlueprint(bp)).toBe(true);
+      expect(bp.keepManual?.length).toBeGreaterThan(10);
+      expect(bp.starterPrompt?.length).toBeGreaterThan(20);
+      const text = formatAutomationBlueprintAsText(null, bp);
+      expect(text).toContain("今回は自動化しない・手で残す所");
+      expect(text).toContain("そのまま試せる依頼メモ（コピペ用）");
+    }
+
+    const docs = buildRuleBasedAutomationBlueprint({
+      ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+      domain: "content_docs",
+      painPoint: "PDFやメモから要点をまとめる作業が多い",
+    });
+    expect(
+      docs.recommendedStack.some((item) => item.tool.includes("NotebookLM")),
+    ).toBe(true);
+    expect(docs.firstStep).not.toContain("入力フォーム化");
+
+    const formsAlready = buildRuleBasedAutomationBlueprint({
+      ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+      domain: "roster_comms",
+      currentTool: "google_forms",
+      painPoint: "出欠や提出物の確認リマインドが大変",
+    });
+    expect(formsAlready.headline).toContain("既存のGoogleフォーム");
+    expect(formsAlready.recommendedStack[0]?.tool).toContain("既存");
+
+    const versionFile = buildRuleBasedAutomationBlueprint({
+      ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+      domain: "spreadsheet_ops",
+      currentTool: "excel_sheets",
+      painPoint: "どのファイルが最新版か迷いやすい",
+    });
+    expect(versionFile.headline).toContain("最新版迷子");
+    expect(versionFile.firstStep).toContain("_archive");
+  });
+
+  it("stays backward compatible with legacy saved blueprints missing optional fields", () => {
+    const valid = buildRuleBasedAutomationBlueprint(
+      DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+    );
+    const { keepManual: _k, starterPrompt: _s, ...legacy } = valid;
+    expect(isAutomationBlueprint(legacy)).toBe(true);
+    expect(isAutomationBlueprint({ ...legacy, keepManual: "" })).toBe(false);
+    expect(isAutomationBlueprint({ ...legacy, starterPrompt: 123 })).toBe(
+      false,
+    );
+  });
 });

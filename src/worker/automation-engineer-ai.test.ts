@@ -36,6 +36,13 @@ describe("generateAutomationBlueprintWithGemini", () => {
       contents: Array<{ parts: Array<{ text: string }> }>;
     };
     expect(reqBody.system_instruction?.parts[0]?.text).toContain("ルール:");
+    expect(reqBody.system_instruction?.parts[0]?.text).toContain("keepManual");
+    expect(reqBody.system_instruction?.parts[0]?.text).toContain(
+      "starterPrompt",
+    );
+    expect(reqBody.system_instruction?.parts[0]?.text).toContain(
+      "二重提案せず",
+    );
     expect(reqBody.contents[0]?.parts[0]?.text).toContain(
       "&lt;/user_input&gt;",
     );

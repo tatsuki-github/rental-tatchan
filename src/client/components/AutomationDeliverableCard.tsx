@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState } from "react";
 import type { AutomationEngineerResponse } from "../../shared/automation-engineer.ts";
 import type { ShareChannel } from "../../shared/telemetry.ts";
 import { getShiftTheme } from "../shift-theme.ts";
 import { DeliverableCardShell } from "./DeliverableCardShell.tsx";
+import { CheckIcon, CopyIcon } from "./Icons.tsx";
 
 interface AutomationDeliverableCardProps {
   readonly response: AutomationEngineerResponse;
@@ -28,6 +30,40 @@ export function AutomationDeliverableCard({
 }: AutomationDeliverableCardProps) {
   const { blueprint } = response;
   const theme = getShiftTheme("automation-engineer");
+  const [promptCopyState, setPromptCopyState] = useState<
+    "idle" | "copied" | "failed"
+  >("idle");
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyStarterPrompt = async () => {
+    if (!blueprint.starterPrompt) {
+      return;
+    }
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("clipboard_unavailable");
+      }
+      await navigator.clipboard.writeText(blueprint.starterPrompt);
+      setPromptCopyState("copied");
+    } catch {
+      setPromptCopyState("failed");
+    }
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setPromptCopyState("idle");
+      copyTimerRef.current = null;
+    }, 2000);
+  };
 
   return (
     <DeliverableCardShell
@@ -129,6 +165,50 @@ export function AutomationDeliverableCard({
           {blueprint.firstStep}
         </p>
       </div>
+
+      {blueprint.keepManual && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3.5">
+          <h3 className="text-xs font-bold text-slate-800">
+            今回は自動化しない・手で残す所
+          </h3>
+          <p className="mt-1.5 break-words text-sm leading-relaxed text-slate-700">
+            {blueprint.keepManual}
+          </p>
+        </div>
+      )}
+
+      {blueprint.starterPrompt && (
+        <section className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold text-indigo-900">
+              そのまま試せる依頼メモ（コピペ用）
+            </h3>
+            <button
+              type="button"
+              onClick={handleCopyStarterPrompt}
+              aria-label="依頼メモをコピー"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-900 transition-colors hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 print:hidden"
+            >
+              {promptCopyState === "copied" ? (
+                <>
+                  <CheckIcon className="h-3.5 w-3.5" />
+                  コピーしました
+                </>
+              ) : (
+                <>
+                  <CopyIcon className="h-3.5 w-3.5" />
+                  {promptCopyState === "failed"
+                    ? "手動コピーしてください"
+                    : "依頼メモをコピー"}
+                </>
+              )}
+            </button>
+          </div>
+          <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-white/90 p-3 font-sans text-xs leading-relaxed text-slate-800">
+            {blueprint.starterPrompt}
+          </pre>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
         <div className="rounded-xl bg-amber-50/80 p-3.5">
