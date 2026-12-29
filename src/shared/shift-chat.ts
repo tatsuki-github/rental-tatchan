@@ -521,7 +521,6 @@ const AUTO_NOTE_CHOICES: readonly SelectChoice<string>[] = [
 const LIFE_TOPIC_CHOICES: readonly SelectChoice<LifeTopic>[] = [
   { value: "career", label: LIFE_TOPIC_LABELS.career },
   { value: "relationships", label: LIFE_TOPIC_LABELS.relationships },
-  { value: "family", label: LIFE_TOPIC_LABELS.family },
   { value: "future_money", label: LIFE_TOPIC_LABELS.future_money },
   { value: "purpose", label: LIFE_TOPIC_LABELS.purpose },
   { value: "burnout", label: LIFE_TOPIC_LABELS.burnout },

@@ -14,7 +14,7 @@ export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v10";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
- * Strictly exclude employer names, resignation dates, job-search details, birthdates, or third-party real names.
+ * Strictly exclude personal identifiers, employer names, private schedules, birthdates, or third-party real names.
  */
 export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
   {

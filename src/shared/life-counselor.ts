@@ -14,7 +14,6 @@ import {
 export type LifeTopic =
   | "career"
   | "relationships"
-  | "family"
   | "future_money"
   | "purpose"
   | "burnout";
@@ -85,7 +84,6 @@ export interface LifeToneChoice {
 const VALID_TOPICS: readonly LifeTopic[] = [
   "career",
   "relationships",
-  "family",
   "future_money",
   "purpose",
   "burnout",
@@ -126,7 +124,6 @@ export const DEFAULT_LIFE_COUNSELOR_REQUEST: LifeCounselorRequest = {
 export const LIFE_TOPIC_LABELS: Readonly<Record<LifeTopic, string>> = {
   career: "仕事・キャリア",
   relationships: "人間関係・職場",
-  family: "家族・子育て",
   future_money: "将来・お金の不安",
   purpose: "やりたいこと・生き方",
   burnout: "疲れ・燃え尽き",
@@ -164,12 +161,6 @@ const WORRY_PRESET_MAP: Readonly<Record<LifeTopic, readonly string[]>> = {
     "意見が合わない相手との距離感がわからない",
     "断りたいのに引き受けてしまい、あとで苦しくなる",
     "本音を話せる相手が少なくて孤独感がある",
-  ],
-  family: [
-    "家族との時間と自分の仕事・やりたいことの両立が難しい",
-    "子どもや家族への接し方がこれでいいのか不安になる",
-    "家事や役割の負担が偏っている気がしてモヤモヤする",
-    "身近な人ほど素直に話し合えずすれ違ってしまう",
   ],
   future_money: [
     "この先の収入や生活が漠然と不安で落ち着かない",
@@ -412,8 +403,6 @@ function getCoreValueAxisByTopic(topic: LifeTopic): string {
       return "「肩書きや他人の正解」より、『自分が納得して力を出せる時間と、生活の安心のバランス』が軸になりやすいテーマです。";
     case "relationships":
       return "「全員に好かれること」より、『自分の気力がすり減らない心地よい距離感』を守ることが大事になります。";
-    case "family":
-      return "「完璧な役割を果たすこと」より、『お互いに機嫌よく続けられる余白と、正直な共有』が土台になります。";
     case "future_money":
       return "「ゼロリスクで正解を当てること」より、『最悪のケースでも生活が崩れない小さな安心策を先に持つこと』が心を軽くします。";
     case "purpose":

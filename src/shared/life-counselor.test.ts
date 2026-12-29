@@ -19,25 +19,32 @@ import {
 const ALL_TOPICS: readonly LifeTopic[] = [
   "career",
   "relationships",
-  "family",
   "future_money",
   "purpose",
   "burnout",
 ];
 
 describe("life-counselor domain", () => {
-  it("validates a valid request and trims text fields", () => {
+  it("validates a valid request, trims text fields, and rejects excluded family topic", () => {
     const result = validateLifeCounselorRequest({
       ...DEFAULT_LIFE_COUNSELOR_REQUEST,
-      currentWorry: "  転職するか残るか迷っている  ",
-      note: "  家族の生活も気になる  ",
+      currentWorry: "  今の働き方を見直すべきか迷っている  ",
+      note: "  来月から少し忙しくなる  ",
     });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.data.currentWorry).toBe("転職するか残るか迷っている");
-      expect(result.data.note).toBe("家族の生活も気になる");
+      expect(result.data.currentWorry).toBe(
+        "今の働き方を見直すべきか迷っている",
+      );
+      expect(result.data.note).toBe("来月から少し忙しくなる");
     }
+    expect(
+      validateLifeCounselorRequest({
+        ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+        topic: "family",
+      }).ok,
+    ).toBe(false);
   });
 
   it("rejects arrays, invalid enums, empty worry, overly long text, and non-string note", () => {
