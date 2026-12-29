@@ -11,6 +11,7 @@ interface LifeCounselorDeliverableCardProps {
   readonly isCopied?: boolean;
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
+  readonly onPrint?: () => void;
 }
 
 export function LifeCounselorDeliverableCard({
@@ -19,6 +20,7 @@ export function LifeCounselorDeliverableCard({
   isCopied,
   copyFailed,
   onCopy,
+  onPrint,
 }: LifeCounselorDeliverableCardProps) {
   const { note } = response;
   const highDistress = isHighDistressContext(request);
@@ -31,6 +33,7 @@ export function LifeCounselorDeliverableCard({
       isCopied={isCopied}
       copyFailed={copyFailed}
       onCopy={onCopy}
+      onPrint={onPrint}
       spacious
       headline={
         <p className="break-words text-sm leading-relaxed text-slate-800">

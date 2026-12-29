@@ -133,6 +133,7 @@ export type ChatDeliverable =
       readonly roleId: "running-coach";
       readonly request: RunningCoachRequest;
       readonly response: RunningCoachResponse;
+      readonly restoredFromHistory?: true;
     }
   | {
       readonly roleId: "whyly-tutor";
@@ -143,6 +144,7 @@ export type ChatDeliverable =
       readonly roleId: "automation-engineer";
       readonly request: AutomationEngineerRequest;
       readonly response: AutomationEngineerResponse;
+      readonly restoredFromHistory?: true;
     }
   | {
       readonly roleId: "life-counselor";
@@ -1130,7 +1132,10 @@ export function getLatestDeliverable(
 export function formatDeliverableAsText(deliverable: ChatDeliverable): string {
   switch (deliverable.roleId) {
     case "running-coach":
-      return formatPlanAsText(deliverable.request, deliverable.response.plan);
+      return formatPlanAsText(
+        deliverable.restoredFromHistory ? null : deliverable.request,
+        deliverable.response.plan,
+      );
     case "whyly-tutor":
       return formatTutorPlanAsText(
         deliverable.request,
@@ -1138,7 +1143,7 @@ export function formatDeliverableAsText(deliverable: ChatDeliverable): string {
       );
     case "automation-engineer":
       return formatAutomationBlueprintAsText(
-        deliverable.request,
+        deliverable.restoredFromHistory ? null : deliverable.request,
         deliverable.response.blueprint,
       );
     case "life-counselor":
@@ -1236,6 +1241,12 @@ export function getActivePendingEffect(
   const latest = getLatestDeliverable(state.messages);
   if (latest) {
     const d = latest.deliverable;
+    if (
+      (d.roleId === "running-coach" || d.roleId === "automation-engineer") &&
+      d.restoredFromHistory
+    ) {
+      return null;
+    }
     switch (d.roleId) {
       case "running-coach":
         return { kind: "running-coach", request: d.request };
@@ -2387,6 +2398,36 @@ export function failGeneration(
     messages: appended.messages,
     nextMessageSeq: appended.nextSeq,
     lastError: normalized,
+    isCustomInputOpen: false,
+  };
+}
+
+export function restoreSavedDeliverable(
+  state: ChatState,
+  deliverable: ChatDeliverable,
+): ChatState {
+  const appended = appendMessages(state, [
+    {
+      sender: "coach",
+      kind: "text",
+      text: "保存していた履歴から、前回の回答をひらきました。",
+    },
+    {
+      sender: "coach",
+      kind: "deliverable",
+      deliverable,
+    },
+  ]);
+
+  return {
+    ...state,
+    step: "delivered",
+    selectedRoleId: deliverable.roleId,
+    messages: appended.messages,
+    nextMessageSeq: appended.nextSeq,
+    pendingEffect: null,
+    pendingIntroText: null,
+    lastError: [],
     isCustomInputOpen: false,
   };
 }

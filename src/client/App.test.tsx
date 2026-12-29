@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -33,6 +34,7 @@ const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.restoreAllMocks();
   if (originalClipboardDescriptor) {
     Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor);
@@ -1000,5 +1002,273 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         logEl.contains(el.parentElement?.closest(".relative") ?? null),
       ).toBe(true);
     }
+  });
+
+  it("supports opt-in device-local history drawer (default off, excludes whyly-tutor, restores saved deliverable, and triggers print)", async () => {
+    let sawSinglePrintMode = false;
+    let sawTutorDetailsOpenDuringPrint = false;
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {
+      const target = document.querySelector('[data-print-target="true"]');
+      sawSinglePrintMode =
+        document.querySelector('[data-print-mode="single"]') !== null &&
+        target !== null;
+      const details = target
+        ? Array.from(target.querySelectorAll("details"))
+        : [];
+      if (details.length > 0) {
+        sawTutorDetailsOpenDuringPrint = details.every((el) => el.open);
+      }
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (String(url).includes("running-coach")) {
+        const body = JSON.parse(String(init?.body)) as RunningCoachRequest;
+        return createRunningResponse(body, "rule_based");
+      }
+      const body = JSON.parse(String(init?.body)) as WhylyTutorRequest;
+      return new Response(
+        JSON.stringify({
+          plan: buildRuleBasedWhylyTutorPlan(body),
+          mode: "rule_based",
+          generatedAt: "2026-12-29T00:00:00.000Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    render(<App onTrackEvent={vi.fn()} />);
+    const historyTrigger = screen.getByRole("button", { name: /履歴/ });
+    fireEvent.click(historyTrigger);
+
+    const toggle = screen.getByRole("switch", {
+      name: "新しい回答を端末に保存",
+    });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(historyTrigger).toHaveFocus();
+
+    // Deliver running-coach -> auto-saved to local history.
+    advanceRunningToNoteStep();
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("たっちゃんからの週間メニュー納品書"),
+      ).toBeInTheDocument();
+    });
+
+    // Print button commits single-card target synchronously and resets on afterprint.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "たっちゃんからの週間メニュー納品書を印刷・PDF保存",
+      }),
+    );
+    expect(printSpy).toHaveBeenCalledTimes(1);
+    expect(sawSinglePrintMode).toBe(true);
+    act(() => {
+      window.dispatchEvent(new Event("afterprint"));
+    });
+    expect(document.querySelector('[data-print-mode="single"]')).toBeNull();
+
+    // Deliver whyly-tutor -> must NOT be auto-saved even with history ON.
+    fireEvent.click(
+      screen.getByRole("button", { name: "別のたっちゃんを選ぶ" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "中学生" }));
+    fireEvent.click(screen.getByRole("button", { name: "数学・算数" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "一次関数のグラフと傾き" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "公式やルールの意味がしっくりこない",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "1ステップずつ順番に" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("家庭教師たっちゃんのステップ解説シート"),
+      ).toBeInTheDocument();
+    });
+
+    // Closed <details> expand during print and restore on afterprint.
+    const hintDetails = screen.getByText("ヒントを見る").closest("details");
+    expect(hintDetails).not.toHaveAttribute("open");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "家庭教師たっちゃんのステップ解説シートを印刷・PDF保存",
+      }),
+    );
+    expect(sawTutorDetailsOpenDuringPrint).toBe(true);
+    act(() => {
+      window.dispatchEvent(new Event("afterprint"));
+    });
+    expect(hintDetails).not.toHaveAttribute("open");
+
+    // Open drawer -> only running-coach entry is saved (count = 1).
+    fireEvent.click(screen.getByRole("button", { name: "最初から" }));
+    fireEvent.click(screen.getByRole("button", { name: /履歴/ }));
+    expect(
+      screen.getByRole("list", { name: "保存済みの相談履歴" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /をひらいて見返す$/ }),
+    ).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /をひらいて見返す$/ }));
+    expect(
+      screen.getByText("たっちゃんからの週間メニュー納品書"),
+    ).toBeInTheDocument();
+    // Restored deliverable hides adjust button (no fabricated default request) and omits Condition line on copy.
+    expect(
+      screen.queryByRole("button", { name: "もう少し軽めにする" }),
+    ).not.toBeInTheDocument();
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "メニューをコピー" }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("条件:");
+
+    // Single-item delete keeps focus inside dialog and updates remaining state.
+    fireEvent.click(screen.getByRole("button", { name: /履歴/ }));
+    fireEvent.click(screen.getByRole("button", { name: /を削除$/ }));
+    expect(
+      screen.getByText("保存された履歴はまだありません"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "履歴パネルを閉じる" }),
+    ).toHaveFocus();
+  });
+
+  it("keeps life-counselor out of history and restores automation-engineer without fabricated defaults", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (String(url).includes("life-counselor")) {
+        const body = JSON.parse(String(init?.body)) as LifeCounselorRequest;
+        return new Response(
+          JSON.stringify({
+            note: buildRuleBasedLifeCounselorNote(body),
+            mode: "rule_based",
+            generatedAt: "2026-12-29T00:00:00.000Z",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      const body = JSON.parse(String(init?.body)) as AutomationEngineerRequest;
+      return new Response(
+        JSON.stringify({
+          blueprint: buildRuleBasedAutomationBlueprint(body),
+          mode: "rule_based",
+          generatedAt: "2026-12-29T00:00:00.000Z",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    render(<App onTrackEvent={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /履歴/ }));
+    fireEvent.click(
+      screen.getByRole("switch", { name: "新しい回答を端末に保存" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "履歴パネルを閉じる" }));
+
+    // life-counselor must NOT be saved.
+    fireEvent.click(
+      screen.getByRole("button", { name: /人生相談のたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "仕事・キャリア" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "迷っていて決断できない" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
+    fireEvent.change(screen.getByLabelText("いま一番ひっかかっていること"), {
+      target: { value: "今の働き方を見直したい" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信する" }));
+    fireEvent.click(screen.getByRole("button", { name: "頭の中を整理したい" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "温かく整理してほしい" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("人生相談たっちゃんの整理ノート"),
+      ).toBeInTheDocument();
+    });
+
+    // automation-engineer IS saved.
+    fireEvent.click(
+      screen.getByRole("button", { name: "別のたっちゃんを選ぶ" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /仕組み化担当のたっちゃん/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "開発・AI・MCP連携" }));
+    fireEvent.click(screen.getByRole("button", { name: "1人で運用" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "スクリプトやWebアプリを一部運用中",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
+    fireEvent.change(screen.getByLabelText("一番の困りごと"), {
+      target: { value: "MCP連携の設定作業を減らしたい" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送信する" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "自分でコードを書いて運用できる" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "まずは無料枠だけで始めたい" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText("仕組み化担当たっちゃんの最小構成設計メモ"),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "最初から" }));
+    fireEvent.click(screen.getByRole("button", { name: /履歴/ }));
+    expect(
+      screen.getAllByRole("button", { name: /をひらいて見返す$/ }),
+    ).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /をひらいて見返す$/ }));
+    expect(
+      screen.queryByRole("button", { name: "もっとシンプルにする" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "設計メモをコピー" }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("条件:");
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("困りごと:");
   });
 });

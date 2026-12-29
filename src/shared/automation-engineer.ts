@@ -477,13 +477,17 @@ export function buildSimplerAutomationRequest(
 }
 
 export function formatAutomationBlueprintAsText(
-  input: AutomationEngineerRequest,
+  input: AutomationEngineerRequest | null,
   blueprint: AutomationBlueprint,
 ): string {
   const lines = [
     "【レンタルたっちゃん｜仕組み化設計メモ】",
-    `条件: ${AUTOMATION_DOMAIN_LABELS[input.domain]} / ${AUTOMATION_SCALE_LABELS[input.teamScale]} / ${AUTOMATION_COMFORT_LABELS[input.techComfort]} / ${AUTOMATION_BUDGET_LABELS[input.budgetPolicy]}`,
-    `困りごと: ${input.painPoint}`,
+    ...(input !== null
+      ? [
+          `条件: ${AUTOMATION_DOMAIN_LABELS[input.domain]} / ${AUTOMATION_SCALE_LABELS[input.teamScale]} / ${AUTOMATION_COMFORT_LABELS[input.techComfort]} / ${AUTOMATION_BUDGET_LABELS[input.budgetPolicy]}`,
+          `困りごと: ${input.painPoint}`,
+        ]
+      : []),
     "",
     "■ 仕組み化の方針",
     blueprint.headline,

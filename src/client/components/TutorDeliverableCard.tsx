@@ -8,6 +8,7 @@ interface TutorDeliverableCardProps {
   readonly isCopied?: boolean;
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
+  readonly onPrint?: () => void;
 }
 
 export function TutorDeliverableCard({
@@ -15,6 +16,7 @@ export function TutorDeliverableCard({
   isCopied,
   copyFailed,
   onCopy,
+  onPrint,
 }: TutorDeliverableCardProps) {
   const { plan } = response;
   const theme = getShiftTheme("whyly-tutor");
@@ -27,6 +29,7 @@ export function TutorDeliverableCard({
       isCopied={isCopied}
       copyFailed={copyFailed}
       onCopy={onCopy}
+      onPrint={onPrint}
       headline={
         <p className="heading-tight text-base font-bold text-slate-900">
           {plan.corePrinciple}
@@ -49,7 +52,7 @@ export function TutorDeliverableCard({
               className="relative flex items-stretch gap-3"
             >
               <div className="flex shrink-0 flex-col items-center">
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-700 text-xs font-bold tabular-nums text-white">
+                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-700 text-xs font-bold tabular-nums text-white print:border print:border-sky-800 print:bg-white print:text-slate-900">
                   {step.stepNumber}
                 </span>
                 {!isLast && (

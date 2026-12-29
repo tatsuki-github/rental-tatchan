@@ -4,7 +4,7 @@
 
 ## 現在の稼働シフト（全4枠稼働中）
 
-すべてのシフトが選択式ガイドチャット UI と **Gemini REST API + 内蔵ルールベースエンジン** のハイブリッド構成で動作します（`GEMINI_API_KEY` 未設定時や障害時はルールベースへ自動フォールバック）。レート制限は `/api/shifts/*` の 4 エンドポイントで共有しており、本番は Cloudflare Workers Rate Limiting binding（`10回/60秒`、`/api/events` は `60回/60秒`）、ローカル/未設定時は isolate 内スライディングウィンドウ（`10回/10分` / `60回/10分`）へフォールバックします。
+すべてのシフトが選択式ガイドチャット UI と **Gemini REST API + 内蔵ルールベースエンジン** のハイブリッド構成で動作します（`GEMINI_API_KEY` 未設定時や障害時はルールベースへ自動フォールバック）。各納品カードは「印刷 / PDF」ボタンによる単独印刷（折りたたみ解説の自動展開付き）に対応し、ヘッダの「履歴」ドロワーから **初期値オフ（opt-in）** で「陸上コーチ」「仕組み化担当」の回答のみ端末内（`localStorage`・最新順最大20件）に保存できます（外部送信なし）。レート制限は `/api/shifts/*` の 4 エンドポイントで共有しており、本番は Cloudflare Workers Rate Limiting binding（`10回/60秒`、`/api/events` は `60回/60秒`）、ローカル/未設定時は isolate 内スライディングウィンドウ（`10回/10分` / `60回/10分`）へフォールバックします。
 
 - **陸上コーチのたっちゃん** (`POST /api/shifts/running-coach`)
   - ランナー区分・目標・走力・週の練習回数・疲労度・ひとこと相談を選択式チップ中心で回答すると、「追い込みすぎず、長く伸ばす」方針の7日間メニューと一言アドバイスを納品書カード形式で返します（走力・ひとこと相談は自由入力も可能）。
@@ -143,6 +143,7 @@ rental-tatchan/
 - [ADR-011: 拡張可能なメモリ基盤（Ports & Adapters + 型レベル ACL + Phase 1 Owner Memory）](docs/adr/011-extensible-memory-architecture.md)
 - [ADR-012: E2E 回帰ガード・セキュリティヘッダ・OGP・LLM Eval・分散レート制限](docs/adr/012-hardening-e2e-headers-evals-ratelimit.md)
 - [ADR-013: 大量アクセス耐性（多層エッジキャッシュ・Singleflight・サーキットブレーカー・AI 予算シェディング）](docs/adr/013-high-traffic-resilience.md)
+- [ADR-014: 印刷/PDF 最適化と opt-in 端末ローカル相談履歴](docs/adr/014-print-pdf-and-opt-in-history.md)
 
 ## 運用・拡張ガイド
 

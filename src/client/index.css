@@ -137,3 +137,67 @@ body {
     transform: none;
   }
 }
+
+@page {
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .app-backdrop {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .chat-scroll {
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+  }
+
+  .surface-card {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  /* When printing from a specific card's button, isolate that deliverable cleanly. */
+  [data-print-mode="single"]
+    [data-print-item="true"]:not([data-print-target="true"]) {
+    display: none !important;
+  }
+
+  [data-print-mode="single"] [data-print-target="true"] {
+    display: block !important;
+  }
+
+  [data-print-target="true"] article,
+  article.deliverable-print-card {
+    break-inside: auto;
+    border-radius: 0.75rem !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  article.deliverable-print-card li,
+  article.deliverable-print-card aside,
+  article.deliverable-print-card section > div {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  details::details-content {
+    display: block !important;
+    content-visibility: visible !important;
+  }
+}

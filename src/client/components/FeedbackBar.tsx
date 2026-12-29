@@ -55,7 +55,7 @@ export function FeedbackBar({
 
   if (status.kind === "submitted") {
     return (
-      <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-slate-100/90 px-3.5 py-2.5 text-xs font-medium text-slate-700 sm:px-4">
+      <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-slate-100/90 px-3.5 py-2.5 text-xs font-medium text-slate-700 sm:px-4 print:hidden">
         <CheckIcon className={`h-4 w-4 shrink-0 ${theme.iconText}`} />
         <p ref={submittedTextRef} tabIndex={-1} className="outline-none">
           ありがとうございます。いただいた声を改善に活かします。
@@ -67,7 +67,7 @@ export function FeedbackBar({
   return (
     // Keep position: relative so the sr-only <legend> cannot escape [role="log"]
     // and inflate the outer document height.
-    <fieldset className="relative mt-2.5 min-w-0 rounded-xl border border-slate-200/80 bg-white/90 px-3.5 py-2.5 sm:px-4">
+    <fieldset className="relative mt-2.5 min-w-0 rounded-xl border border-slate-200/80 bg-white/90 px-3.5 py-2.5 sm:px-4 print:hidden">
       <legend className="sr-only">回答のフィードバック</legend>
       {status.kind === "idle" ? (
         <div className="flex flex-wrap items-center justify-between gap-2">

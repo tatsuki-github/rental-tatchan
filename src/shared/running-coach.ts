@@ -371,13 +371,17 @@ export function buildRuleBasedRunningPlan(
 }
 
 export function formatPlanAsText(
-  input: RunningCoachRequest,
+  input: RunningCoachRequest | null,
   plan: RunningCoachPlan,
 ): string {
   const lines = [
     "【レンタルたっちゃん｜陸上コーチ週間メニュー】",
     `テーマ: ${plan.weeklyTheme}`,
-    `条件: ${input.targetDistance} / 週${input.weeklySessions}回 / 走力: ${input.currentLevel}`,
+    ...(input !== null
+      ? [
+          `条件: ${input.targetDistance} / 週${input.weeklySessions}回 / 走力: ${input.currentLevel}`,
+        ]
+      : []),
     "",
     "■ 1週間のメニュー",
     ...plan.weeklyMenu.map(

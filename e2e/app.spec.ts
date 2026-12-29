@@ -168,4 +168,72 @@ test.describe("rental-tatchan E2E", () => {
     await page.setViewportSize({ width: 667, height: 375 });
     await assertViewportContained(page);
   });
+
+  test("persists opt-in local history across reload and applies print media layout cleanly", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /履歴/ }).click();
+    const toggle = page.getByRole("switch", {
+      name: "新しい回答を端末に保存",
+    });
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await toggle.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await expect(page.getByRole("button", { name: /履歴/ })).toBeFocused();
+
+    await page.getByRole("button", { name: /陸上コーチのたっちゃん/ }).click();
+    await page.getByRole("button", { name: "市民ランナー" }).click();
+    await page.getByRole("button", { name: "10km" }).click();
+    await page
+      .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
+      .click();
+    await page.getByRole("button", { name: "週4回" }).click();
+    await page.getByRole("button", { name: "余裕あり" }).click();
+    await page.getByRole("button", { name: "特になし（おまかせ）" }).click();
+    await expect(
+      page.getByText("たっちゃんからの週間メニュー納品書"),
+    ).toBeVisible();
+
+    await page.reload();
+    await page.getByRole("button", { name: /履歴/ }).click();
+    await page.getByRole("button", { name: /をひらいて見返す$/ }).click();
+    await expect(
+      page.getByText("たっちゃんからの週間メニュー納品書"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "もう少し軽めにする" }),
+    ).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertViewportContained(page);
+
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator("header")).toBeHidden();
+    await expect(
+      page.locator('section[aria-label="回答の選択肢"]'),
+    ).toBeHidden();
+    await expect(
+      page.getByRole("group", { name: "回答のフィードバック" }),
+    ).toBeHidden();
+    await expect(
+      page.getByText("保存していた履歴から、前回の回答をひらきました。"),
+    ).toBeHidden();
+    await expect(
+      page.getByText("たっちゃんからの週間メニュー納品書"),
+    ).toBeVisible();
+    const dayBadgeColors = await page
+      .locator("article.deliverable-print-card ol span.rounded-full")
+      .first()
+      .evaluate((el) => {
+        const style = window.getComputedStyle(el);
+        return { color: style.color, backgroundColor: style.backgroundColor };
+      });
+    expect(dayBadgeColors.backgroundColor).toBe("rgb(255, 255, 255)");
+    expect(dayBadgeColors.color).toMatch(
+      /^(rgb\(15, 23, 42\)|oklch\(0\.208 0\.042 265\.755\))$/,
+    );
+  });
 });

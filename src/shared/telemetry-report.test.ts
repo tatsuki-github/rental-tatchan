@@ -318,4 +318,89 @@ describe("telemetry-report aggregator", () => {
       Object.prototype.hasOwnProperty.call(Object.prototype, "selected"),
     ).toBe(false);
   });
+
+  it("aggregates cacheStatus, degradedReason, and gemini_call_completed token totals into Markdown report", () => {
+    const raw = [
+      JSON.stringify({
+        event: "shift_generation_completed",
+        roleId: "running-coach",
+        mode: "ai",
+        latencyMs: 120,
+        cacheStatus: "hit_memory",
+      }),
+      JSON.stringify({
+        event: "shift_generation_completed",
+        roleId: "running-coach",
+        mode: "rule_based",
+        latencyMs: 1,
+        cacheStatus: "miss",
+        degradedReason: "ai_budget_exceeded",
+      }),
+      JSON.stringify({
+        event: "gemini_call_completed",
+        roleId: "running-coach",
+        attempts: 1,
+        latencyMs: 400,
+        promptTokens: 300,
+        outputTokens: 150,
+        totalTokens: 450,
+      }),
+    ].join("\n");
+
+    const parsed = parseTelemetryLogs(raw);
+    const report = buildImprovementReport(parsed);
+    expect(report.cacheStatuses).toEqual([
+      { reason: "hit_memory", count: 1 },
+      { reason: "miss", count: 1 },
+    ]);
+    expect(report.degradedReasons).toEqual([
+      { reason: "ai_budget_exceeded", count: 1 },
+    ]);
+    expect(report.totalPromptTokens).toBe(300);
+    expect(report.totalOutputTokens).toBe(150);
+    expect(report.totalTokens).toBe(450);
+
+    const md = formatImprovementReportMarkdown(report);
+    expect(md).toContain("hit_memory: 1");
+    expect(md).toContain("ai_budget_exceeded: 1");
+    expect(md).toContain("300 / 150 / 450");
+  });
+
+  it("drops invalid cache/degraded enums, unsafe/negative/float token counts, and cross-event fields", () => {
+    const raw = [
+      JSON.stringify({
+        event: "shift_generation_completed",
+        roleId: "running-coach",
+        mode: "ai",
+        latencyMs: 100,
+        cacheStatus: "unknown_status",
+        degradedReason: "bad_reason",
+        promptTokens: 999,
+      }),
+      JSON.stringify({
+        event: "gemini_call_completed",
+        roleId: "running-coach",
+        cacheStatus: "hit_memory",
+        degradedReason: "circuit_open",
+        promptTokens: -1,
+        outputTokens: 1.5,
+        totalTokens: 1e308,
+      }),
+    ].join("\n");
+
+    const parsed = parseTelemetryLogs(raw);
+    expect(parsed[0]?.cacheStatus).toBeUndefined();
+    expect(parsed[0]?.degradedReason).toBeUndefined();
+    expect(parsed[0]?.promptTokens).toBeUndefined();
+    expect(parsed[1]?.cacheStatus).toBeUndefined();
+    expect(parsed[1]?.degradedReason).toBeUndefined();
+    expect(parsed[1]?.promptTokens).toBeUndefined();
+    expect(parsed[1]?.outputTokens).toBeUndefined();
+    expect(parsed[1]?.totalTokens).toBeUndefined();
+
+    const report = buildImprovementReport(parsed);
+    expect(report.cacheStatuses).toEqual([]);
+    expect(report.degradedReasons).toEqual([]);
+    expect(report.totalTokens).toBe(0);
+  });
 });

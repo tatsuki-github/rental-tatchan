@@ -28,6 +28,11 @@ export interface TelemetryLogRecord {
   readonly retrievalStrategy?: RetrievalStrategy;
   readonly retrievalLatencyMs?: number;
   readonly droppedForBudgetCount?: number;
+  readonly cacheStatus?: string;
+  readonly degradedReason?: string;
+  readonly promptTokens?: number;
+  readonly outputTokens?: number;
+  readonly totalTokens?: number;
 }
 
 export interface ReasonCount {
@@ -71,14 +76,34 @@ export interface ImprovementReport {
   readonly byRole: Readonly<Record<ShiftRoleId, RoleMetrics>>;
   readonly stepFriction: readonly StepFriction[];
   readonly fallbackReasons: readonly ReasonCount[];
+  readonly cacheStatuses: readonly ReasonCount[];
+  readonly degradedReasons: readonly ReasonCount[];
+  readonly totalPromptTokens: number;
+  readonly totalOutputTokens: number;
+  readonly totalTokens: number;
   readonly unhandledErrorCount: number;
   readonly recommendations: readonly string[];
 }
+
+const VALID_CACHE_STATUSES: readonly string[] = [
+  "hit_memory",
+  "hit_edge",
+  "coalesced",
+  "miss",
+  "bypass",
+];
+
+const VALID_DEGRADED_REASONS: readonly string[] = [
+  "ai_budget_exceeded",
+  "circuit_open",
+  "concurrency_limited",
+];
 
 const SERVER_EVENTS: ReadonlySet<string> = new Set([
   "shift_generation_completed",
   "shift_generation_rejected",
   "gemini_fallback",
+  "gemini_call_completed",
   "worker_unhandled_error",
 ]);
 
@@ -207,9 +232,35 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
       ? { retrievalLatencyMs: value.retrievalLatencyMs }
       : {}),
     ...(typeof value.droppedForBudgetCount === "number" &&
-    Number.isInteger(value.droppedForBudgetCount) &&
+    Number.isSafeInteger(value.droppedForBudgetCount) &&
     value.droppedForBudgetCount >= 0
       ? { droppedForBudgetCount: value.droppedForBudgetCount }
+      : {}),
+    ...(value.event === "shift_generation_completed" &&
+    isOneOf(value.cacheStatus, VALID_CACHE_STATUSES)
+      ? { cacheStatus: value.cacheStatus }
+      : {}),
+    ...(value.event === "shift_generation_completed" &&
+    isOneOf(value.degradedReason, VALID_DEGRADED_REASONS)
+      ? { degradedReason: value.degradedReason }
+      : {}),
+    ...(value.event === "gemini_call_completed" &&
+    typeof value.promptTokens === "number" &&
+    Number.isSafeInteger(value.promptTokens) &&
+    value.promptTokens >= 0
+      ? { promptTokens: value.promptTokens }
+      : {}),
+    ...(value.event === "gemini_call_completed" &&
+    typeof value.outputTokens === "number" &&
+    Number.isSafeInteger(value.outputTokens) &&
+    value.outputTokens >= 0
+      ? { outputTokens: value.outputTokens }
+      : {}),
+    ...(value.event === "gemini_call_completed" &&
+    typeof value.totalTokens === "number" &&
+    Number.isSafeInteger(value.totalTokens) &&
+    value.totalTokens >= 0
+      ? { totalTokens: value.totalTokens }
       : {}),
   };
 }
@@ -445,6 +496,11 @@ export function buildImprovementReport(
     }
   >();
   const fallbackReasonsMap = new Map<string, number>();
+  const cacheStatusesMap = new Map<string, number>();
+  const degradedReasonsMap = new Map<string, number>();
+  let totalPromptTokens = 0;
+  let totalOutputTokens = 0;
+  let totalTokens = 0;
   let unhandledErrorCount = 0;
 
   const ensureStep = (step: string) => {
@@ -491,6 +547,41 @@ export function buildImprovementReport(
           if (record.highDistress) {
             roleBucket.highDistressCount += 1;
           }
+        }
+        if (isOneOf(record.cacheStatus, VALID_CACHE_STATUSES)) {
+          cacheStatusesMap.set(
+            record.cacheStatus,
+            (cacheStatusesMap.get(record.cacheStatus) ?? 0) + 1,
+          );
+        }
+        if (isOneOf(record.degradedReason, VALID_DEGRADED_REASONS)) {
+          degradedReasonsMap.set(
+            record.degradedReason,
+            (degradedReasonsMap.get(record.degradedReason) ?? 0) + 1,
+          );
+        }
+        break;
+      case "gemini_call_completed":
+        if (
+          typeof record.promptTokens === "number" &&
+          Number.isSafeInteger(record.promptTokens) &&
+          record.promptTokens >= 0
+        ) {
+          totalPromptTokens += record.promptTokens;
+        }
+        if (
+          typeof record.outputTokens === "number" &&
+          Number.isSafeInteger(record.outputTokens) &&
+          record.outputTokens >= 0
+        ) {
+          totalOutputTokens += record.outputTokens;
+        }
+        if (
+          typeof record.totalTokens === "number" &&
+          Number.isSafeInteger(record.totalTokens) &&
+          record.totalTokens >= 0
+        ) {
+          totalTokens += record.totalTokens;
         }
         break;
       case "gemini_fallback": {
@@ -616,6 +707,8 @@ export function buildImprovementReport(
     );
 
   const fallbackReasons = sortCounts(fallbackReasonsMap);
+  const cacheStatuses = sortCounts(cacheStatusesMap);
+  const degradedReasons = sortCounts(degradedReasonsMap);
   const recommendations = buildRecommendations(
     byRole,
     stepFriction,
@@ -627,6 +720,11 @@ export function buildImprovementReport(
     byRole,
     stepFriction,
     fallbackReasons,
+    cacheStatuses,
+    degradedReasons,
+    totalPromptTokens,
+    totalOutputTokens,
+    totalTokens,
     unhandledErrorCount,
     recommendations,
   };
@@ -683,6 +781,25 @@ export function formatImprovementReportMarkdown(
       lines.push(`- ${escapeMarkdownText(item.reason)}: ${item.count}`);
     }
   }
+
+  lines.push("", "## キャッシュ・負荷制御・トークン観測", "");
+  const cacheSummary =
+    report.cacheStatuses.length > 0
+      ? report.cacheStatuses
+          .map((item) => `${escapeMarkdownText(item.reason)}: ${item.count}`)
+          .join(", ")
+      : "該当なし";
+  const degradedSummary =
+    report.degradedReasons.length > 0
+      ? report.degradedReasons
+          .map((item) => `${escapeMarkdownText(item.reason)}: ${item.count}`)
+          .join(", ")
+      : "該当なし";
+  lines.push(`- キャッシュ内訳: ${cacheSummary}`);
+  lines.push(`- 負荷制御による劣化内訳: ${degradedSummary}`);
+  lines.push(
+    `- トークン合計 (入力/出力/合計): ${report.totalPromptTokens} / ${report.totalOutputTokens} / ${report.totalTokens}`,
+  );
 
   lines.push("", "## ステップ別フリクション", "");
   if (report.stepFriction.length === 0) {

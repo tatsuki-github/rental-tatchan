@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   type AutomationEngineerResponse,
   isAutomationBlueprint,
@@ -32,6 +33,7 @@ import {
   getLatestDeliverable,
   getQuickReplies,
   goBackOneStep,
+  restoreSavedDeliverable,
   submitCustomInput,
 } from "../shared/shift-chat.ts";
 import {
@@ -56,8 +58,19 @@ import {
 } from "../shared/whyly-tutor.ts";
 import { ChatMessageList } from "./components/ChatMessageList.tsx";
 import type { FeedbackUiState } from "./components/FeedbackBar.tsx";
-import { RotateCcwIcon } from "./components/Icons.tsx";
+import { HistoryDrawer } from "./components/HistoryDrawer.tsx";
+import { HistoryIcon, RotateCcwIcon } from "./components/Icons.tsx";
 import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
+import {
+  type SavedHistoryEntry,
+  appendHistoryEntry,
+  clearHistoryEntries,
+  createSavedHistoryEntry,
+  loadLocalHistoryState,
+  persistHistoryEnabled,
+  removeHistoryEntry,
+  toDeliverableFromHistory,
+} from "./history-storage.ts";
 import { getShiftTheme } from "./shift-theme.ts";
 import { createSessionId, sendTelemetryEvent } from "./telemetry.ts";
 
@@ -245,9 +258,24 @@ export function App({
   const [feedbackByMessageId, setFeedbackByMessageId] = useState<
     Readonly<Record<string, FeedbackUiState>>
   >({});
+  const [historyState, setHistoryState] = useState(() =>
+    loadLocalHistoryState(),
+  );
+  const [historyStorageError, setHistoryStorageError] = useState<string | null>(
+    null,
+  );
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [printingMessageId, setPrintingMessageId] = useState<string | null>(
+    null,
+  );
 
   const stateRef = useRef(chatState);
   stateRef.current = chatState;
+  const historyStateRef = useRef(historyState);
+  historyStateRef.current = historyState;
+  const historyButtonRef = useRef<HTMLButtonElement | null>(null);
+  const wasHistoryOpenRef = useRef(false);
+  const closedPrintDetailsRef = useRef<HTMLDetailsElement[]>([]);
   const feedbackRef = useRef(feedbackByMessageId);
   feedbackRef.current = feedbackByMessageId;
   const sessionIdRef = useRef<string | null>(null);
@@ -273,6 +301,118 @@ export function App({
       inFlightRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    const restorePrintDetails = (updateState: boolean) => {
+      for (const el of closedPrintDetailsRef.current) {
+        el.open = false;
+      }
+      closedPrintDetailsRef.current = [];
+      if (updateState && isMountedRef.current) {
+        setPrintingMessageId(null);
+      }
+    };
+    const handleAfterPrint = () => restorePrintDetails(true);
+    window.addEventListener("afterprint", handleAfterPrint);
+    return () => {
+      window.removeEventListener("afterprint", handleAfterPrint);
+      restorePrintDetails(false);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (wasHistoryOpenRef.current && !isHistoryOpen) {
+      historyButtonRef.current?.focus();
+    }
+    wasHistoryOpenRef.current = isHistoryOpen;
+  }, [isHistoryOpen]);
+
+  const handleCloseHistory = () => {
+    setIsHistoryOpen(false);
+  };
+
+  const handleToggleHistoryEnabled = (nextEnabled: boolean) => {
+    const persisted = persistHistoryEnabled(nextEnabled);
+    setHistoryStorageError(
+      persisted
+        ? null
+        : "端末の保存領域（localStorage）に書き込めませんでした。プライベートモードや容量上限を確認してください。",
+    );
+    const nextState = { ...historyStateRef.current, enabled: nextEnabled };
+    historyStateRef.current = nextState;
+    setHistoryState(nextState);
+  };
+
+  const handleOpenHistoryEntry = (entry: SavedHistoryEntry) => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    inFlightRef.current = false;
+    copyTokenRef.current += 1;
+    const deliverable = toDeliverableFromHistory(entry);
+    const next = restoreSavedDeliverable(stateRef.current, deliverable);
+    stateRef.current = next;
+    setChatState(next);
+    setCustomInput("");
+    setCustomError(null);
+    setCopiedMessageId(null);
+    setCopyFailedTarget(null);
+    setIsHistoryOpen(false);
+  };
+
+  const handleRemoveHistoryEntry = (id: string) => {
+    const result = removeHistoryEntry(historyStateRef.current.entries, id);
+    setHistoryStorageError(
+      result.persisted ? null : "端末の履歴削除を保存できませんでした。",
+    );
+    const nextState = { ...historyStateRef.current, entries: result.entries };
+    historyStateRef.current = nextState;
+    setHistoryState(nextState);
+  };
+
+  const handleClearHistory = () => {
+    const result = clearHistoryEntries();
+    setHistoryStorageError(
+      result.persisted ? null : "端末の履歴削除を保存できませんでした。",
+    );
+    const nextState = { ...historyStateRef.current, entries: result.entries };
+    historyStateRef.current = nextState;
+    setHistoryState(nextState);
+  };
+
+  const handlePrintDeliverable = (message: DeliverableChatMessage) => {
+    if (typeof window === "undefined" || typeof window.print !== "function") {
+      return;
+    }
+    // Restore any previously expanded <details> before starting a new print cycle.
+    for (const el of closedPrintDetailsRef.current) {
+      el.open = false;
+    }
+    closedPrintDetailsRef.current = [];
+    // Commit single-card target synchronously before expanding <details> and invoking print (preserves user activation).
+    flushSync(() => {
+      setPrintingMessageId(message.id);
+    });
+    const target = document.querySelector('[data-print-target="true"]');
+    const closed: HTMLDetailsElement[] = [];
+    if (target) {
+      for (const el of target.querySelectorAll("details")) {
+        if (!el.open) {
+          el.open = true;
+          closed.push(el);
+        }
+      }
+    }
+    closedPrintDetailsRef.current = closed;
+    try {
+      window.print();
+    } catch {
+      for (const el of closedPrintDetailsRef.current) {
+        el.open = false;
+      }
+      closedPrintDetailsRef.current = [];
+      setPrintingMessageId(null);
+    }
+  };
 
   const selectedRole = findShiftRoleById(roles, chatState.selectedRoleId);
   const theme = getShiftTheme(chatState.selectedRoleId);
@@ -353,6 +493,26 @@ export function App({
       }
 
       setChatState((prev) => completeGeneration(prev, deliverable));
+      if (historyStateRef.current.enabled) {
+        const entry = createSavedHistoryEntry(deliverable, createSessionId());
+        if (entry !== null) {
+          const result = appendHistoryEntry(
+            historyStateRef.current.entries,
+            entry,
+          );
+          setHistoryStorageError(
+            result.persisted
+              ? null
+              : "履歴の端末保存に失敗しました（容量上限または保存禁止設定）。",
+          );
+          const nextState = {
+            ...historyStateRef.current,
+            entries: result.entries,
+          };
+          historyStateRef.current = nextState;
+          setHistoryState(nextState);
+        }
+      }
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === "AbortError") {
         return;
@@ -650,8 +810,11 @@ export function App({
 
   return (
     // Clip both axes and anchor sr-only children on the 100dvh shell so nothing triggers an outer page scrollbar.
-    <div className="app-backdrop relative flex h-dvh flex-col overflow-hidden text-slate-900">
-      <header className="shrink-0 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur">
+    <div
+      data-print-mode={printingMessageId !== null ? "single" : undefined}
+      className="app-backdrop relative flex h-dvh flex-col overflow-hidden text-slate-900"
+    >
+      <header className="shrink-0 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 py-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:py-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <span
@@ -676,12 +839,28 @@ export function App({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              ref={historyButtonRef}
+              type="button"
+              onClick={() => setIsHistoryOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={isHistoryOpen}
+              className={`inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:gap-1.5 sm:px-3.5`}
+            >
+              <HistoryIcon className="h-3.5 w-3.5" />
+              <span>履歴</span>
+              {historyState.entries.length > 0 && (
+                <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
+                  {historyState.entries.length}
+                </span>
+              )}
+            </button>
             {showResetButton && (
               <button
                 type="button"
                 onClick={handleReset}
-                className={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:px-3.5`}
+                className={`inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:gap-1.5 sm:px-3.5`}
               >
                 <RotateCcwIcon className="h-3.5 w-3.5" />
                 <span>最初から</span>
@@ -701,10 +880,12 @@ export function App({
         copyFailedMessageId={
           copyFailedTarget?.source === "card" ? copyFailedTarget.id : null
         }
+        printingMessageId={printingMessageId}
         onSelectRole={handleSelectRoleFromWelcome}
         onCopyDeliverable={(message) => {
           void handleCopyDeliverable(message, "card");
         }}
+        onPrintDeliverable={handlePrintDeliverable}
         feedbackByMessageId={feedbackByMessageId}
         onRateHelpful={handleRateHelpful}
         onOpenFeedbackReasons={handleOpenFeedbackReasons}
@@ -741,6 +922,19 @@ export function App({
         }}
         onCustomInputSubmit={handleCustomInputSubmit}
         onCloseCustomInput={handleCloseCustomInput}
+      />
+
+      <HistoryDrawer
+        isOpen={isHistoryOpen}
+        enabled={historyState.enabled}
+        entries={historyState.entries}
+        roles={roles}
+        storageError={historyStorageError}
+        onClose={handleCloseHistory}
+        onToggleEnabled={handleToggleHistoryEnabled}
+        onOpenEntry={handleOpenHistoryEntry}
+        onRemoveEntry={handleRemoveHistoryEntry}
+        onClearAll={handleClearHistory}
       />
     </div>
   );

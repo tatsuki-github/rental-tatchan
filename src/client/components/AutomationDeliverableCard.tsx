@@ -7,6 +7,7 @@ interface AutomationDeliverableCardProps {
   readonly isCopied?: boolean;
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
+  readonly onPrint?: () => void;
 }
 
 export function AutomationDeliverableCard({
@@ -14,6 +15,7 @@ export function AutomationDeliverableCard({
   isCopied,
   copyFailed,
   onCopy,
+  onPrint,
 }: AutomationDeliverableCardProps) {
   const { blueprint } = response;
   const theme = getShiftTheme("automation-engineer");
@@ -26,6 +28,7 @@ export function AutomationDeliverableCard({
       isCopied={isCopied}
       copyFailed={copyFailed}
       onCopy={onCopy}
+      onPrint={onPrint}
       headline={
         <p className="heading-tight text-base font-bold text-slate-900">
           {blueprint.headline}
@@ -64,7 +67,7 @@ export function AutomationDeliverableCard({
                 className="relative flex items-stretch gap-3"
               >
                 <div className="flex shrink-0 flex-col items-center">
-                  <span className="inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-indigo-700 px-2 text-xs font-bold text-white">
+                  <span className="inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-indigo-700 px-2 text-xs font-bold text-white print:border print:border-indigo-800 print:bg-white print:text-slate-900">
                     {index + 1}
                   </span>
                   {!isLast && (

@@ -171,3 +171,42 @@ export function EditNoteIcon({ className }: IconProps) {
     </SvgIcon>
   );
 }
+
+export function PrinterIcon({ className }: IconProps) {
+  return (
+    <SvgIcon className={className}>
+      <path d="M6 9V3h12v6" />
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+      <rect x="6" y="14" width="12" height="7" rx="1" />
+    </SvgIcon>
+  );
+}
+
+export function HistoryIcon({ className }: IconProps) {
+  return (
+    <SvgIcon className={className}>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l3 2" />
+    </SvgIcon>
+  );
+}
+
+export function CloseIcon({ className }: IconProps) {
+  return (
+    <SvgIcon className={className}>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </SvgIcon>
+  );
+}
+
+export function TrashIcon({ className }: IconProps) {
+  return (
+    <SvgIcon className={className}>
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="m6 6 1 14h10l1-14" />
+    </SvgIcon>
+  );
+}

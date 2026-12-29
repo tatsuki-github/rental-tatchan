@@ -46,6 +46,7 @@ interface PlanDeliverableCardProps {
   readonly isCopied?: boolean;
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
+  readonly onPrint?: () => void;
 }
 
 export function PlanDeliverableCard({
@@ -53,6 +54,7 @@ export function PlanDeliverableCard({
   isCopied,
   copyFailed,
   onCopy,
+  onPrint,
 }: PlanDeliverableCardProps) {
   return (
     <DeliverableCardShell
@@ -62,6 +64,7 @@ export function PlanDeliverableCard({
       isCopied={isCopied}
       copyFailed={copyFailed}
       onCopy={onCopy}
+      onPrint={onPrint}
       headline={
         <p className="heading-tight text-base font-bold text-slate-900">
           {response.plan.weeklyTheme}
@@ -80,7 +83,9 @@ export function PlanDeliverableCard({
               className="flex min-w-0 flex-1 flex-col items-center gap-1"
             >
               <div className="flex h-5 w-full items-end">
-                <div className={`w-full rounded-full ${style.barClass}`} />
+                <div
+                  className={`w-full rounded-full print:border print:border-slate-600 ${style.barClass}`}
+                />
               </div>
               <span className="truncate text-[11px] font-semibold text-slate-600">
                 {item.day}
@@ -101,7 +106,7 @@ export function PlanDeliverableCard({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span
-                    className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${style.dayBgClass}`}
+                    className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white print:border print:border-slate-700 print:bg-white print:text-slate-900 ${style.dayBgClass}`}
                   >
                     {item.day}
                   </span>

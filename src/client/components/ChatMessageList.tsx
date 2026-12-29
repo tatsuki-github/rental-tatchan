@@ -28,8 +28,10 @@ interface ChatMessageListProps {
   readonly isGenerating: boolean;
   readonly copiedMessageId?: string | null;
   readonly copyFailedMessageId?: string | null;
+  readonly printingMessageId?: string | null;
   readonly onSelectRole?: (roleId: ShiftRoleId, title: string) => void;
   readonly onCopyDeliverable?: (message: DeliverableChatMessage) => void;
+  readonly onPrintDeliverable?: (message: DeliverableChatMessage) => void;
   readonly feedbackByMessageId?: Readonly<Record<string, FeedbackUiState>>;
   readonly onRateHelpful?: (message: DeliverableChatMessage) => void;
   readonly onOpenFeedbackReasons?: (messageId: string) => void;
@@ -61,6 +63,7 @@ function renderDeliverable(
   isCopied: boolean,
   copyFailed: boolean,
   onCopy?: () => void,
+  onPrint?: () => void,
 ) {
   switch (deliverable.roleId) {
     case "running-coach":
@@ -70,6 +73,7 @@ function renderDeliverable(
           isCopied={isCopied}
           copyFailed={copyFailed}
           onCopy={onCopy}
+          onPrint={onPrint}
         />
       );
     case "whyly-tutor":
@@ -79,6 +83,7 @@ function renderDeliverable(
           isCopied={isCopied}
           copyFailed={copyFailed}
           onCopy={onCopy}
+          onPrint={onPrint}
         />
       );
     case "automation-engineer":
@@ -88,6 +93,7 @@ function renderDeliverable(
           isCopied={isCopied}
           copyFailed={copyFailed}
           onCopy={onCopy}
+          onPrint={onPrint}
         />
       );
     case "life-counselor":
@@ -98,6 +104,7 @@ function renderDeliverable(
           isCopied={isCopied}
           copyFailed={copyFailed}
           onCopy={onCopy}
+          onPrint={onPrint}
         />
       );
     default: {
@@ -115,8 +122,10 @@ export function ChatMessageList({
   isGenerating,
   copiedMessageId = null,
   copyFailedMessageId = null,
+  printingMessageId = null,
   onSelectRole,
   onCopyDeliverable,
+  onPrintDeliverable,
   feedbackByMessageId,
   onRateHelpful,
   onOpenFeedbackReasons,
@@ -248,7 +257,8 @@ export function ChatMessageList({
               return (
                 <div
                   key={message.id}
-                  className="message-enter flex justify-end"
+                  data-print-item="true"
+                  className="message-enter flex justify-end print:hidden"
                 >
                   <p
                     className={`max-w-[88%] break-words rounded-2xl rounded-tr-sm px-3.5 py-2.5 text-sm leading-relaxed text-white shadow-xs sm:max-w-[70%] sm:px-4 ${theme.primaryBg}`}
@@ -263,7 +273,8 @@ export function ChatMessageList({
               return (
                 <div
                   key={message.id}
-                  className="message-enter flex items-start gap-2 sm:gap-2.5"
+                  data-print-item="true"
+                  className="message-enter flex items-start gap-2 sm:gap-2.5 print:hidden"
                 >
                   <CoachAvatar roleId={selectedRoleId} />
                   <div className="surface-card min-w-0 max-w-[86%] break-words rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 sm:max-w-2xl sm:px-4 sm:py-3">
@@ -277,7 +288,8 @@ export function ChatMessageList({
               return (
                 <div
                   key={message.id}
-                  className="message-enter flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2.5"
+                  data-print-item="true"
+                  className="message-enter flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2.5 print:hidden"
                 >
                   <div className="flex items-center gap-2 sm:block">
                     <CoachAvatar roleId={selectedRoleId} />
@@ -323,7 +335,8 @@ export function ChatMessageList({
               return (
                 <div
                   key={message.id}
-                  className="message-enter flex items-start gap-2 sm:gap-2.5"
+                  data-print-item="true"
+                  className="message-enter flex items-start gap-2 sm:gap-2.5 print:hidden"
                 >
                   <CoachAvatar roleId={selectedRoleId} />
                   <div className="min-w-0 max-w-[86%] break-words rounded-2xl rounded-tl-sm border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-900 shadow-xs sm:max-w-2xl sm:px-4 sm:py-3">
@@ -345,9 +358,13 @@ export function ChatMessageList({
               <div
                 key={message.id}
                 ref={isLastDeliverable ? latestDeliverableRef : undefined}
+                data-print-item="true"
+                data-print-target={
+                  printingMessageId === message.id ? "true" : undefined
+                }
                 className="message-enter flex scroll-mt-3 flex-col gap-1.5 sm:scroll-mt-4 sm:flex-row sm:items-start sm:gap-2.5"
               >
-                <div className="flex items-center gap-2 sm:block">
+                <div className="flex items-center gap-2 sm:block print:hidden">
                   <CoachAvatar roleId={message.deliverable.roleId} />
                   <span className="text-xs font-semibold text-slate-600 sm:hidden">
                     たっちゃんからの回答
@@ -360,6 +377,9 @@ export function ChatMessageList({
                     copyFailedMessageId === message.id,
                     onCopyDeliverable
                       ? () => onCopyDeliverable(message)
+                      : undefined,
+                    onPrintDeliverable
+                      ? () => onPrintDeliverable(message)
                       : undefined,
                   )}
                   {onRateHelpful &&
@@ -387,13 +407,20 @@ export function ChatMessageList({
           })}
 
           {showWelcomeGrid && (
-            <div ref={welcomeGridRef} className="scroll-mt-3 sm:scroll-mt-4">
+            <div
+              ref={welcomeGridRef}
+              data-print-item="true"
+              className="scroll-mt-3 sm:scroll-mt-4 print:hidden"
+            >
               <WelcomeShiftGrid roles={roles} onSelectRole={onSelectRole} />
             </div>
           )}
 
           {isGenerating && (
-            <div className="message-enter flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2.5">
+            <div
+              data-print-item="true"
+              className="message-enter flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2.5 print:hidden"
+            >
               <div className="flex items-center gap-2 sm:block">
                 <CoachAvatar roleId={selectedRoleId} />
                 <span className="text-xs font-semibold text-slate-600 sm:hidden">
@@ -417,7 +444,7 @@ export function ChatMessageList({
         <button
           type="button"
           onClick={handleScrollToLatest}
-          className={`surface-card absolute bottom-3 left-1/2 z-10 inline-flex min-h-11 -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white/95 px-4 py-2 text-xs font-semibold text-slate-800 backdrop-blur transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
+          className={`surface-card absolute bottom-3 left-1/2 z-10 inline-flex min-h-11 -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white/95 px-4 py-2 text-xs font-semibold text-slate-800 backdrop-blur transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none print:hidden ${theme.focusOutline}`}
         >
           <ArrowDownIcon className="h-3.5 w-3.5" />
           <span>最新へ</span>
