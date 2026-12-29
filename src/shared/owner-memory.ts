@@ -1,7 +1,7 @@
 import type { MemoryEntry } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v4";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v5";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -314,6 +314,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-wt-007",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "principle",
+    priority: 2,
+    content:
+      "やる気が出るのを待たず、まず短く手をつけてから気持ちがついてくるのを待つ。",
+    tags: ["tutor", "motivation", "habit", "tiny_step"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-ae-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -404,6 +419,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-ae-007",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "principle",
+    priority: 2,
+    content:
+      "導入して終わりにせず、1回実運用して使われなかった項目を削るところまで含める。",
+    tags: ["automation", "iteration", "subtraction", "operations"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-lc-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -459,6 +489,81 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "迷ったときは『今日ぜんぶ決めなくていい。小さく試して戻せる案は？』と可逆性の視点で選択肢をほどく。",
     tags: ["life", "decision", "reversible", "tiny_step"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-005",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "相手の機嫌や反応まで自分の責任として抱え込まず、ほどよい境界線を引く。",
+    tags: ["life", "relationships", "boundaries", "empathy"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-006",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 2,
+    content:
+      "無理にみんなに好かれようとせず、自分が大切にしたい人との関係を優先する。",
+    tags: ["life", "relationships", "values", "prioritization"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-007",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 2,
+    content:
+      "モヤッとした違和感は、すぐ白黒つけずに少し距離を取って様子を見る。",
+    tags: ["life", "relationships", "distance", "patience"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-008",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 2,
+    content:
+      "言いたいことがあるときは、相手を責めずに『自分はどう感じたか』で伝える。",
+    tags: ["life", "relationships", "communication", "i_message"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-009",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "大きな選択で迷ったら、最悪うまくいかなかったときのリカバリーのしやすさを見る。",
+    tags: ["life", "career", "decision", "risk"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
