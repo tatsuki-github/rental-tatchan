@@ -113,7 +113,7 @@ rental-tatchan/
 │   ├── adr/             # Architecture Decision Records
 │   └── guides/          # 運用・改善ガイド
 ├── e2e/                 # Playwright E2E テスト
-├── public/              # 静的配信アセット（_headers, favicon.svg, og-image.png, manifest.webmanifest, icon-*.png, apple-touch-icon.png）
+├── public/              # 静的配信アセット（_headers, tatchan-avatar.png, favicon.{svg,png,ico}, og-image.png, manifest.webmanifest, icon-*.png, apple-touch-icon.png）
 ├── scripts/             # ローカル CLI（telemetry-report.mjs, run-evals.mjs）
 ├── src/
 │   ├── shared/          # Client / Worker 共有のドメイン型・定数・純粋関数
@@ -145,6 +145,7 @@ rental-tatchan/
 - [ADR-013: 大量アクセス耐性（多層エッジキャッシュ・Singleflight・サーキットブレーカー・AI 予算シェディング）](docs/adr/013-high-traffic-resilience.md)
 - [ADR-014: 印刷/PDF 最適化と opt-in 端末ローカル相談履歴](docs/adr/014-print-pdf-and-opt-in-history.md)
 - [ADR-015: シフト別ディープリンク・PWA マニフェスト・`.ics` カレンダー出力](docs/adr/015-deep-links-pwa-and-ics-export.md)
+- [ADR-016: たっちゃん本人のイラストキャラクター化とアバター・アイコン統一](docs/adr/016-tatchan-character-avatar-and-icons.md)
 
 ## 運用・拡張ガイド
 

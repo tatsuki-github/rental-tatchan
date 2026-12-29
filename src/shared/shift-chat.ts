@@ -753,12 +753,8 @@ function appendMessages(
   };
 }
 
-function getRolePromptText(roles: readonly ShiftRole[]): string {
-  if (roles.length === 0) {
-    return "こんにちは、たっちゃんです。今は出勤できるシフトがないみたいです。少し時間をおいてまた覗いてみてください。";
-  }
-  return "こんにちは、たっちゃんです。今日はどの枠で話しましょうか？下のカードから選んでもらえれば、そのまま始められます。";
-}
+const EMPTY_ROLES_PROMPT_TEXT =
+  "こんにちは、たっちゃんです。今は出勤できるシフトがないみたいです。少し時間をおいてまた覗いてみてください。";
 
 function getRoleEntry(roleId: ShiftRoleId): {
   readonly step: ChatStep;
@@ -877,6 +873,17 @@ export function createInitialChatState(
   roles: readonly ShiftRole[],
   initialRoleId: ShiftRoleId | null = null,
 ): ChatState {
+  const initialMessages: readonly ChatMessage[] =
+    roles.length === 0
+      ? [
+          {
+            id: makeMessageId(1),
+            sender: "coach",
+            kind: "text",
+            text: EMPTY_ROLES_PROMPT_TEXT,
+          },
+        ]
+      : [];
   const baseState: ChatState = {
     step: "select_role",
     selectedRoleId: null,
@@ -884,19 +891,12 @@ export function createInitialChatState(
     tutorDraft: DEFAULT_WHYLY_TUTOR_REQUEST,
     automationDraft: DEFAULT_AUTOMATION_ENGINEER_REQUEST,
     lifeDraft: DEFAULT_LIFE_COUNSELOR_REQUEST,
-    messages: [
-      {
-        id: makeMessageId(1),
-        sender: "coach",
-        kind: "text",
-        text: getRolePromptText(roles),
-      },
-    ],
+    messages: initialMessages,
     pendingEffect: null,
     pendingIntroText: null,
     lastError: [],
     isCustomInputOpen: false,
-    nextMessageSeq: 2,
+    nextMessageSeq: initialMessages.length + 1,
   };
   if (initialRoleId === null) {
     return baseState;
@@ -2235,7 +2235,15 @@ export function applyQuickReply(
       }
       const appended = appendMessages(state, [
         { sender: "user", kind: "text", text: option.label },
-        { sender: "coach", kind: "text", text: getRolePromptText(roles) },
+        ...(roles.length === 0
+          ? [
+              {
+                sender: "coach" as const,
+                kind: "text" as const,
+                text: EMPTY_ROLES_PROMPT_TEXT,
+              },
+            ]
+          : []),
       ]);
       return {
         state: {

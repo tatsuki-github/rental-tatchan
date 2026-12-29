@@ -64,6 +64,7 @@ import type { FeedbackUiState } from "./components/FeedbackBar.tsx";
 import { HistoryDrawer } from "./components/HistoryDrawer.tsx";
 import { HistoryIcon, RotateCcwIcon } from "./components/Icons.tsx";
 import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
+import { TatchanAvatar } from "./components/TatchanAvatar.tsx";
 import {
   type SavedHistoryEntry,
   appendHistoryEntry,
@@ -472,7 +473,10 @@ export function App({
         : "idle";
   const quickReplies = getQuickReplies(chatState, roles, dockCopyStatus);
   const showResetButton =
-    chatState.step !== "select_role" || chatState.messages.length > 1;
+    chatState.step !== "select_role" ||
+    chatState.messages.some(
+      (message) => message.sender === "user" || message.kind === "deliverable",
+    );
 
   const statusBadgeText =
     selectedRole?.status === "available"
@@ -823,7 +827,13 @@ export function App({
 
   const handleReset = () => {
     const prev = stateRef.current;
-    if (prev.step !== "select_role" || prev.messages.length > 1) {
+    if (
+      prev.step !== "select_role" ||
+      prev.messages.some(
+        (message) =>
+          message.sender === "user" || message.kind === "deliverable",
+      )
+    ) {
       onTrackEvent({
         schemaVersion: 1,
         event: "session_reset",
@@ -857,12 +867,7 @@ export function App({
       <header className="shrink-0 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 py-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:py-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <span
-              aria-hidden="true"
-              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs transition-colors sm:h-9 sm:w-9 sm:text-sm ${theme.avatarBg}`}
-            >
-              た
-            </span>
+            <TatchanAvatar roleId={chatState.selectedRoleId} size="md" />
             <div className="min-w-0">
               <h1 className="heading-tight truncate text-sm font-bold text-slate-900 sm:text-base">
                 レンタルたっちゃん

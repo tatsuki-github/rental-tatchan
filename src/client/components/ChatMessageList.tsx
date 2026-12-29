@@ -14,6 +14,7 @@ import { GeneratingSkeletonCard } from "./GeneratingSkeletonCard.tsx";
 import { ArrowDownIcon } from "./Icons.tsx";
 import { LifeCounselorDeliverableCard } from "./LifeCounselorDeliverableCard.tsx";
 import { PlanDeliverableCard } from "./PlanDeliverableCard.tsx";
+import { TatchanAvatar } from "./TatchanAvatar.tsx";
 import { TutorDeliverableCard } from "./TutorDeliverableCard.tsx";
 import { WelcomeShiftGrid } from "./WelcomeShiftGrid.tsx";
 
@@ -48,15 +49,7 @@ function CoachAvatar({
 }: {
   readonly roleId: ShiftRoleId | null;
 }) {
-  const theme = getShiftTheme(roleId);
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs transition-colors motion-reduce:transition-none ${theme.avatarBg}`}
-    >
-      た
-    </span>
-  );
+  return <TatchanAvatar roleId={roleId} size="sm" />;
 }
 
 function renderDeliverable(
@@ -194,7 +187,7 @@ export function ChatMessageList({
     const behavior = prefersReducedMotion ? "auto" : "smooth";
 
     if (step === "select_role" && !isGenerating) {
-      if (messages.length <= 1) {
+      if (messages.length === 0) {
         scrollContainerRef.current?.scrollTo?.({ top: 0, behavior });
         setIsScrolledUp(false);
       } else {

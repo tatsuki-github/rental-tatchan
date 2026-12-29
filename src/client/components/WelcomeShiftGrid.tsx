@@ -1,6 +1,7 @@
 import type { ShiftRole, ShiftRoleId } from "../../shared/shifts.ts";
 import { getShiftTheme } from "../shift-theme.ts";
 import { ArrowRightIcon, ShiftRoleIcon } from "./Icons.tsx";
+import { TatchanAvatar } from "./TatchanAvatar.tsx";
 
 interface WelcomeShiftGridProps {
   readonly roles: readonly ShiftRole[];
@@ -20,16 +21,19 @@ export function WelcomeShiftGrid({
       aria-label="選べるたっちゃん一覧"
       className="message-enter space-y-4 sm:space-y-5"
     >
-      <div className="space-y-1.5 px-0.5">
-        <p className="text-xs font-semibold tracking-wide text-emerald-800">
-          {roles.length}つのシフトから選べます
-        </p>
-        <h2 className="heading-tight text-lg font-bold leading-snug text-slate-900 sm:text-xl">
-          必要なときだけ、たっちゃんを少し借りてみませんか。
-        </h2>
-        <p className="max-w-[65ch] text-sm leading-relaxed text-slate-600">
-          気になる役割を選ぶと、質問に沿ってタップ中心で整理できます。長い入力はほとんど要りません。
-        </p>
+      <div className="flex items-start gap-3.5 px-0.5 sm:items-center sm:gap-4">
+        <TatchanAvatar roleId={null} size="lg" />
+        <div className="min-w-0 space-y-1.5">
+          <p className="text-xs font-semibold tracking-wide text-emerald-800">
+            {roles.length}つのシフトから選べます
+          </p>
+          <h2 className="heading-tight text-lg font-bold leading-snug text-slate-900 sm:text-xl">
+            必要なときだけ、たっちゃんを少し借りてみませんか。
+          </h2>
+          <p className="max-w-[65ch] text-sm leading-relaxed text-slate-600">
+            気になる役割を選ぶと、質問に沿ってタップ中心で整理できます。長い入力はほとんど要りません。
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3.5">

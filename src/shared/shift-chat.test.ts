@@ -610,13 +610,16 @@ describe("shift-chat unified state machine", () => {
     ).toBe("select_role");
   });
 
-  it("uses Tatsuki's calm polite-casual tone across initial greeting and all four role entries", () => {
+  it("starts without redundant greeting bubble when roles exist and uses Tatsuki's calm tone on empty/role entries", () => {
     const initial = createInitialChatState(SHIFT_ROLES);
-    const firstMsg = initial.messages[0];
-    expect(firstMsg?.kind).toBe("text");
-    if (firstMsg?.kind === "text") {
-      expect(firstMsg.text).toContain("こんにちは、たっちゃんです。");
-      expect(firstMsg.text).not.toContain("やあ");
+    expect(initial.messages).toEqual([]);
+
+    const empty = createInitialChatState([]);
+    const emptyMsg = empty.messages[0];
+    expect(emptyMsg?.kind).toBe("text");
+    if (emptyMsg?.kind === "text") {
+      expect(emptyMsg.text).toContain("こんにちは、たっちゃんです。");
+      expect(emptyMsg.text).not.toContain("やあ");
     }
 
     for (const role of SHIFT_ROLES) {
