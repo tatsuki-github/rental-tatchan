@@ -10,7 +10,7 @@ import {
 } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v11";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v12";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -377,6 +377,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-rc-014",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "experience",
+    priority: 1,
+    content:
+      "追い込みすぎてケガ・失速した過去があり、乗らない日や忙しい日は罪悪感なく完全に休む。",
+    tags: ["running", "injury", "recovery", "rest", "fatigue", "consistency"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-wt-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -552,6 +567,27 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "中学生への最初の一言は『まず、どこまではわかってて、どこから止まった？』と現在地を軽く聞く。",
     tags: ["tutor", "diagnosis", "first_question", "middle_school", "stuck"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-wt-013",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "experience",
+    priority: 1,
+    content:
+      "混乱しているときは、あえてズレた考え方のまま少し進めて、おかしい所に自分で気づくよう導く。",
+    tags: [
+      "tutor",
+      "whyly",
+      "formula_meaning",
+      "understanding",
+      "misconception",
+    ],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
