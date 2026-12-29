@@ -30,7 +30,7 @@ export function AutomationDeliverableCard({
   return (
     <DeliverableCardShell
       roleId="automation-engineer"
-      title="仕組み化担当たっちゃんの最小構成設計メモ"
+      title="仕組み化担当たっちゃんのシンプル設計メモ"
       mode={response.mode}
       isCopied={isCopied}
       copyFailed={copyFailed}
@@ -48,7 +48,9 @@ export function AutomationDeliverableCard({
       }
     >
       <section>
-        <h3 className="text-xs font-bold text-slate-700">推奨最小構成</h3>
+        <h3 className="text-xs font-bold text-slate-700">
+          おすすめのシンプルな道具
+        </h3>
         <ul className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
           {blueprint.recommendedStack.map((item) => (
             <li
@@ -67,9 +69,7 @@ export function AutomationDeliverableCard({
       </section>
 
       <section>
-        <h3 className="text-xs font-bold text-slate-700">
-          3ステップ導入ロードマップ
-        </h3>
+        <h3 className="text-xs font-bold text-slate-700">3ステップの進め方</h3>
         <ol className="mt-2 space-y-0">
           {blueprint.roadmap.map((step, index) => {
             const isLast = index === blueprint.roadmap.length - 1;

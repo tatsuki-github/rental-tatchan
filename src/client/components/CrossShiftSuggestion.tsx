@@ -39,7 +39,7 @@ export function CrossShiftSuggestion({
 
   return (
     <aside
-      aria-label="ほかのシフトも試す"
+      aria-label="ほかの役割も試す"
       className="mt-2.5 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-white/80 px-3.5 py-2.5 print:hidden"
     >
       <span className="text-xs font-semibold text-slate-600">

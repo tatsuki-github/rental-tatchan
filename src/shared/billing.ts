@@ -34,12 +34,12 @@ export const FREE_PLAN: PlanDefinition = {
   intervalLabel: "ずっと無料",
   dailyAiLimit: FREE_DAILY_AI_LIMIT,
   features: [
-    "全4シフトの選択式ガイドチャット体験（ルールベース生成はずっと無制限）",
-    `Gemini AI パーソナライズ生成：1日 ${FREE_DAILY_AI_LIMIT} 回まで`,
-    "判断基準（根拠チップ）・「たっちゃんのトリセツ」閲覧",
-    "印刷 / PDF 保存・陸上メニュー .ics カレンダー出力",
-    "端末ローカル履歴（初期値オフ・opt-in）",
-    "高負荷時の安全案内・専門窓口は常に無料表示",
+    "全4つの役割で使える選択式チャット（基本パターン作成はずっと無制限）",
+    `AI での個別作成（Google Gemini）：1日 ${FREE_DAILY_AI_LIMIT} 回まで`,
+    "回答のもとになった考え方・「たっちゃんのトリセツ」閲覧",
+    "印刷 / PDF 保存・陸上メニューのカレンダー追加",
+    "この端末への相談履歴保存（最初はオフ・希望時のみ）",
+    "つらいときの安心案内・相談窓口はいつでも無料で表示",
   ],
 };
 
@@ -51,10 +51,10 @@ export const PLUS_PLAN: PlanDefinition = {
   intervalLabel: "月額（税込・1か月自動更新）",
   dailyAiLimit: PLUS_DAILY_AI_LIMIT,
   features: [
-    `Gemini AI パーソナライズ生成：1日 ${PLUS_DAILY_AI_LIMIT} 回まで`,
-    "4 シフトの条件を変えて納得いくまで何度も壁打ち・再生成",
-    "80bit 引き継ぎコードで別スマホ・PC でもプランを共有",
-    "今後の RAG / 拡張機能への優先アクセス",
+    `AI での個別作成（Google Gemini）：1日 ${PLUS_DAILY_AI_LIMIT} 回まで`,
+    "4 つの役割で条件を変えて納得いくまで何度も相談・再作成",
+    "専用の引き継ぎコードで別スマホ・パソコンでもプランを共有",
+    "今後追加される新しい相談機能・知識拡張への優先利用",
     "最低利用期間なし・次回更新前にいつでも解約予約 OK",
   ],
 };

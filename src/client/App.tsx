@@ -638,7 +638,7 @@ export function App({
     setHistoryStorageError(
       persisted
         ? null
-        : "端末の保存領域（localStorage）に書き込めませんでした。プライベートモードや容量上限を確認してください。",
+        : "この端末のブラウザに保存できませんでした。シークレットモードや空き容量をご確認ください。",
     );
     const nextState = { ...historyStateRef.current, enabled: nextEnabled };
     historyStateRef.current = nextState;
@@ -791,7 +791,7 @@ export function App({
       if (!deliverable) {
         setChatState((prev) =>
           failGeneration(prev, [
-            "データの受け取りに失敗しました。少し時間をおいてお試しください。",
+            "回答をうまく受け取れませんでした。少し時間をおいてお試しください。",
           ]),
         );
         return;
@@ -808,7 +808,7 @@ export function App({
           setHistoryStorageError(
             result.persisted
               ? null
-              : "履歴の端末保存に失敗しました（容量上限または保存禁止設定）。",
+              : "履歴をこの端末に保存できませんでした（空き容量不足や保存を制限する設定をご確認ください）。",
           );
           const nextState = {
             ...historyStateRef.current,

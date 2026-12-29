@@ -283,7 +283,11 @@ describe("shift-chat unified state machine", () => {
 
     state = applyQuickReply(
       state,
-      { kind: "set_auto_domain", label: "開発・AI・MCP連携", value: "dev_mcp" },
+      {
+        kind: "set_auto_domain",
+        label: "開発・AIツール連携",
+        value: "dev_mcp",
+      },
       SHIFT_ROLES,
     ).state;
     state = applyQuickReply(
@@ -295,7 +299,7 @@ describe("shift-chat unified state machine", () => {
       state,
       {
         kind: "set_auto_tool",
-        label: "スクリプトやWebアプリを一部運用中",
+        label: "プログラムや自作ツールを一部使っている",
         value: "manual_code",
       },
       SHIFT_ROLES,

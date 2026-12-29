@@ -280,8 +280,8 @@ export function QuickReplyDock({
             )}
 
             <p className="text-xs text-slate-600">
-              ※ 入力内容は回答生成のため外部AI（Google Gemini
-              API）へ送信されます。氏名や連絡先などの個人情報は入力しないでください（Escキーで閉じられます）。
+              ※ 入力した内容は回答づくりのため外部の AI（Google
+              Gemini）へ送られます。お名前や連絡先などの個人情報は書かないでください（Escキーで閉じられます）。
             </p>
 
             <div className="flex items-center justify-between gap-2">
@@ -421,13 +421,13 @@ export function QuickReplyDock({
 
             {copyStatus === "copied" && step === "delivered" && (
               <p aria-live="polite" className="sr-only">
-                クリップボードにコピーしました。
+                コピーしました。
               </p>
             )}
 
             {copyStatus === "failed" && step === "delivered" && (
               <p role="alert" className="text-xs font-medium text-rose-700">
-                クリップボードへのコピーに失敗しました。
+                コピーできませんでした。
               </p>
             )}
           </div>

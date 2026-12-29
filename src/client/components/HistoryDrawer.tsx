@@ -153,7 +153,7 @@ export function HistoryDrawer({
                   新しい回答を端末に保存
                 </p>
                 <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                  初期値はオフです。オンにすると「陸上コーチ」「仕組み化担当」の回答のみブラウザ（localStorage）に最新順で最大20件保存します。
+                  最初はオフです。オンにすると「陸上コーチ」「仕組み化担当」の回答だけを、この端末のブラウザに新しい順で最大20件保存します。
                 </p>
               </div>
               <button
@@ -188,7 +188,7 @@ export function HistoryDrawer({
             </div>
             <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
               ※
-              元の入力オブジェクトは保存しませんが、回答本文に反映されたメモや困りごとは端末内に残ります。「家庭教師」「人生相談」の回答は自動保存されません。共有端末ではオフのままにしてください。
+              質問への回答データそのものは保存しませんが、作成された回答文に含まれるメモや困りごとは端末内に残ります。「家庭教師」「人生相談」の回答は自動保存されません。共有端末ではオフのままにしてください。
             </p>
             {storageError && (
               <p
@@ -279,7 +279,7 @@ export function HistoryDrawer({
                           onClick={() => onStartFreshRole(entry.roleId)}
                           className={`inline-flex min-h-11 w-full items-center justify-center rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 ${theme.focusOutline}`}
                         >
-                          このシフトで新しく相談する
+                          この役割で新しく相談する
                         </button>
                       )}
                     </div>

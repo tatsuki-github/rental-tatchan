@@ -235,12 +235,12 @@ export function PricingView({
             料金プラン
           </h2>
           <p className="max-w-[65ch] text-sm leading-relaxed text-slate-600">
-            基本の選択式チャット・ルールベース生成・安全案内はずっと無料です。AI
-            パーソナライズ生成をたくさん使いたいときだけ Plus を選べます。
+            基本の選択式チャット・基本パターン作成・安心のための案内はずっと無料です。AI
+            での個別作成をたくさん使いたいときだけ Plus を選べます。
           </p>
           {subscription.dailyAiUsed !== null && (
             <p className="inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium tabular-nums text-slate-700">
-              本日の AI 生成利用: {subscription.dailyAiUsed} /{" "}
+              本日の AI 作成回数: {subscription.dailyAiUsed} /{" "}
               {subscription.dailyAiLimit} 回（現在: {isPlus ? "Plus" : "無料"}）
             </p>
           )}
@@ -358,8 +358,7 @@ export function PricingView({
                     </span>
                   </button>
                   <p className="text-[11px] leading-relaxed text-slate-600">
-                    次の Stripe
-                    画面で最終確認・規約同意チェック後にお手続きが完了します。
+                    次の決済画面（Stripe）で内容確認・規約への同意チェックを行うとお手続きが完了します。
                   </p>
                 </>
               ) : (
@@ -422,10 +421,10 @@ export function PricingView({
 
         <section className="surface-card rounded-2xl border border-slate-200 bg-white p-5">
           <h3 className="text-sm font-bold text-slate-900">
-            端末間のプラン引き継ぎ（ログイン不要・80bit コード）
+            別のスマホ・パソコンへのプラン引き継ぎ（ログイン不要）
           </h3>
           <p className="mt-1 text-xs leading-relaxed text-slate-600">
-            メールアドレス不要で、別スマホ・別ブラウザへプラン状態だけを引き継げます。
+            メールアドレス不要で、専用の引き継ぎコードを使って別スマホや別ブラウザにプラン状態だけを引き継げます。
           </p>
           {subscription.syncConfigured ? (
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -487,7 +486,7 @@ export function PricingView({
             </div>
           ) : (
             <p className="mt-2 text-xs text-slate-500">
-              ※ 端末引き継ぎコードは決済基盤の有効化後にご利用いただけます。
+              ※ 引き継ぎコードは有料プランの受付開始後にご利用いただけます。
             </p>
           )}
           {syncMessage && (

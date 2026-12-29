@@ -777,7 +777,7 @@ function getRoleEntry(roleId: ShiftRoleId): {
       return {
         step: "ask_auto_domain",
         greeting:
-          "わかりました。現場でちゃんと続く最小構成の仕組みを、話しながら一緒に設計しましょう。まず、どのあたりをラクにしたいですか？",
+          "わかりました。現場でちゃんと続くシンプルな仕組みを、話しながら一緒に設計しましょう。まず、どのあたりをラクにしたいですか？",
       };
     case "life-counselor":
       return {
@@ -1153,7 +1153,7 @@ export function getGeneratingStatusText(roleId: ShiftRoleId | null): string {
     case "whyly-tutor":
       return "たっちゃんが「なぜそうなるか」の解説を組み立てています...";
     case "automation-engineer":
-      return "たっちゃんが最小構成の仕組み化設計図を作っています...";
+      return "たっちゃんがシンプルな仕組みづくりのメモを作っています...";
     case "life-counselor":
       return "たっちゃんが気持ちと選択肢の整理ノートをまとめています...";
     default:

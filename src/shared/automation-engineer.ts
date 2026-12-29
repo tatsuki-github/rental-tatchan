@@ -129,7 +129,7 @@ export const AUTOMATION_DOMAIN_LABELS: Readonly<
   spreadsheet_ops: "集計・転記・Excel",
   event_ops: "大会・イベント運営",
   content_docs: "資料作成・情報発信",
-  dev_mcp: "開発・AI・MCP連携",
+  dev_mcp: "開発・AIツール連携",
 };
 
 export const AUTOMATION_SCALE_LABELS: Readonly<Record<TeamScale, string>> = {
@@ -142,13 +142,13 @@ export const AUTOMATION_TOOL_LABELS: Readonly<Record<CurrentTool, string>> = {
   paper_chat: "紙・LINE・口頭連絡が中心",
   excel_sheets: "Excel・スプレッドシート中心",
   google_forms: "Googleフォーム活用中",
-  manual_code: "スクリプトやWebアプリを一部運用中",
+  manual_code: "プログラムや自作ツールを一部使っている",
 };
 
 export const AUTOMATION_COMFORT_LABELS: Readonly<Record<TechComfort, string>> =
   {
-    no_code: "ノーコード中心で進めたい",
-    ai_assisted: "AIと一緒に最小コードならOK",
+    no_code: "プログラミングなしで進めたい",
+    ai_assisted: "AIに手伝ってもらえば少しのコードもOK",
     developer: "自分でコードを書いて運用できる",
   };
 
@@ -186,9 +186,9 @@ const PAIN_PRESET_MAP: Readonly<Record<AutomationDomain, readonly string[]>> = {
   ],
   dev_mcp: [
     "定型リサーチとファイル整理を毎回手でやっている",
-    "Claude Code / MCPで外部データを最小連携したい",
-    "固定費ゼロの軽量Webアプリに置き換えたい",
-    "手作業のデプロイやチェックを自動化したい",
+    "AIツールと外部データをシンプルにつなぎたい",
+    "毎月の費用がかからない小さなWebツールにしたい",
+    "更新作業やチェック作業を自動化したい",
   ],
 };
 
@@ -336,14 +336,14 @@ function buildRecommendedStack(
     return [
       {
         tool: "Cloudflare Workers + Hono",
-        role: "固定費ゼロ枠から始められる軽量API・Webアプリ基盤",
+        role: "毎月の費用を抑えて動かせる軽量なWebサービス",
       },
       {
-        tool: "TypeScript + Zod / 純粋関数バリデーション",
-        role: "入力ミスと仕様ズレを境界で確実に防ぐ",
+        tool: "TypeScript + 自動チェック",
+        role: "入力ミスやズレを自動で防ぐ仕組み",
       },
       {
-        tool: "Claude Code / MCP 最小連携",
+        tool: "AIツールとの最小連携（MCPなど）",
         role: "定型調査・整形・ドキュメント更新を対話で自動化",
       },
     ];
@@ -353,14 +353,14 @@ function buildRecommendedStack(
     return [
       {
         tool: "Googleフォーム",
-        role: "入力窓口を1本化し、プルダウンで表記ゆれをゼロにする",
+        role: "入力窓口を1つにまとめ、選択式で表記ゆれを防ぐ",
       },
       {
-        tool: "Googleスプレッドシート（正本1枚）",
+        tool: "Googleスプレッドシート（まとめる表1枚）",
         role: "集計・一覧を関数とテンプレートで自動反映",
       },
       {
-        tool: "AI生成GAS（または軽量自動化）",
+        tool: "AIに作ってもらう自動化プログラム",
         role: "通知・定型メール・転記をワンクリックで省力化",
       },
     ];
@@ -373,7 +373,7 @@ function buildRecommendedStack(
     },
     {
       tool: "Googleスプレッドシート（テンプレート化）",
-      role: "入力されたデータが自動で一覧化される正本シート",
+      role: "入力されたデータが自動で一覧化される管理シート",
     },
     {
       tool: "定型文テンプレート + チェックリスト",
@@ -396,27 +396,27 @@ export function buildRuleBasedAutomationBlueprint(
 
   const headline =
     input.budgetPolicy === "free_first"
-      ? `${domainLabel}は「入口を1本化 → 正本を1枚にする」無料枠の最小構成からスタート${scaleSuffix}`
-      : `${domainLabel}のボトルネックだけを先に潰し、保守しやすい最小ツールで自動化${scaleSuffix}`;
+      ? `${domainLabel}は「連絡先を1つにまとめる → 管理する表を1枚にする」無料のシンプル構成からスタート${scaleSuffix}`
+      : `${domainLabel}の一番時間がかかる作業から減らし、続けやすいシンプルな道具で自動化${scaleSuffix}`;
 
   const roadmap: readonly RoadmapStep[] = [
     {
       phase: "Step 1",
-      title: "「入口」と「正本」を1か所に決める",
-      action: `今の「${input.painPoint}」について、情報が入ってくる場所を1つに絞り、書き込む正本ファイルを1枚に固定します。`,
+      title: "「連絡先」と「管理表」を1か所に決める",
+      action: `今の「${input.painPoint}」について、情報が入ってくる場所を1つに絞り、書き込む管理ファイルを1枚に固定します。`,
       estimate: "約30分",
     },
     {
       phase: "Step 2",
       title: "一番面倒な転記1つだけ仕組み化する",
-      action: `${recommendedStack[0]?.tool ?? "最小ツール"}と${recommendedStack[1]?.tool ?? "正本シート"}をつなぎ、毎回手でコピーしている1箇所だけを自動化します。最初から100%自動化しません。`,
+      action: `${recommendedStack[0]?.tool ?? "シンプルな道具"}と${recommendedStack[1]?.tool ?? "管理シート"}をつなぎ、毎回手でコピーしている1箇所だけを自動化します。最初から100%自動化しません。`,
       estimate: "1〜2時間",
     },
     {
       phase: "Step 3",
-      title: "1回だけ本番運用して、迷った箇所を削る",
+      title: "1回だけ試して、迷った箇所を削る",
       action:
-        "実際に1サイクル回し、入力しづらかった項目や誰も見ない列を削って運用手順を3行にまとめます。",
+        "実際に1回ためしに使い、入力しづらかった項目や誰も見ない列を削って手順を3行にまとめます。",
       estimate: "運用後15分",
     },
   ];
@@ -428,7 +428,7 @@ export function buildRuleBasedAutomationBlueprint(
 
   const firstStep =
     input.domain === "dev_mcp"
-      ? "今日15分で、いま手作業している手順を「入力 → 変換 → 出力」の3行メモに書き出し、最小の純粋関数1つから作ってみましょう。"
+      ? "今日15分で、いま手作業している手順を「入力 → 変換 → 出力」の3行メモに書き出し、一番小さな処理1つから作ってみましょう。"
       : "今日15分で、直近1回分の作業で『コピペした場所』を3つだけ書き出し、一番回数が多い1つを入力フォーム化してみましょう。";
 
   const noteLine =
@@ -454,7 +454,7 @@ export function buildSimplerAutomationRequest(
       nextRequest: { ...request, techComfort: "ai_assisted" },
       userLabel: "もっとシンプルにする",
       coachIntro:
-        "わかりました。運用コストを下げて、AIと一緒に最小コードで作る案に見直しました。",
+        "わかりました。管理の手間を減らして、AIに手伝ってもらいながら最小限のコードで作る案に見直しました。",
     };
   }
 
@@ -463,7 +463,7 @@ export function buildSimplerAutomationRequest(
       nextRequest: { ...request, techComfort: "no_code" },
       userLabel: "もっとシンプルにする",
       coachIntro:
-        "わかりました。コード不要のノーコード中心で、誰でも引き継げる案に絞ってみました。",
+        "わかりました。プログラミング不要で、誰でも引き継げる案に絞ってみました。",
     };
   }
 
@@ -472,7 +472,7 @@ export function buildSimplerAutomationRequest(
       nextRequest: { ...request, budgetPolicy: "free_first" },
       userLabel: "もっとシンプルにする",
       coachIntro:
-        "わかりました。固定費ゼロの無料枠だけで始められる構成にスリム化しました。",
+        "わかりました。毎月の費用がかからない無料枠だけで始められる構成にスリム化しました。",
     };
   }
 
@@ -495,10 +495,10 @@ export function formatAutomationBlueprintAsText(
     "■ 仕組み化の方針",
     blueprint.headline,
     "",
-    "■ 推奨最小構成",
+    "■ おすすめのシンプルな道具",
     ...blueprint.recommendedStack.map((item) => `- ${item.tool}: ${item.role}`),
     "",
-    "■ 3ステップ導入ロードマップ",
+    "■ 3ステップの進め方",
     ...blueprint.roadmap.map(
       (step) =>
         `- ${step.phase} ${step.title}（${step.estimate}）\n  ${step.action}`,

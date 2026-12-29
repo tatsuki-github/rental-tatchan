@@ -450,7 +450,7 @@ export function DirectRequestView({
                       htmlFor="dr-summary"
                       className="text-xs font-bold text-slate-700"
                     >
-                      AI画面から引き継いだ相談サマリー（編集・削除可）
+                      チャットから引き継いだ相談メモ（編集・削除できます）
                     </label>
                     <button
                       type="button"
@@ -498,7 +498,7 @@ export function DirectRequestView({
               <p className="text-xs leading-relaxed text-slate-600">
                 送信内容・メールアドレスは返信対応のために専用窓口（
                 {LEGAL_META.contactEmail}
-                ）へメール送信され、本サービスのデータベースやログには保存されません。
+                ）へメール送信され、本サービスのデータベースや記録には保存されません。
               </p>
 
               {submitState.kind === "error" && (

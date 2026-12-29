@@ -111,11 +111,11 @@ export function TatchanGuideModal({
                   たっちゃんのトリセツ
                 </h2>
                 <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-900">
-                  {OWNER_MEMORY_CONTEXT_VERSION}
+                  基準 {OWNER_MEMORY_CONTEXT_VERSION}
                 </span>
               </div>
               <p className="mt-0.5 truncate text-xs text-slate-600">
-                公開中の判断基準・守る境界・データの扱い
+                公開中の考え方・守るルール・データの扱い
               </p>
             </div>
           </div>
@@ -151,7 +151,7 @@ export function TatchanGuideModal({
           {roles.length > 0 && (
             <section className="space-y-2.5">
               <h3 className="text-sm font-bold text-slate-900">
-                シフト別の判断基準（公開メモリ）
+                役割ごとの考え方（公開中）
               </h3>
               <div className="space-y-2">
                 {roles.map((role) => {
@@ -198,10 +198,8 @@ export function TatchanGuideModal({
                           ))}
                         </ul>
                         <p className="pt-1 text-[11px] text-slate-500">
-                          端末履歴保存（初期値オフ）:{" "}
-                          {historyAllowed
-                            ? "オン時のみ対象"
-                            : "対象外（非保存）"}
+                          履歴の保存（最初はオフ）:{" "}
+                          {historyAllowed ? "オン時のみ対象" : "保存しません"}
                         </p>
                       </div>
                     </details>
@@ -213,7 +211,7 @@ export function TatchanGuideModal({
 
           <section className="space-y-2.5">
             <h3 className="text-sm font-bold text-slate-900">
-              あえてやらないこと・守る境界
+              やらないこと・守るルール
             </h3>
             <ul className="space-y-1.5 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs leading-relaxed text-amber-950">
               {TATCHAN_PERSONA.forbiddenTonePatterns.map((pattern) => (
@@ -242,16 +240,18 @@ export function TatchanGuideModal({
               データと仕組みの透明性
             </h3>
             <p>
-              AI 生成時は選択内容と入力テキストを外部の Google Gemini API
-              へ送信します（未設定時・障害時は内蔵ルールベースエンジンへ自動フォールバック）。
+              AI で回答するときは、選んだ内容や入力した文章を外部の AI（Google
+              Gemini）へ送ります。使えないときや不具合時は、無料で動く基本パターンへ自動で切り替わります。
             </p>
             <p>
-              決済処理は Stripe、直接依頼のメール送信は Cloudflare Email Service
-              を利用し、カード情報・メールアドレス・問い合わせ本文は本サービスのデータベース（Cloudflare
-              D1）やログには保存しません。
+              お支払いは
+              Stripe、直接依頼のメール送信は外部メール送信サービス（Cloudflare
+              Email
+              Service）を使います。カード番号・メールアドレス・相談内容は、このサービスのデータベース（Cloudflare
+              D1）や記録には残しません。
             </p>
             <p>
-              アクセスログやフィードバック集計には個人情報・自由入力本文を含めません。相談履歴の端末保存（localStorage）は初期値オフ
+              利用状況やご感想の集計には、個人情報や自由に入力した文章は含めません。相談履歴の保存（お使いのブラウザ内）は最初はオフ
               {excludedHistoryTitles
                 ? `で、${excludedHistoryTitles}は自動保存の対象外です。`
                 : "です。"}

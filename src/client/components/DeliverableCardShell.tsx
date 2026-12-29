@@ -191,7 +191,7 @@ export function DeliverableCardShell({
             >
               {mode === "ai"
                 ? "AI生成（たっちゃん監修）"
-                : "たっちゃん基準エンジン"}
+                : "基本パターンで作成"}
             </span>
           </div>
 
@@ -352,7 +352,7 @@ export function DeliverableCardShell({
                     }}
                     className={`inline-flex min-h-11 shrink-0 items-center rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 ${theme.focusOutline}`}
                   >
-                    端末で共有
+                    ほかのアプリで共有
                   </button>
                 )}
               </div>
@@ -370,7 +370,7 @@ export function DeliverableCardShell({
 
         {copyFailed && (
           <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
-            クリップボードへのコピーに失敗しました。
+            コピーできませんでした。
           </p>
         )}
 
@@ -381,7 +381,7 @@ export function DeliverableCardShell({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950 print:hidden">
           <span>
             本日の AI
-            生成枠に達したため、たっちゃん基準エンジン（無料）で作成しました。
+            作成回数を使い切ったため、無料の基本パターンで作成しました。
           </span>
           {onOpenPricing && (
             <button
@@ -406,8 +406,8 @@ export function DeliverableCardShell({
             <CompassIcon className={`h-3.5 w-3.5 shrink-0 ${theme.iconText}`} />
             <span>
               {mode === "ai"
-                ? "今回効かせたたっちゃんの判断基準"
-                : "このシフトの基準にした判断軸"}
+                ? "今回反映したたっちゃんの考え方"
+                : "今回ベースにしたたっちゃんの考え方"}
             </span>
           </p>
           <ul className="mt-2 space-y-1.5">

@@ -40,7 +40,7 @@ export const DIRECT_REQUEST_KINDS: readonly {
   { value: "automation", label: "仕組み化・AI自動化依頼" },
   { value: "life_talk", label: "対話・頭の中整理" },
   { value: "general", label: "その他のお問い合わせ" },
-  { value: "legal_disclosure", label: "特商法情報の開示請求" },
+  { value: "legal_disclosure", label: "運営者情報の開示請求（特商法）" },
 ];
 
 export interface DirectRequestMenu {
@@ -77,14 +77,13 @@ export const DIRECT_REQUEST_MENUS: readonly DirectRequestMenu[] = [
   },
   {
     id: "menu-automation",
-    title: "業務自動化・ミニ仕組み化設計",
+    title: "手作業の省力化・ミニ仕組みづくり",
     roleId: "automation-engineer",
     kind: "automation",
     estimateNote: "事前相談無料・個別実施時はお見積り",
-    description:
-      "手作業の棚卸しから最小構成プロトタイプ設計・AI/MCP 連携まで。",
+    description: "手作業の整理から、試せる小さな仕組みづくり・AI活用まで。",
     starterMessage:
-      "今の手作業フローを整理し、最小構成で自動化できるか相談したいです。",
+      "今の手作業の流れを整理して、かんたんに自動化できるか相談したいです。",
   },
 ];
 
@@ -278,7 +277,7 @@ export function validateDirectRequest(
     summary.length > MAX_DIRECT_REQUEST_SUMMARY_LENGTH
   ) {
     errors.push(
-      `相談サマリーは${MAX_DIRECT_REQUEST_SUMMARY_LENGTH}文字以内にしてください。`,
+      `相談メモは${MAX_DIRECT_REQUEST_SUMMARY_LENGTH}文字以内にしてください。`,
     );
   }
 

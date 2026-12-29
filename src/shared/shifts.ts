@@ -30,7 +30,7 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
     highlights: [
       "目標タイムと疲労度に合わせた週間メニュー設計",
       "中学生・市民ランナー向けの無理のない継続アドバイス",
-      "Garmin データの見方とペース配分の壁打ち",
+      "ランニングウォッチ（Garmin等）の記録の見方とペース配分相談",
     ],
   },
   {
@@ -53,11 +53,11 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
     department: "AI・開発壁打ち枠",
     status: "available",
     summary:
-      "アナログな地域運営や日々の手作業を、AI・MCP・軽量Webアプリでどう自動化するかを設計します。",
+      "紙や手作業の地域運営・日々の作業を、AIや手軽なツール・小さなWebアプリでラクにする方法を一緒に考えます。",
     pricingHint: "1回スポット壁打ち（予定）",
     highlights: [
-      "Claude Code / MCP 連携の最小構成アイデア出し",
-      "固定費を抑えた Cloudflare Workers 構成の相談",
+      "AIツールを使って手作業を減らすシンプルな方法の提案",
+      "毎月の費用を抑えた小さなWebツールづくりの相談",
       "名簿・大会運営など現場業務の省力化設計",
     ],
   },
@@ -71,7 +71,7 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
     pricingHint: "1回整理セッション（準備中）",
     highlights: [
       "仕事・人間関係・家族・将来不安のモヤモヤ整理",
-      "白黒つけすぎず選べる現実的な選択肢比較",
+      "白黒つけすぎず、無理なく選べる案を比べて整理",
       "しんどいときは休養・専門窓口を最優先する安心設計",
     ],
   },

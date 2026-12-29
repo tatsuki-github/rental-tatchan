@@ -280,7 +280,7 @@ test.describe("rental-tatchan E2E", () => {
     const downloadPromise = page.waitForEvent("download");
     await page
       .getByRole("button", {
-        name: "たっちゃんからの週間メニュー納品書をカレンダー（.ics）に追加",
+        name: "たっちゃんからの週間メニュー納品書をカレンダーに追加",
       })
       .click();
     const download = await downloadPromise;
@@ -349,7 +349,9 @@ test.describe("rental-tatchan E2E", () => {
     await page.getByRole("button", { name: "余裕あり" }).click();
     await page.getByRole("button", { name: "特になし（おまかせ）" }).click();
 
-    await expect(page.getByText("このシフトの基準にした判断軸")).toBeVisible();
+    await expect(
+      page.getByText("今回ベースにしたたっちゃんの考え方"),
+    ).toBeVisible();
     await assertViewportContained(page);
 
     // Confirm all 3 header buttons fit cleanly inside the 390px viewport.

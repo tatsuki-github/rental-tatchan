@@ -121,7 +121,7 @@ describe("PricingView & DirectRequestView", () => {
     );
 
     const summaryBox = screen.getByLabelText(
-      "AI画面から引き継いだ相談サマリー（編集・削除可）",
+      "チャットから引き継いだ相談メモ（編集・削除できます）",
     );
     fireEvent.change(summaryBox, { target: { value: "" } });
     expect(summaryBox).toBeInTheDocument();
@@ -259,10 +259,10 @@ describe("PricingView & DirectRequestView", () => {
 
     const messageBox = screen.getByLabelText(/相談・依頼内容/);
     fireEvent.click(
-      screen.getByRole("button", { name: /業務自動化・ミニ仕組み化設計/ }),
+      screen.getByRole("button", { name: /手作業の省力化・ミニ仕組みづくり/ }),
     );
     expect(messageBox).toHaveValue(
-      "今の手作業フローを整理し、最小構成で自動化できるか相談したいです。",
+      "今の手作業の流れを整理して、かんたんに自動化できるか相談したいです。",
     );
 
     // Switching menu before manual edit replaces the untouched starter message cleanly.

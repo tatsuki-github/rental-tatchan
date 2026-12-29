@@ -94,7 +94,7 @@ test.describe("billing, legal, and direct request flows", () => {
       .click();
     await expect(page).toHaveURL(/\/request$/);
     await expect(
-      page.getByLabel("AI画面から引き継いだ相談サマリー（編集・削除可）"),
+      page.getByLabel("チャットから引き継いだ相談メモ（編集・削除できます）"),
     ).toBeVisible();
 
     await page

@@ -371,11 +371,11 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /仕組み化担当のたっちゃん/ }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "開発・AI・MCP連携" }));
+    fireEvent.click(screen.getByRole("button", { name: "開発・AIツール連携" }));
     fireEvent.click(screen.getByRole("button", { name: "1人で運用" }));
     fireEvent.click(
       screen.getByRole("button", {
-        name: "スクリプトやWebアプリを一部運用中",
+        name: "プログラムや自作ツールを一部使っている",
       }),
     );
 
@@ -397,7 +397,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("仕組み化担当たっちゃんの最小構成設計メモ"),
+        screen.getByText("仕組み化担当たっちゃんのシンプル設計メモ"),
       ).toBeInTheDocument();
     });
     expect(screen.getByText("AI生成（たっちゃん監修）")).toBeInTheDocument();
@@ -417,7 +417,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     await waitFor(() => {
       expect(
-        screen.getAllByText("仕組み化担当たっちゃんの最小構成設計メモ"),
+        screen.getAllByText("仕組み化担当たっちゃんのシンプル設計メモ"),
       ).toHaveLength(2);
     });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
@@ -538,7 +538,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(screen.getByRole("button", { name: "もう一度試す" }));
     await waitFor(() => {
       expect(screen.getByRole("log")).toHaveTextContent(
-        "データの受け取りに失敗しました。",
+        "回答をうまく受け取れませんでした。",
       );
     });
 
@@ -552,7 +552,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(screen.getByRole("button", { name: "メニューをコピー" }));
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "クリップボードへのコピーに失敗しました。",
+        "コピーできませんでした。",
       );
     });
 
@@ -1229,11 +1229,11 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /仕組み化担当のたっちゃん/ }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "開発・AI・MCP連携" }));
+    fireEvent.click(screen.getByRole("button", { name: "開発・AIツール連携" }));
     fireEvent.click(screen.getByRole("button", { name: "1人で運用" }));
     fireEvent.click(
       screen.getByRole("button", {
-        name: "スクリプトやWebアプリを一部運用中",
+        name: "プログラムや自作ツールを一部使っている",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "自分で入力する" }));
@@ -1252,7 +1252,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     await waitFor(() => {
       expect(
-        screen.getByText("仕組み化担当たっちゃんの最小構成設計メモ"),
+        screen.getByText("仕組み化担当たっちゃんのシンプル設計メモ"),
       ).toBeInTheDocument();
     });
 
@@ -1320,7 +1320,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "たっちゃんからの週間メニュー納品書をカレンダー（.ics）に追加",
+        name: "たっちゃんからの週間メニュー納品書をカレンダーに追加",
       }),
     );
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
@@ -1376,7 +1376,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       ).toBeInTheDocument();
     });
     expect(
-      screen.queryByRole("button", { name: /カレンダー（\.ics）/ }),
+      screen.queryByRole("button", { name: /カレンダーに追加/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -1410,7 +1410,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     const dialog = screen.getByRole("dialog", { name: "たっちゃんのトリセツ" });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveTextContent("mem-v9");
-    expect(dialog).toHaveTextContent("対象外（非保存）");
+    expect(dialog).toHaveTextContent("保存しません");
 
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(
@@ -1431,7 +1431,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     await waitFor(() => {
       expect(
-        screen.getByText("今回効かせたたっちゃんの判断基準"),
+        screen.getByText("今回反映したたっちゃんの考え方"),
       ).toBeInTheDocument();
     });
     expect(
@@ -1583,7 +1583,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     });
 
     const suggestionNav = screen.getByRole("complementary", {
-      name: "ほかのシフトも試す",
+      name: "ほかの役割も試す",
     });
     fireEvent.click(
       within(suggestionNav).getByRole("button", {
