@@ -2,7 +2,7 @@ import type { KnowledgeContextBundle } from "../shared/knowledge-context.ts";
 import type { ShiftRoleId } from "../shared/shifts.ts";
 import type { UpstreamOutcome } from "./ai-resilience.ts";
 
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_GEMINI_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_RETRIES = 1;
 const MAX_ALLOWED_RETRIES = 2;
@@ -245,7 +245,7 @@ export async function callGeminiJson<T>(
     ],
     generationConfig: {
       responseMimeType: "application/json",
-      temperature: 0.4,
+      // gemini-3.5-flash-lite ignores custom temperature/top-p/top-k; rely on model defaults.
     },
   });
 

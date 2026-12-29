@@ -34,18 +34,24 @@ describe("callGeminiJson", () => {
 
     const result = await callGeminiJson("secret-prompt-text", isSimplePayload, {
       apiKey: "secret-key",
-      model: "gemini-2.5-pro",
+      model: "gemini-3.8-flash",
       roleId: "running-coach",
       fetchImpl: mockFetch,
     });
 
     expect(result).toEqual({ ok: true });
     const [url, init] = mockFetch.mock.calls[0] ?? [];
-    expect(String(url)).toContain("models/gemini-2.5-pro:generateContent");
+    expect(String(url)).toContain("models/gemini-3.8-flash:generateContent");
     expect(String(url)).not.toContain("secret-key");
     expect((init?.headers as Record<string, string>)["x-goog-api-key"]).toBe(
       "secret-key",
     );
+    const requestPayload = JSON.parse(String(init?.body)) as {
+      readonly generationConfig?: Record<string, unknown>;
+    };
+    expect(requestPayload.generationConfig).toEqual({
+      responseMimeType: "application/json",
+    });
 
     const logged = JSON.parse(String(infoSpy.mock.calls[0]?.[0])) as Record<
       string,
@@ -238,7 +244,7 @@ describe("callGeminiJson", () => {
       }),
     ).toBeNull();
     expect(String(safetyFetch.mock.calls[0]?.[0])).toContain(
-      "models/gemini-2.5-flash:generateContent",
+      "models/gemini-3.5-flash-lite:generateContent",
     );
     expect(warnSpy.mock.calls[0]?.[0]).toContain('"reason":"finish_reason"');
 

@@ -153,19 +153,19 @@ describe("ai-resilience", () => {
     const k1 = await computePresetCacheKey({
       roleId: "whyly-tutor",
       contextVersion: "mem-v2",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       normalizedInput: { grade: "middle_school", subject: "math" },
     });
     const k2 = await computePresetCacheKey({
       roleId: "whyly-tutor",
       contextVersion: "mem-v2",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       normalizedInput: { grade: "middle_school", subject: "math" },
     });
     const k3 = await computePresetCacheKey({
       roleId: "whyly-tutor",
       contextVersion: "mem-v3",
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash-lite",
       normalizedInput: { grade: "middle_school", subject: "math" },
     });
     expect(k1).toBe(k2);
