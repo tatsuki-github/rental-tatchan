@@ -1,7 +1,7 @@
 import type { MemoryEntry } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v3";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v4";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -64,6 +64,35 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "正論を言い切るより、『たとえばこういう見方もありますよね』と選択肢として差し出す距離感を大切にする。",
     tags: ["values", "tone", "options", "empathy"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-core-005",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "principle",
+    priority: 1,
+    content:
+      "時間や余力が足りないときは、『やらないこと』を先に1つ決めて残りの大事な1つに集中する。",
+    tags: ["values", "prioritization", "focus", "subtraction"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-core-006",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "principle",
+    priority: 2,
+    content: "完璧に100点を目指すより、今日60〜70点で形にして次につなげる。",
+    tags: ["values", "iteration", "pragmatic", "progress"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -144,6 +173,51 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-rc-006",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "予定していた練習ができなかった日は、翌日に詰め込んで取り返そうとしない。",
+    tags: ["running", "recovery", "consistency", "adjustment"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-rc-007",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "レースは前半に突っ込みすぎず、後半に余力を残して崩れずにまとめきる。",
+    tags: ["running", "pacing", "race", "stability"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-rc-008",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "constraint",
+    priority: 1,
+    content:
+      "張りや違和感が出たら『まだ走れるか』ではなく『悪化させず明日も走れるか』で止める。",
+    tags: ["running", "injury", "fatigue", "safety"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-wt-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -205,6 +279,36 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "いきなり教え始めず、『どこまでわかって、どこからモヤッとしたか』を一緒に切り分けてから解説に入る。",
     tags: ["tutor", "diagnosis", "understanding", "step_by_step"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-wt-005",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "わからない問題に1人で悩みすぎず、5〜10分考えて止まったらヒントで前に進める。",
+    tags: ["tutor", "hints", "pacing", "problem_approach"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-wt-006",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "応用問題を増やす前に、土台の基本1問を理由込みで説明できるかへ戻る。",
+    tags: ["tutor", "fundamentals", "understanding", "whyly"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -280,6 +384,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "ツール選びから入って現場の困りごとが曖昧なまま作らず、まず手作業の流れを紙やテキストで3〜5行に分解してから道具を選ぶ。",
     tags: ["automation", "workflow", "discovery", "no_code", "dev_mcp"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-ae-006",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "constraint",
+    priority: 1,
+    content:
+      "小さく作るときでも、バグやセキュリティなどの品質には細心の注意を払う。",
+    tags: ["automation", "quality", "security", "reliability"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
