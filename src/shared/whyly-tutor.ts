@@ -8,7 +8,7 @@ import {
   isRecord,
 } from "./shift-common.ts";
 
-export type StudentGrade = "elementary" | "middle_school" | "high_school";
+export type StudentGrade = "middle_school";
 
 export type TutorSubject =
   | "math"
@@ -81,11 +81,7 @@ export interface TopicPreset {
   readonly label: string;
 }
 
-const VALID_GRADES: readonly StudentGrade[] = [
-  "elementary",
-  "middle_school",
-  "high_school",
-];
+const VALID_GRADES: readonly StudentGrade[] = ["middle_school"];
 
 const VALID_SUBJECTS: readonly TutorSubject[] = [
   "math",
@@ -122,13 +118,11 @@ export const DEFAULT_WHYLY_TUTOR_REQUEST: WhylyTutorRequest = {
 };
 
 export const TUTOR_GRADE_LABELS: Readonly<Record<StudentGrade, string>> = {
-  elementary: "小学生",
   middle_school: "中学生",
-  high_school: "高校生",
 };
 
 export const TUTOR_SUBJECT_LABELS: Readonly<Record<TutorSubject, string>> = {
-  math: "数学・算数",
+  math: "数学",
   english: "英語",
   science: "理科",
   social: "社会",
@@ -152,38 +146,6 @@ export const TUTOR_STYLE_LABELS: Readonly<Record<ExplanationStyle, string>> = {
 const TOPIC_PRESET_MAP: Readonly<
   Record<StudentGrade, Readonly<Record<TutorSubject, readonly string[]>>>
 > = {
-  elementary: {
-    math: [
-      "分数のかけ算・わり算",
-      "割合・百分率",
-      "速さ・時間・道のり",
-      "図形の面積",
-    ],
-    english: [
-      "アルファベットと基本の単語",
-      "be動詞の文",
-      "自己紹介の言い方",
-      "疑問文の作り方",
-    ],
-    science: [
-      "てこのはたらき",
-      "電気と豆電球",
-      "水の変化と天気",
-      "植物の育ち方",
-    ],
-    social: [
-      "都道府県と地域の特徴",
-      "歴史の時代の流れ",
-      "日本の産業と貿易",
-      "地図の読み取り",
-    ],
-    japanese: [
-      "物語の気持ちの読み取り",
-      "説明文の要旨まとめ",
-      "主語と述語・修飾語",
-      "漢字の覚え方",
-    ],
-  },
   middle_school: {
     math: [
       "一次関数のグラフと傾き",
@@ -216,38 +178,6 @@ const TOPIC_PRESET_MAP: Readonly<
       "文法（品詞・活用）",
     ],
   },
-  high_school: {
-    math: [
-      "二次関数と最大・最小",
-      "三角比・三角関数",
-      "微分・積分の意味",
-      "確率・数列",
-    ],
-    english: [
-      "関係代名詞と関係副詞",
-      "仮定法のニュアンス",
-      "分詞構文の読み方",
-      "長文パラグラフ読解",
-    ],
-    science: [
-      "力学（運動方程式）",
-      "モル計算・化学基礎",
-      "電池と電気分解",
-      "遺伝とDNA",
-    ],
-    social: [
-      "世界史・日本史のタテとヨコ",
-      "現代社会の経済指標",
-      "地理の統計分析",
-      "政治制度の比較",
-    ],
-    japanese: [
-      "現代文の対比構造",
-      "古文助動詞の意味判別",
-      "漢文の句形",
-      "小論文の構成づくり",
-    ],
-  },
 };
 
 const FALLBACK_TOPIC_PRESET: TopicPreset = {
@@ -278,7 +208,7 @@ export function validateWhylyTutorRequest(
   const errors: string[] = [];
 
   if (!isOneOf(raw.grade, VALID_GRADES)) {
-    errors.push("学年区分を正しく選択してください。");
+    errors.push("現在は中学生向けのみ対応しています。");
   }
 
   if (!isOneOf(raw.subject, VALID_SUBJECTS)) {

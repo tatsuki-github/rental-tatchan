@@ -371,13 +371,7 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     priority: 1,
     content:
       "丸暗記の詰め込みではなく、自分の言葉で納得できる手触りを大切にする。",
-    tags: [
-      "tutor",
-      "understanding",
-      "elementary",
-      "middle_school",
-      "high_school",
-    ],
+    tags: ["tutor", "understanding", "middle_school"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",

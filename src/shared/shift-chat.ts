@@ -425,12 +425,6 @@ const RUNNING_NOTE_CHOICES: readonly SelectChoice<string>[] = [
   { value: "まずは楽しく継続したい", label: "まずは楽しく継続したい" },
 ];
 
-const TUTOR_GRADE_CHOICES: readonly SelectChoice<StudentGrade>[] = [
-  { value: "elementary", label: TUTOR_GRADE_LABELS.elementary },
-  { value: "middle_school", label: TUTOR_GRADE_LABELS.middle_school },
-  { value: "high_school", label: TUTOR_GRADE_LABELS.high_school },
-];
-
 const TUTOR_SUBJECT_CHOICES: readonly SelectChoice<TutorSubject>[] = [
   { value: "math", label: TUTOR_SUBJECT_LABELS.math },
   { value: "english", label: TUTOR_SUBJECT_LABELS.english },
@@ -563,7 +557,6 @@ const RUNNING_STEPS: readonly ChatStep[] = [
 ];
 
 const TUTOR_STEPS: readonly ChatStep[] = [
-  "ask_tutor_grade",
   "ask_tutor_subject",
   "ask_tutor_topic",
   "ask_tutor_stuck",
@@ -777,9 +770,9 @@ function getRoleEntry(roleId: ShiftRoleId): {
       };
     case "whyly-tutor":
       return {
-        step: "ask_tutor_grade",
+        step: "ask_tutor_subject",
         greeting:
-          "わかりました。答えをいきなり出すのではなく、『なぜそうなるのか』を一緒にほどいていきましょう。まず学年区分を教えてください。",
+          "わかりました。中学生向けに、答えをいきなり出すのではなく『なぜそうなるのか』を一緒にほどいていきましょう。どの教科で引っかかってますか？",
       };
     case "automation-engineer":
       return {
@@ -1633,22 +1626,18 @@ export function getQuickReplies(
         { kind: "open_custom_input", label: "自分で入力する" },
       ];
     case "ask_tutor_grade":
+      return [];
+    case "ask_tutor_subject":
       return [
-        ...TUTOR_GRADE_CHOICES.map(
+        ...TUTOR_SUBJECT_CHOICES.map(
           (choice): QuickReplyOption => ({
-            kind: "set_tutor_grade",
+            kind: "set_tutor_subject",
             label: choice.label,
             value: choice.value,
           }),
         ),
         { kind: "back_to_roles", label: "別のたっちゃんを選ぶ" },
       ];
-    case "ask_tutor_subject":
-      return TUTOR_SUBJECT_CHOICES.map((choice) => ({
-        kind: "set_tutor_subject",
-        label: choice.label,
-        value: choice.value,
-      }));
     case "ask_tutor_topic":
       return [
         ...buildTutorTopicPresets(
@@ -2053,7 +2042,7 @@ const VALID_ROLE_SELECT_STEPS: ReadonlySet<ChatStep> = new Set([
 const VALID_BACK_TO_ROLES_STEPS: ReadonlySet<ChatStep> = new Set([
   "coming_soon",
   "ask_category",
-  "ask_tutor_grade",
+  "ask_tutor_subject",
   "ask_auto_domain",
   "ask_life_topic",
   "delivered",
@@ -2192,15 +2181,7 @@ export function applyQuickReply(
         : { state, effect: { kind: "none" } };
 
     case "set_tutor_grade":
-      return state.step === "ask_tutor_grade"
-        ? advanceTextStep(
-            state,
-            option.label,
-            "どの教科で引っかかってますか？",
-            "ask_tutor_subject",
-            { tutorDraft: { ...state.tutorDraft, grade: option.value } },
-          )
-        : { state, effect: { kind: "none" } };
+      return { state, effect: { kind: "none" } };
 
     case "set_tutor_subject":
       return state.step === "ask_tutor_subject"

@@ -77,8 +77,7 @@ test.describe("rental-tatchan E2E", () => {
   }) => {
     await page.goto("/");
     await page.getByRole("button", { name: /家庭教師のたっちゃん/ }).click();
-    await page.getByRole("button", { name: "中学生" }).click();
-    await page.getByRole("button", { name: "数学・算数" }).click();
+    await page.getByRole("button", { name: "数学" }).click();
     await page.getByRole("button", { name: "一次関数のグラフと傾き" }).click();
     await page
       .getByRole("button", { name: "公式やルールの意味がしっくりこない" })

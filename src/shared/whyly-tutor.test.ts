@@ -14,11 +14,7 @@ import {
   validateWhylyTutorRequest,
 } from "./whyly-tutor.ts";
 
-const ALL_GRADES: readonly StudentGrade[] = [
-  "elementary",
-  "middle_school",
-  "high_school",
-];
+const ALL_GRADES: readonly StudentGrade[] = ["middle_school"];
 
 const ALL_SUBJECTS: readonly TutorSubject[] = [
   "math",
@@ -63,6 +59,14 @@ describe("whyly-tutor domain", () => {
       topic: "a".repeat(MAX_TUTOR_TOPIC_LENGTH + 1),
     });
     expect(longTopic.ok).toBe(false);
+
+    for (const unsupportedGrade of ["elementary", "high_school"]) {
+      const unsupported = validateWhylyTutorRequest({
+        ...DEFAULT_WHYLY_TUTOR_REQUEST,
+        grade: unsupportedGrade,
+      });
+      expect(unsupported.ok).toBe(false);
+    }
   });
 
   it("builds valid topic presets for every grade and subject combination", () => {

@@ -286,7 +286,6 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "中学生" }));
     fireEvent.click(screen.getByRole("button", { name: "理科" }));
     fireEvent.click(screen.getByRole("button", { name: "オームの法則・回路" }));
     fireEvent.click(
@@ -956,8 +955,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "中学生" }));
-    fireEvent.click(screen.getByRole("button", { name: "数学・算数" }));
+    fireEvent.click(screen.getByRole("button", { name: "数学" }));
     fireEvent.click(
       screen.getByRole("button", { name: "一次関数のグラフと傾き" }),
     );
@@ -1077,8 +1075,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "中学生" }));
-    fireEvent.click(screen.getByRole("button", { name: "数学・算数" }));
+    fireEvent.click(screen.getByRole("button", { name: "数学" }));
     fireEvent.click(
       screen.getByRole("button", { name: "一次関数のグラフと傾き" }),
     );
@@ -1349,7 +1346,6 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /家庭教師のたっちゃん/ }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "中学生" }));
     fireEvent.click(screen.getByRole("button", { name: "理科" }));
     fireEvent.click(screen.getByRole("button", { name: "オームの法則・回路" }));
     fireEvent.click(

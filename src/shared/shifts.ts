@@ -39,7 +39,7 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
     department: "学習・思考整理枠",
     status: "available",
     summary:
-      "答えをすぐ教えず、「なぜそうなるのか」の原理と思考のズレを段階的にほどいて腹落ちさせます。",
+      "中学生向けに、答えをすぐ教えず「なぜそうなるのか」の原理と思考のズレを段階的にほどいて腹落ちさせます。",
     pricingHint: "単元パック（買い切り予定）",
     highlights: [
       "つまずきの原因をピンポイントで言語化",
@@ -122,7 +122,7 @@ export interface ShiftQuickMeta {
 
 export const SHIFT_QUICK_META: Readonly<Record<ShiftRoleId, ShiftQuickMeta>> = {
   "running-coach": { durationLabel: "無料・約1分", questionCount: 6 },
-  "whyly-tutor": { durationLabel: "無料・約1分", questionCount: 6 },
+  "whyly-tutor": { durationLabel: "無料・約1分", questionCount: 5 },
   "automation-engineer": { durationLabel: "無料・約1分", questionCount: 7 },
   "life-counselor": { durationLabel: "無料・約1分", questionCount: 6 },
 };

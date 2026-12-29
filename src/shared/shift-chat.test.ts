@@ -192,16 +192,11 @@ describe("shift-chat unified state machine", () => {
       },
       SHIFT_ROLES,
     ).state;
-    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 6 });
+    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 5 });
 
     state = applyQuickReply(
       state,
-      { kind: "set_tutor_grade", label: "中学生", value: "middle_school" },
-      SHIFT_ROLES,
-    ).state;
-    state = applyQuickReply(
-      state,
-      { kind: "set_tutor_subject", label: "数学・算数", value: "math" },
+      { kind: "set_tutor_subject", label: "数学", value: "math" },
       SHIFT_ROLES,
     ).state;
     state = applyQuickReply(
@@ -544,11 +539,6 @@ describe("shift-chat unified state machine", () => {
     ).state;
     atGen = applyQuickReply(
       atGen,
-      { kind: "set_tutor_grade", label: "中学生", value: "middle_school" },
-      SHIFT_ROLES,
-    ).state;
-    atGen = applyQuickReply(
-      atGen,
       { kind: "set_tutor_subject", label: "数学", value: "math" },
       SHIFT_ROLES,
     ).state;
@@ -607,7 +597,7 @@ describe("shift-chat unified state machine", () => {
         { kind: "restart_role", label: "条件をやり直す" },
         SHIFT_ROLES,
       ).state.step,
-    ).toBe("ask_tutor_grade");
+    ).toBe("ask_tutor_subject");
     expect(
       applyQuickReply(
         errored,
@@ -753,7 +743,7 @@ describe("shift-chat unified state machine", () => {
     );
 
     const deepLinked = createInitialChatState(SHIFT_ROLES, "whyly-tutor");
-    expect(deepLinked.step).toBe("ask_tutor_grade");
+    expect(deepLinked.step).toBe("ask_tutor_subject");
     expect(deepLinked.selectedRoleId).toBe("whyly-tutor");
 
     const comingSoonRoles: readonly ShiftRole[] = SHIFT_ROLES.map((r) =>
