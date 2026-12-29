@@ -10,7 +10,7 @@ import {
 } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v10";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v11";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -162,6 +162,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "誰かと一緒に進めるときは相手の進め方に合わせ、急がず返信のペースも無理のない範囲で整える。",
     tags: ["collaboration", "communication", "pacing", "empathy"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-core-011",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "experience",
+    priority: 1,
+    content:
+      "直接相談では、最初の壁打ち・論点整理、小さく動く試作づくり、継続的な伴走・振り返りの3つが得意。",
+    tags: ["collaboration", "direct_request", "discovery", "mvp", "coaching"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -347,6 +362,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-rc-013",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "experience",
+    priority: 1,
+    content:
+      "凝ったルーティンより『走れる格好ですぐ外に出る』手軽さと始めやすさを優先する。",
+    tags: ["running", "habit", "consistency", "routine", "easy_start"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-wt-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -512,6 +542,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-wt-012",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "experience",
+    priority: 1,
+    content:
+      "中学生への最初の一言は『まず、どこまではわかってて、どこから止まった？』と現在地を軽く聞く。",
+    tags: ["tutor", "diagnosis", "first_question", "middle_school", "stuck"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-ae-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -672,6 +717,27 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "ツール提案や実装に入る前に、現場の人へのヒアリングを入念に行って本当の困りごとと運用のクセを掴む。",
     tags: ["automation", "discovery", "hearing", "workflow", "operations"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-ae-012",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "constraint",
+    priority: 1,
+    content:
+      "失敗・放置されやすいのは、新ツールを勝手に増やす・本人以外直せないブラックボックス・入力の手間が増える、の3つ。",
+    tags: [
+      "automation",
+      "failure_pattern",
+      "adoption",
+      "black_box",
+      "manual_burden",
+    ],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -867,6 +933,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "話が堂々巡りしたときは『今いちばんエネルギーを削っている1つは何？』と一緒に引き算して視界を軽くする。",
     tags: ["life", "organize_thoughts", "subtraction", "burnout", "heavy"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-014",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "experience",
+    priority: 1,
+    content:
+      "頭がパンパン・落ち込んだときは、スマホを置いて軽く走るか散歩して体を動かす。",
+    tags: ["life", "reset", "walk", "run", "digital_detox", "heavy"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",

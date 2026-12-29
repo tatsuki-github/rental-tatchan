@@ -329,7 +329,7 @@ test.describe("rental-tatchan E2E", () => {
       name: "たっちゃんのトリセツ",
     });
     await expect(guideDialog).toBeVisible();
-    await expect(guideDialog).toContainText("mem-v10");
+    await expect(guideDialog).toContainText("mem-v11");
     await page.keyboard.press("Escape");
     await expect(guideDialog).toBeHidden();
     await expect(
