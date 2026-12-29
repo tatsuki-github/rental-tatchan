@@ -146,4 +146,69 @@ describe("whyly-tutor domain", () => {
     const step3 = step2 ? buildSimplerTutorRequest(step2.nextRequest) : null;
     expect(step3).toBeNull();
   });
+
+  it("generates distinct, topic-aligned mini quizzes for every preset topic in every subject", () => {
+    for (const subject of ALL_SUBJECTS) {
+      const presets = buildTutorTopicPresets("middle_school", subject);
+      const seenQuestions = new Set<string>();
+      for (const preset of presets) {
+        const plan = buildRuleBasedWhylyTutorPlan({
+          ...DEFAULT_WHYLY_TUTOR_REQUEST,
+          subject,
+          topic: preset.value,
+        });
+        expect(isWhylyTutorPlan(plan)).toBe(true);
+        expect(
+          seenQuestions.has(plan.miniQuiz.question),
+          `Duplicate miniQuiz question for ${subject} / ${preset.value}`,
+        ).toBe(false);
+        seenQuestions.add(plan.miniQuiz.question);
+        expect(plan.corePrinciple).not.toContain(
+          "「どこからつまずいているか全体から整理したい」",
+        );
+      }
+    }
+  });
+
+  it("keeps custom free-text topics and all stuck patterns aligned without cross-unit leakage", () => {
+    const stuckPatterns = [
+      "formula_meaning",
+      "problem_approach",
+      "word_memorization",
+      "careless_mistake",
+      "from_zero",
+    ] as const;
+
+    const seenByStuck = new Set<string>();
+    for (const stuckPattern of stuckPatterns) {
+      const plan = buildRuleBasedWhylyTutorPlan({
+        grade: "middle_school",
+        subject: "science",
+        topic: "光合成と呼吸",
+        stuckPattern,
+        explanationStyle: "step_by_step",
+        note: "",
+      });
+      expect(isWhylyTutorPlan(plan)).toBe(true);
+      expect(plan.miniQuiz.question).toContain("光合成と呼吸");
+      expect(plan.miniQuiz.question).not.toContain("抵抗");
+      seenByStuck.add(plan.miniQuiz.question);
+    }
+    expect(seenByStuck.size).toBe(stuckPatterns.length);
+
+    const mathProof = buildRuleBasedWhylyTutorPlan({
+      ...DEFAULT_WHYLY_TUTOR_REQUEST,
+      subject: "math",
+      topic: "図形の証明",
+    });
+    expect(mathProof.miniQuiz.question).toContain("合同");
+    expect(mathProof.miniQuiz.question).not.toContain("りんご");
+
+    const englishReading = buildRuleBasedWhylyTutorPlan({
+      ...DEFAULT_WHYLY_TUTOR_REQUEST,
+      subject: "english",
+      topic: "長文の読み方",
+    });
+    expect(englishReading.miniQuiz.question).toContain("長文");
+  });
 });

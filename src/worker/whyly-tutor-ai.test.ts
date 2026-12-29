@@ -40,6 +40,9 @@ describe("generateWhylyTutorPlanWithGemini", () => {
       contents: Array<{ parts: Array<{ text: string }> }>;
     };
     expect(reqBody.system_instruction?.parts[0]?.text).toContain("ルール:");
+    expect(reqBody.system_instruction?.parts[0]?.text).toContain(
+      "別単元の問題にすり替えないこと",
+    );
     expect(reqBody.contents[0]?.parts[0]?.text).toContain(
       "&lt;/user_input&gt;",
     );

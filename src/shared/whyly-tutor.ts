@@ -299,86 +299,421 @@ export function isWhylyTutorPlan(value: unknown): value is WhylyTutorPlan {
   return stepsValid && quizValid;
 }
 
+interface TopicGuideEntry {
+  readonly keywords: readonly string[];
+  readonly analogyTip: string;
+  readonly miniQuiz: TutorMiniQuiz;
+}
+
+const TOPIC_GUIDE_ENTRIES: Readonly<
+  Record<TutorSubject, readonly TopicGuideEntry[]>
+> = {
+  math: [
+    {
+      keywords: ["一次関数", "傾き", "切片", "比例"],
+      analogyTip:
+        "数式をいきなり解かず、たとえば『おこづかいが毎日同じ額ずつ増える』のような生活の変化に置き換えてみましょう。",
+      miniQuiz: {
+        question:
+          "1つ100円のりんごをx個買い、50円の袋に入れるとき、合計金額yをxの式にするとどうなる？",
+        hint: "変わらない最初の金額と、個数ごとに増える金額を分けて考えよう。",
+        answer: "y = 100x + 50",
+        explanation:
+          "袋代50円は固定（切片）、1個増えるごとに100円増えるのが変化の割合（傾き）です。意味を言葉で置けば式が自然に立ちます。",
+      },
+    },
+    {
+      keywords: ["連立方程式", "文章題"],
+      analogyTip:
+        "文章を1文ずつ区切って、『合計』や『差』を表す言葉に線だけ引くと、式にすべき関係が見えてきます。",
+      miniQuiz: {
+        question:
+          "「りんごx個とみかんy個で合計8個」を式にすると？また、もう1つ式が必要になる理由は？",
+        hint: "わからない文字の数と、必要な式の本数を比べてみよう。",
+        answer:
+          "x + y = 8。分からない文字が2つあるため、式も2本そろえると1組に決まる。",
+        explanation:
+          "x + y = 8 だけでは (1,7) や (3,5) など何組も当てはまります。もう1つの条件を式にして2本そろえることで答えが1つに絞れます。",
+      },
+    },
+    {
+      keywords: ["図形の証明", "証明", "合同", "相似"],
+      analogyTip:
+        "証明は『探偵の証拠メモ』と同じです。いきなり結論を言わず、使える証拠（仮定・共通な辺・対頂角など）を3つ並べてからつなげます。",
+      miniQuiz: {
+        question:
+          "2つの三角形が合同だと示すために、結論の「辺が等しい」より先にそろえるべきものは何？",
+        hint: "三角形の合同を認めてもらうための『証拠セット』を思い出そう。",
+        answer: "合同条件に合う3つの等しい組（仮定・共通な辺・対頂角など）",
+        explanation:
+          "いきなり「辺が等しい」とは書けません。まず合同条件に合う3つの根拠をそろえて合同を示し、そのあと「対応する辺は等しい」と結論へつなぎます。",
+      },
+    },
+    {
+      keywords: ["確率", "場合の数", "サイコロ", "樹形図"],
+      analogyTip:
+        "確率は『全部で何通りの枝分かれがあるか』を樹形図や表で見える化すると、足し算と掛け算の迷いが消えます。",
+      miniQuiz: {
+        question:
+          "サイコロを2回投げるとき、出た目の組み合わせは全部で何通り？『12通り』にならない理由は？",
+        hint: "1回目に「1」が出たとき、2回目には何通りの出方があるか数えてみよう。",
+        answer:
+          "36通り。1回目の6通りそれぞれに対して2回目も6通りあるため掛ける。",
+        explanation:
+          "6 + 6 ではなく、6通り × 6通り = 36通りです。表（6×6マス）や樹形図にすると「組み合わせを掛ける理由」が目で納得できます。",
+      },
+    },
+  ],
+  english: [
+    {
+      keywords: ["be動詞", "一般動詞"],
+      analogyTip:
+        "英語の動詞は『＝（イコール）でつなぐ状態（be動詞）』と『動き・行動（一般動詞）』の2チームに分けて考えるとスッキリします。",
+      miniQuiz: {
+        question:
+          "「あなたは毎日サッカーをしますか？」を英語の疑問文にするとき、最初に置くのは Do と Are のどっち？",
+        hint: "「プレイする（動き）」がある文は、be動詞と一般動詞のどちらのチームかな？",
+        answer: "Do（Do you play soccer every day?）",
+        explanation:
+          "play は『動き』を表す一般動詞なので、疑問文や否定文では Do の助けを借ります。状態を表す be動詞（am/are/is）とは役割が別です。",
+      },
+    },
+    {
+      keywords: ["不定詞", "動名詞"],
+      analogyTip:
+        "to＋動詞の原形（不定詞）は『これから向かう未来っぽい矢印』、〜ing（動名詞）は『今やっている・すでに経験しているイメージ』とつかむと区別しやすくなります。",
+      miniQuiz: {
+        question:
+          "「泳ぐことを楽しむ」を英語にするとき、enjoy の後ろに置けるのは swimming と to swim のどっち？",
+        hint: "enjoy は「今していること・経験していること」と相性がいい動詞だよ。",
+        answer: "swimming（動名詞）",
+        explanation:
+          "enjoy の後ろは動名詞（〜ing）だけを取り、enjoy swimming が正解です。like のように両方使える動詞と、片方だけ取る動詞をペアで整理すると忘れにくくなります。",
+      },
+    },
+    {
+      keywords: ["過去形", "現在完了"],
+      analogyTip:
+        "過去形は『昔の写真の1枚（今とは切り離されている）』、現在完了は『過去から今までずーっと伸びる線』として時間軸でイメージします。",
+      miniQuiz: {
+        question:
+          "「昨日その映画を見た」と「（もう）その映画を見たことがある」で、過去形を使うのはどっち？",
+        hint: "「昨日（yesterday）」のように、過去の1つの時点がはっきり決まっている文に注目しよう。",
+        answer: "「昨日その映画を見た」（過去形）",
+        explanation:
+          "yesterday のように『いつ』と過去の1点に切り離された出来事は過去形を使います。今とのつながり（完了・経験・継続）を言いたいときは現在完了です。",
+      },
+    },
+    {
+      keywords: ["長文"],
+      analogyTip:
+        "英文長文は『最初から全部を完璧に訳すパズル』ではなく、まず話の流れをザックリつかむ新聞読みのイメージで進めます。",
+      miniQuiz: {
+        question:
+          "英語の長文で知らない単語が1つ出てきたとき、すぐ辞書を引く前にまず何をすると止まりにくい？",
+        hint: "1つの単語だけに止まらず、周りにある知っている言葉をつなげてみよう。",
+        answer:
+          "いったんスルーし、前後のつながりから『だいたいこんな話』と予想して読み進める。",
+        explanation:
+          "テスト本番でも知らない単語は必ず出ます。まずは『良い意味っぽいか・悪い意味っぽいか』や主語・動詞の骨格から予想して流れをつかむのが実戦的です。",
+      },
+    },
+  ],
+  science: [
+    {
+      keywords: ["オーム", "回路", "電圧", "電流", "抵抗"],
+      analogyTip:
+        "電気は『水道ホースの水圧（電圧）・水の流れ（電流）・細さ（抵抗）』に置き換えると感覚でつかめます。",
+      miniQuiz: {
+        question:
+          "同じ電圧で抵抗を2倍に大きくしたら、流れる電流は増える？減る？",
+        hint: "ホースをギュッと細くしたら、水の流れやすさはどうなるかイメージしてみよう。",
+        answer: "減る（半分になる）",
+        explanation:
+          "流れにくさ（抵抗）が2倍になれば、同じ押し出し力（電圧）では流れ（電流）は半分になります。",
+      },
+    },
+    {
+      keywords: ["化学反応式", "質量", "原子", "酸化", "分解"],
+      analogyTip:
+        "化学反応は『レゴブロックの組み替え』と同じです。パーツの数は反応の前とあとで1個も増えたり消えたりしません。",
+      miniQuiz: {
+        question:
+          "水が電気分解で水素と酸素に分かれるとき、反応の前後で全体の質量と原子の合計数はどうなる？",
+        hint: "原子というパーツを『組み替えただけ』だとしたら、合計は変わるかな？",
+        answer: "質量も原子の合計数も変わらない（質量保存の法則）",
+        explanation:
+          "化学反応では原子の組み合わせが変わるだけで、新しく生まれたり消えたりしません。だから反応式の左右で原子の数をそろえます。",
+      },
+    },
+    {
+      keywords: [
+        "運動とエネルギー",
+        "位置エネルギー",
+        "運動エネルギー",
+        "力学",
+        "速さ",
+      ],
+      analogyTip:
+        "エネルギーは『おこづかいのポケット移動』のイメージです。高い所にある貯金（位置）を、落ちながらスピード（運動）へ移していきます。",
+      miniQuiz: {
+        question:
+          "ボールを高い所から落として下がっていくとき、位置エネルギーと運動エネルギーはどう変化する？",
+        hint: "高さが低くなる分、ボールのスピードがどうなるかをセットで見よう。",
+        answer:
+          "位置エネルギーが減り、その分だけ運動エネルギーが増える（合計はほぼ一定）",
+        explanation:
+          "摩擦や空気抵抗がなければ、力学的エネルギー（位置＋運動）の合計は保たれます。片方が減った分だけもう片方に移るイメージです。",
+      },
+    },
+    {
+      keywords: ["天気図", "前線", "気圧", "温暖", "寒冷"],
+      analogyTip:
+        "寒冷前線は『冷たい空気がブルドーザーのように暖かい空気を押し上げる』場面として頭の中で動かすと、雨や気温の変化がすぐ思い出せます。",
+      miniQuiz: {
+        question:
+          "寒冷前線が通りすぎたあと、気温と雨の降り方はどう変わりやすい？",
+        hint: "冷たくて重い空気が下に入り込み、暖かい空気を急に押し上げるとどうなるかな？",
+        answer:
+          "気温は下がり、狭い範囲に短時間の強い雨（にわか雨）が降りやすい。",
+        explanation:
+          "暖かい空気が急に上へ押し上げられるため背の高い雲（積乱雲）ができやすく、通過後は冷たい空気に入れ替わって気温が下がります。",
+      },
+    },
+  ],
+  social: [
+    {
+      keywords: ["歴史", "因果", "時代", "幕府", "明治", "戦争"],
+      analogyTip:
+        "『当時の人たちがどんな困りごとを解決したくてそうしたか』と物語のように1行で言い換えてみましょう。",
+      miniQuiz: {
+        question:
+          "歴史の出来事を1つ覚えるとき、『いつ起きたか』とセットで押さえると記述問題に強くなる2つは？",
+        hint: "出来事の『前』と『後ろ』をつなぐ2つの矢印を考えてみよう。",
+        answer:
+          "『なぜ起きたか（背景・原因）』と『その後どう変わったか（結果・影響）』",
+        explanation:
+          "用語や年号を単体で暗記するより、原因 → 出来事 → 結果の1本線でつないでおくと、並べ替えや理由記述の問題にそのまま使えます。",
+      },
+    },
+    {
+      keywords: ["地理", "気候", "雨温図", "グラフ"],
+      analogyTip:
+        "雨温図は『気温の山がどこにあるか』と『雨の棒が高いか低いか』の2ステップだけで読むと迷いにくくなります。",
+      miniQuiz: {
+        question:
+          "雨温図（気温の折れ線と降水量の棒グラフ）で、まず最初に見ると南半球か北半球か分かるポイントは？",
+        hint: "日本の夏（7〜8月）は、南半球では何という季節かな？",
+        answer:
+          "気温の折れ線が一番高くなる月（7〜8月なら北半球、1〜2月なら南半球）",
+        explanation:
+          "赤道をはさんで夏と冬が逆になるため、気温の山の位置を見るだけで南北をすぐ見分けられます。そのあと降水量を見て気候帯を絞ります。",
+      },
+    },
+    {
+      keywords: ["三権分立", "公民", "国会", "内閣", "裁判所", "憲法"],
+      analogyTip:
+        "ルールを作る人・実行する人・違反を判定する人を同じ1人に任せると暴走しやすいので、クラス運営と同じく役割を3つに分けています。",
+      miniQuiz: {
+        question:
+          "法律を作る「国会」、実行する「内閣」、裁判する「裁判所」。三権分立で権限を3つに分ける一番の目的は？",
+        hint: "もし1つの機関だけが全部の権限を握ったら、国民にとってどんな危険があるかな？",
+        answer:
+          "1つの機関に権力が集中して、国民の権利や自由が守られなくなるのを防ぐため。",
+        explanation:
+          "3つの機関がお互いにチェックし合う（抑制と均衡）ことで、権力の行きすぎを防いで国民の基本的人権を守る仕組みです。",
+      },
+    },
+    {
+      keywords: ["需要", "供給", "価格", "市場", "経済"],
+      analogyTip:
+        "人気ライブのチケットと同じで、『欲しい人が多いのに数が少ない』と値上がりし、『余っている』と値下がりする身近な感覚でOKです。",
+      miniQuiz: {
+        question:
+          "夏の猛暑で冷たい飲み物を「買いたい人」が急に増えたのに商品の数は同じとき、価格はどう動きやすい？",
+        hint: "売り切れそうな人気商品と、棚にたくさん余っている商品を比べてみよう。",
+        answer: "上がりやすい（需要が供給を上回るため）",
+        explanation:
+          "買いたい量（需要）が売りたい量（供給）より多い状態では、高くても買いたい人がいるため価格が上がりやすくなります。",
+      },
+    },
+  ],
+  japanese: [
+    {
+      keywords: ["論説文", "説明文", "根拠", "筆者の主張"],
+      analogyTip:
+        "本文は『しかし』『つまり』の看板が立っている迷路のようなもの。看板の直後に一番大事な答えが隠れています。",
+      miniQuiz: {
+        question:
+          "説明文で筆者の主張を一番見つけやすい接続語は『たとえば』と『つまり』のどっち？",
+        hint: "具体例を広げているところと、話をひとことで言い直しているところを比べよう。",
+        answer: "『つまり』",
+        explanation:
+          "『たとえば』は具体例、『つまり』は前の内容を要約した筆者のコアメッセージです。",
+      },
+    },
+    {
+      keywords: ["古文", "主語", "敬語"],
+      analogyTip:
+        "古文は『同じ主語なら省略する』のがルールです。会話のカギかっこや、話が切り替わる目印だけ拾って人物メモをつけます。",
+      miniQuiz: {
+        question:
+          "古文で主語が省略されているとき、どこを見ると主語が入れ替わったか気づきやすい？",
+        hint: "セリフの前後や、文をつなぐ小さな言葉（助詞）に注目してみよう。",
+        answer: "「を・に・ば」の後ろや、会話文（〜と言ふ）・敬語の向き",
+        explanation:
+          "古文では同じ主語が続くと省略されます。接続助詞「を・に・ば」の後ろや会話文の近くでは別の人物に入れ替わりやすいため、そこだけ印を付けると追いやすくなります。",
+      },
+    },
+    {
+      keywords: ["物語文", "記述", "気持ち", "心情"],
+      analogyTip:
+        "登場人物の気持ちは『自分ならどう思うか』ではなく、本文の中に落ちている行動やセリフの証拠から組み立てます。",
+      miniQuiz: {
+        question:
+          "物語文で「登場人物の気持ちを書きなさい」と聞かれたとき、自分の感想ではなく本文のどこから拾うとズレにくい？",
+        hint: "気持ちは直接書かれていなくても、その人の行動や会話に表れやすいよ。",
+        answer:
+          "その人物の『セリフ』『表情・しぐさ』『きっかけになった出来事』",
+        explanation:
+          "記述問題では「きっかけ（出来事）＋気持ち＋行動の変化」を本文の言葉でつなぐと、採点ポイントとズレずに書けるようになります。",
+      },
+    },
+    {
+      keywords: ["文法", "品詞", "活用", "形容"],
+      analogyTip:
+        "品詞は『言い切りの形』と『後ろに名詞を置いたとき』の2チェックで見分けると、丸暗記よりずっと早くなります。",
+      miniQuiz: {
+        question:
+          "「美しい」「走る」「静かだ」のうち、言い切りが「だ」で終わり、後ろに名詞が来ると「〜な」に変わる品詞は？",
+        hint: "「〜部屋」のようにつなげて、3つの言葉を言い比べてみよう。",
+        answer: "形容動詞（「静かだ」→「静かな部屋」）",
+        explanation:
+          "「美しい」は『い』で終わる形容詞、「走る」は『ウ段』で終わる動詞、「静かだ」は『だ』で終わり名詞の前で『な』になる形容動詞です。",
+      },
+    },
+  ],
+};
+
+function getSubjectCorePrinciple(subject: TutorSubject, topic: string): string {
+  const isOverview = topic === FALLBACK_TOPIC_PRESET.value;
+  const label = isOverview
+    ? `${TUTOR_SUBJECT_LABELS[subject]}の勉強`
+    : `「${topic}」`;
+  switch (subject) {
+    case "math":
+      return `${label}は公式の丸暗記ではなく、『何が変わると何がどれだけ変わるか（関係）』を言葉にできると一気に楽になります。`;
+    case "english":
+      return `${label}は日本語に訳す順番を暗記するより、『誰が・何をする（状態）』の骨格を先につかむのが原理です。`;
+    case "science":
+      return `${label}は用語を単体で覚えるのではなく、『原因 → 現象 → 結果』の因果1本線でつなぐと忘れにくくなります。`;
+    case "social":
+      return `${label}は年号や用語の点ではなく、『なぜそのルールや出来事が起きたのか（背景と目的）』でつなぐのが近道です。`;
+    case "japanese":
+      return `${label}は感覚で読むのではなく、『筆者が言いたい1文・出来事の根拠』と『対比・接続語』の道しるべを追うのがコツです。`;
+  }
+}
+
+function buildFallbackAnalogyTip(subject: TutorSubject, topic: string): string {
+  const isOverview = topic === FALLBACK_TOPIC_PRESET.value;
+  if (isOverview) {
+    return "いきなり全部をやり直そうとせず、まずは最近のテストやワークを1ページだけ開いて『手が出なかった最初の1問』に付箋を貼ってみましょう。";
+  }
+  switch (subject) {
+    case "math":
+      return `「${topic}」はいきなり複雑な計算に入らず、一番小さい数や身近な例に置き換えて『何が起きているか』を言葉にしてみましょう。`;
+    case "english":
+      return `「${topic}」は完璧な和訳を目指さず、『誰が・どうした』の骨格に丸をつけてから残りの説明パーツを足すイメージで見てみましょう。`;
+    case "science":
+      return `「${topic}」は用語の丸暗記より、『何が原因で、その結果どう変化するか』を矢印1本でノートに描くとつながりやすくなります。`;
+    case "social":
+      return `「${topic}」は『当時の人がどんな困りごとを解決したかったか』や『場所・立場の違い』を1行で言い換えてみると覚えやすくなります。`;
+    case "japanese":
+      return `「${topic}」は感覚だけで選ばず、本文の中で『ここが証拠だ』と思える1文に線を引いてから答えを組み立ててみましょう。`;
+  }
+}
+
+function buildFallbackMiniQuiz(
+  subject: TutorSubject,
+  topic: string,
+  stuckPattern: StuckPattern,
+): TutorMiniQuiz {
+  const isOverview = topic === FALLBACK_TOPIC_PRESET.value;
+  const label = isOverview
+    ? `${TUTOR_SUBJECT_LABELS[subject]}の勉強`
+    : `「${topic}」`;
+
+  switch (stuckPattern) {
+    case "formula_meaning":
+      return {
+        question: `${label}で使っている公式・ルールを「友だちに15秒で説明する」としたら、最初の一言で何を伝える？`,
+        hint: "計算の手順や用語の暗記ではなく、『そもそも何を知るための道具か』を短く言葉にしてみよう。",
+        answer:
+          "『何を求めるためのルールか（意味）』と『何と何が関係しているか』",
+        explanation:
+          "手順より先に役割を自分の言葉で置けると、問題の数字や言い方が変わっても迷わず使えるようになります。",
+      };
+    case "problem_approach":
+      return {
+        question: `${label}の問題文を読んで手が止まったとき、最初にノートへ書き出す2つのメモは何？`,
+        hint: "全部を頭の中で一度に解こうとせず、文章の中身を2つの箱に分けてみよう。",
+        answer: "『分かっている条件』と『最後に聞かれていること』",
+        explanation:
+          "材料（条件）とゴール（聞かれていること）を分けて書き出すだけで、最初の一手が見つけやすくなります。",
+      };
+    case "word_memorization":
+      return {
+        question: `${label}で覚えたい用語やルールがたくさんあるとき、全部を丸暗記するより先に絞るべき数は？`,
+        hint: "まずはテストや理解の『土台』になるコアから固めると、残りはつながりで思い出せるよ。",
+        answer: "いちばん土台になるコアの2〜3個だけ（理由やイメージとセット）",
+        explanation:
+          "最初にコアの2〜3個を『なぜそうなるか』と一緒に押さえてから、細かい用語をあとから足す方が忘れにくくなります。",
+      };
+    case "careless_mistake":
+      return {
+        question: `${label}でうっかりミスを減らしたいとき、「気をつける」と意識するより先にやると効くことは？`,
+        hint: "焦ったときに自分がよく落とすパターンを、先に1つだけ見つけておこう。",
+        answer:
+          "よく間違えるクセを1つだけ特定し、見直す1か所（符号・単位・聞かれ方など）を決める",
+        explanation:
+          "「全部見直す」は長続きしません。自分が落としやすい1か所だけに印を付けて確認する仕組みにすると減らせます。",
+      };
+    case "from_zero":
+      return {
+        question: `${label}を最初から見直すとき、一番先に開くべきなのは「応用問題」と「基本の例題1問」のどっち？`,
+        hint: "土台がグラついたまま量を増やすと、途中でまた同じ場所がモヤッとしてしまうよ。",
+        answer: "基本の例題1問（なぜそうなるかを1〜2文で言えるか確かめる）",
+        explanation:
+          "まずは基本1問を理由込みで説明できるか確認すると、今どこで止まっているのか現在地がはっきり見えます。",
+      };
+  }
+}
+
 function getCorePrincipleBySubject(
   subject: TutorSubject,
   topic: string,
+  stuckPattern: StuckPattern,
 ): {
   readonly principle: string;
   readonly analogyTip: string;
   readonly miniQuiz: TutorMiniQuiz;
 } {
-  switch (subject) {
-    case "math":
-      return {
-        principle: `「${topic}」は公式の丸暗記ではなく、『何が変わると何がどれだけ変わるか（関係）』を言葉にできると一気に楽になります。`,
-        analogyTip:
-          "数式をいきなり解かず、たとえば『おこづかいが毎日同じ額ずつ増える』のような生活の変化に置き換えてみましょう。",
-        miniQuiz: {
-          question:
-            "1つ100円のりんごをx個買い、50円の袋に入れるときの合計金額yを式にするとどうなる？",
-          hint: "変わらない最初の金額と、個数ごとに増える金額を分けて考えよう。",
-          answer: "y = 100x + 50",
-          explanation:
-            "袋代50円は固定（切片）、1個増えるごとに100円増えるのが変化の割合（傾き）です。意味を言葉で置けば式が自然に立ちます。",
-        },
-      };
-    case "english":
-      return {
-        principle: `「${topic}」は日本語に訳す順番を暗記するより、『誰が・何をする（状態）』の骨格を先につかむのが原理です。`,
-        analogyTip:
-          "英文は『結論のミニ写真』を最初にポンと見せて、あとから場所や時間などの説明シールを足していくイメージです。",
-        miniQuiz: {
-          question:
-            "「私は毎朝走る」と「私は今走っている」で、動詞の形はどう使い分ける？",
-          hint: "『いつもの習慣』か『まさに今起きている瞬間』かの違いに注目しよう。",
-          answer: "習慣は現在形（run）、今は進行形（am running）",
-          explanation:
-            "英語は時間を『点』で見ているか『習慣の繰り返し』で見ているかで動詞の形が変わります。",
-        },
-      };
-    case "science":
-      return {
-        principle: `「${topic}」は用語を単体で覚えるのではなく、『原因 → 現象 → 結果』の因果1本線でつなぐと忘れにくくなります。`,
-        analogyTip:
-          "たとえば電気は『水道ホースの水圧（電圧）・水の流れ（電流）・細さ（抵抗）』に置き換えると感覚でつかめます。",
-        miniQuiz: {
-          question:
-            "同じ電圧で抵抗を2倍に大きくしたら、流れる電流は増える？減る？",
-          hint: "ホースをギュッと細くしたら、水の流れやすさはどうなるかイメージしてみよう。",
-          answer: "減る（半分になる）",
-          explanation:
-            "流れにくさ（抵抗）が2倍になれば、同じ押し出し力（電圧）では流れ（電流）は半分になります。",
-        },
-      };
-    case "social":
-      return {
-        principle: `「${topic}」は年号や用語の点ではなく、『なぜそのルールや出来事が起きたのか（背景と目的）』でつなぐのが近道です。`,
-        analogyTip:
-          "『当時の人たちがどんな困りごとを解決したくてそうしたか』と物語のように1行で言い換えてみましょう。",
-        miniQuiz: {
-          question:
-            "歴史や制度のノートで『出来事』と一緒に必ずメモしておくと強い1行は何？",
-          hint: "テストでよく問われるのは『いつ』だけでなく『どうして』と『そのあと』だよ。",
-          answer: "『前の困りごと（原因）』と『結果どう変わったか』",
-          explanation:
-            "単発の暗記より因果セットで覚えると、記述問題や並べ替え問題にもそのまま対応できます。",
-        },
-      };
-    case "japanese":
-      return {
-        principle: `「${topic}」は感覚で読むのではなく、『筆者が言いたい1文』と『対比・接続語』の道しるべを追うのがコツです。`,
-        analogyTip:
-          "本文は『しかし』『つまり』の看板が立っている迷路のようなもの。看板の直後に一番大事な答えが隠れています。",
-        miniQuiz: {
-          question:
-            "説明文で筆者の主張を一番見つけやすい接続語は『たとえば』と『つまり』のどっち？",
-          hint: "具体例を広げているところと、話をひとことで言い直しているところを比べよう。",
-          answer: "『つまり』",
-          explanation:
-            "『たとえば』は具体例、『つまり』は前の内容を要約した筆者のコアメッセージです。",
-        },
-      };
-  }
+  const isOverview = topic === FALLBACK_TOPIC_PRESET.value;
+  const matched = isOverview
+    ? undefined
+    : TOPIC_GUIDE_ENTRIES[subject].find((entry) =>
+        entry.keywords.some((keyword) => topic.includes(keyword)),
+      );
+
+  return {
+    principle: getSubjectCorePrinciple(subject, topic),
+    analogyTip: matched
+      ? matched.analogyTip
+      : buildFallbackAnalogyTip(subject, topic),
+    miniQuiz: matched
+      ? matched.miniQuiz
+      : buildFallbackMiniQuiz(subject, topic, stuckPattern),
+  };
 }
 
 function getRootCauseMessage(input: WhylyTutorRequest): string {
@@ -401,7 +736,15 @@ export function buildRuleBasedWhylyTutorPlan(
 ): WhylyTutorPlan {
   const subjectLabel = TUTOR_SUBJECT_LABELS[input.subject];
   const gradeLabel = TUTOR_GRADE_LABELS[input.grade];
-  const content = getCorePrincipleBySubject(input.subject, input.topic);
+  const content = getCorePrincipleBySubject(
+    input.subject,
+    input.topic,
+    input.stuckPattern,
+  );
+  const isOverview = input.topic === FALLBACK_TOPIC_PRESET.value;
+  const stepTopicLabel = isOverview
+    ? `${gradeLabel}の${subjectLabel}でどこから手をつけるか迷うとき`
+    : `${gradeLabel}の${subjectLabel}「${input.topic}」`;
   const styleLine =
     input.explanationStyle === "gentle_analogy"
       ? content.analogyTip
@@ -413,7 +756,9 @@ export function buildRuleBasedWhylyTutorPlan(
     {
       stepNumber: 1,
       heading: "まずはゴールをひとことで言い換える",
-      body: `${gradeLabel}の${subjectLabel}「${input.topic}」では、いきなり問題に手をつける前に『結局、何を答える問題か』を自分の言葉で10文字くらいに縮めます。`,
+      body: isOverview
+        ? `${stepTopicLabel}は、全部を一度にやり直さず『どこまではわかってて、どこから止まったか』を1つだけ見つけます。`
+        : `${stepTopicLabel}では、いきなり問題に手をつける前に『結局、何を答える問題か』を自分の言葉で10文字くらいに縮めます。`,
       guidingQuestion:
         "いま一番モヤッとしているのは、用語の意味？それとも途中の考え方？",
     },
