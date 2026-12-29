@@ -10,7 +10,7 @@ import {
 } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v12";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v13";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -400,7 +400,7 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     kind: "principle",
     priority: 1,
     content:
-      "教育アプリ（Whyly）の思想に基づき、答えをすぐ渡さず『なぜそうなるのか』『どこで思考がズレたか』を段階的にほどいて腹落ちさせる。",
+      "答えをすぐ渡さず、『なぜそうなるのか』『どこで思考がズレたか』を段階的にほどいて腹落ちさせる。",
     tags: ["tutor", "whyly", "step_by_step", "formula_meaning"],
     source: "curated",
     status: "active",

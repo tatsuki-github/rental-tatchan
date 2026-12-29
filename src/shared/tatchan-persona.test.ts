@@ -16,6 +16,7 @@ describe("tatchan-persona", () => {
       expect(block).toContain("避ける表現:");
       expect(block).toContain("この役割での実体験・判断基準:");
       expect(TATCHAN_PERSONA.roleContext[role.id].length).toBeGreaterThan(0);
+      expect(block.toLowerCase()).not.toContain("whyly");
     }
   });
 

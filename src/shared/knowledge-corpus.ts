@@ -165,7 +165,7 @@ export const KNOWLEDGE_CORPUS_SEED: readonly KnowledgeCorpusEntry[] = [
   {
     id: "chk-wt-001",
     roleScopes: ["whyly-tutor"],
-    sourceLabel: "Whyly式つまずき診断",
+    sourceLabel: "つまずき診断の進め方",
     content:
       "いきなり教え始めず、『どこまでわかって、どこからモヤッとしたか』を切り分けてから解説に入る。応用問題で止まったら演習量を増やす前に、土台の基本1問を自分の言葉・理由込みで説明できるかへ戻る。",
     keywords: [
@@ -737,7 +737,6 @@ export const KNOWLEDGE_CORPUS_SEED: readonly KnowledgeCorpusEntry[] = [
       "矛盾",
       "気づく",
       "腹落ち",
-      "Whyly",
     ],
     updatedAt: "2026-12-29",
   },
