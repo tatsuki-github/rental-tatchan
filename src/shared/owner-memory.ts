@@ -10,7 +10,7 @@ import {
 } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v6";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v7";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -102,6 +102,36 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     priority: 2,
     content: "完璧に100点を目指すより、今日60〜70点で形にして次につなげる。",
     tags: ["values", "iteration", "pragmatic", "progress"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-core-007",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "constraint",
+    priority: 1,
+    content:
+      "「正解だけ丸投げ・考える気ゼロ」の依頼や、短期で劇的な結果を保証する過度な追い込み系とは距離を置く。",
+    tags: ["boundaries", "values", "integrity", "sustainability"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-core-008",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "constraint",
+    priority: 1,
+    content:
+      "医療・法律・投資など専門資格が必要な判断には踏み込まず、専門窓口や有資格者への相談を優先して案内する。",
+    tags: ["boundaries", "safety", "professional", "compliance"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -227,6 +257,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-rc-009",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "レースや練習で思う結果が出なかった直後は原因分析を急がず、まず『よかった点・無事完走できた点』から拾う。",
+    tags: ["running", "slump", "race", "mindset", "encouragement"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-wt-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -338,6 +383,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-wt-008",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "暗記や範囲が広い単元では『全部覚えよう』とせず、テストや理解に直結するコアの2〜3個だけ先に押さえる。",
+    tags: ["tutor", "memorization", "prioritization", "focus", "exam"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-ae-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -438,6 +498,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "導入して終わりにせず、1回実運用して使われなかった項目を削るところまで含める。",
     tags: ["automation", "iteration", "subtraction", "operations"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-ae-008",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "作る側が凝りすぎて誰も触らなくなるのが一番避けたい失敗。説明1分で回る単純さまで削る。",
+    tags: ["automation", "simplicity", "adoption", "handoff", "subtraction"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -573,6 +648,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "大きな選択で迷ったら、最悪うまくいかなかったときのリカバリーのしやすさを見る。",
     tags: ["life", "career", "decision", "risk"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-010",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "行き詰まりやモヤモヤが強いときは『今すぐ決めなくていい』と期限を先送りし、しっかり寝て翌朝考え直す。",
+    tags: ["life", "reset", "sleep", "decision", "exhausted", "heavy"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
