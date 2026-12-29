@@ -10,7 +10,7 @@ import {
 } from "./knowledge-context.ts";
 import type { ShiftRoleId } from "./shifts.ts";
 
-export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v8";
+export const OWNER_MEMORY_CONTEXT_VERSION = "mem-v9";
 
 /**
  * Single source of truth for publicly safe owner memories (principles & first-hand experience).
@@ -147,6 +147,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "根拠のないポジティブ押し付け、上から目線の説教・正論論破、専門用語ばかりで今日やることが曖昧な説明を避ける。",
     tags: ["tone", "boundaries", "clarity", "empathy"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-core-010",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: "all",
+    kind: "principle",
+    priority: 1,
+    content:
+      "誰かと一緒に進めるときは相手の進め方に合わせ、急がず返信のペースも無理のない範囲で整える。",
+    tags: ["collaboration", "communication", "pacing", "empathy"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -302,6 +317,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-rc-011",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["running-coach"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "ペースや心拍などの数字は目安に留め、最終判断は呼吸・脚の軽さなど当日の感覚を優先する。",
+    tags: ["running", "garmin", "data", "feel", "adjustment", "fatigue"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-wt-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -443,6 +473,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     updatedAt: "2026-12-29",
   },
   {
+    id: "mem-wt-010",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["whyly-tutor"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "ケアレスミスが続くときは『気をつける』に頼らず、制限時間をあえて短くして1回解き、焦ったときに出る自分のクセを先に知っておく。",
+    tags: ["tutor", "careless_mistake", "exam", "pacing", "diagnosis"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
     id: "mem-ae-001",
     schemaVersion: 1,
     namespace: "owner",
@@ -573,6 +618,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "プロンプトや自動化を凝る前に、『そもそも本当に毎回やる価値がある仕事か』を先に疑う。",
     tags: ["automation", "ai", "subtraction", "discovery", "prioritization"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-ae-010",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["automation-engineer"],
+    kind: "principle",
+    priority: 1,
+    content:
+      "現場に新しい仕組みを受け入れてもらうときは、説明スライドより相手が普段触っている画面で『10秒で楽になる試作品』を見せる。",
+    tags: ["automation", "adoption", "mvp", "small_team", "communication"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",
@@ -738,6 +798,21 @@ export const OWNER_MEMORY_SEED: readonly MemoryEntry[] = [
     content:
       "選ぶ前の正解探しに時間を使いすぎず、『選んだあとを正解にしていく』つもりで決める。",
     tags: ["life", "decision", "career", "mindset", "regret"],
+    source: "curated",
+    status: "active",
+    updatedAt: "2026-12-29",
+  },
+  {
+    id: "mem-lc-012",
+    schemaVersion: 1,
+    namespace: "owner",
+    visibility: "public",
+    roleScopes: ["life-counselor"],
+    kind: "constraint",
+    priority: 1,
+    content:
+      "睡眠や食欲など生活の土台が崩れ始めたら、仕事や努力の議論より回復を最優先にする。",
+    tags: ["life", "exhausted", "heavy", "sleep", "burnout", "safety"],
     source: "curated",
     status: "active",
     updatedAt: "2026-12-29",

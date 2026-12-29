@@ -41,11 +41,12 @@ describe("knowledge corpus tokenization & Hybrid RAG provider", () => {
     expect(scoreA).toBeCloseTo(1 / 61, 8);
   });
 
-  it("keeps 0002-0004 FTS5 migrations synced with KNOWLEDGE_CORPUS_SEED and indexes every key Japanese term", () => {
+  it("keeps 0002-0005 FTS5 migrations synced with KNOWLEDGE_CORPUS_SEED and indexes every key Japanese term", () => {
     const migrationSql = [
       readFileSync("migrations/0002_knowledge_chunks_fts.sql", "utf8"),
       readFileSync("migrations/0003_knowledge_chunks_v2.sql", "utf8"),
       readFileSync("migrations/0004_knowledge_chunks_v3.sql", "utf8"),
+      readFileSync("migrations/0005_knowledge_chunks_v4.sql", "utf8"),
     ].join("\n");
     expect(migrationSql).toContain("idx_stripe_webhook_events_processed");
     for (const entry of KNOWLEDGE_CORPUS_SEED) {
@@ -58,17 +59,21 @@ describe("knowledge corpus tokenization & Hybrid RAG provider", () => {
       { roleId: "running-coach", term: "仕事" },
       { roleId: "running-coach", term: "スランプ" },
       { roleId: "running-coach", term: "テーパリング" },
+      { roleId: "running-coach", term: "心拍" },
       { roleId: "whyly-tutor", term: "基礎" },
       { roleId: "whyly-tutor", term: "テスト" },
       { roleId: "whyly-tutor", term: "暗記" },
       { roleId: "whyly-tutor", term: "間違い" },
+      { roleId: "whyly-tutor", term: "ケアレスミス" },
       { roleId: "automation-engineer", term: "自動化" },
       { roleId: "automation-engineer", term: "単純" },
       { roleId: "automation-engineer", term: "プロンプト" },
+      { roleId: "automation-engineer", term: "試作品" },
       { roleId: "life-counselor", term: "転職" },
       { roleId: "life-counselor", term: "上司" },
       { roleId: "life-counselor", term: "翌朝" },
       { roleId: "life-counselor", term: "後悔" },
+      { roleId: "life-counselor", term: "食欲" },
     ];
     for (const q of coreQueries) {
       const queryTokens = tokenizeForJapaneseSearch(q.term);
