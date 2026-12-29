@@ -1,5 +1,6 @@
 import type { KnowledgeContextBundle } from "../shared/knowledge-context.ts";
 import type { ShiftRoleId } from "../shared/shifts.ts";
+import type { UpstreamOutcome } from "./ai-resilience.ts";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 const DEFAULT_GEMINI_TIMEOUT_MS = 15_000;
@@ -8,7 +9,8 @@ const MAX_ALLOWED_RETRIES = 2;
 const DEFAULT_RETRY_DELAY_MS = 250;
 const MAX_RETRY_DELAY_MS = 2_000;
 export const MAX_GEMINI_RESPONSE_BYTES = 256 * 1024;
-const RETRYABLE_HTTP_STATUSES: ReadonlySet<number> = new Set([429, 503]);
+// Never retry HTTP 429 during traffic spikes; retrying amplifies upstream overload.
+const RETRYABLE_HTTP_STATUSES: ReadonlySet<number> = new Set([503]);
 const FINISH_REASON_RE = /^[A-Z0-9_]{1,40}$/;
 const MODEL_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const DIGITS_ONLY_RE = /^\d+$/;
@@ -23,6 +25,7 @@ export interface GeminiClientOptions {
   readonly timeoutMs?: number;
   readonly maxRetries?: number;
   readonly retryDelayMs?: number;
+  readonly onUpstreamOutcome?: (outcome: UpstreamOutcome) => void;
 }
 
 interface GeminiUsageMetadata {
@@ -60,7 +63,7 @@ function extractJsonText(rawText: string): string {
   return trimmed.slice(firstNewline + 1, -3).trim();
 }
 
-function resolveModelName(rawModel: string | undefined): string {
+export function resolveGeminiModelName(rawModel: string | undefined): string {
   const trimmed = rawModel?.trim();
   return trimmed && MODEL_NAME_RE.test(trimmed)
     ? trimmed
@@ -211,7 +214,7 @@ export async function callGeminiJson<T>(
   options: GeminiClientOptions,
 ): Promise<T | null> {
   const fetchFn = options.fetchImpl ?? fetch;
-  const model = resolveModelName(options.model);
+  const model = resolveGeminiModelName(options.model);
   const timeoutMs = options.timeoutMs ?? DEFAULT_GEMINI_TIMEOUT_MS;
   const maxRetries = Math.min(
     MAX_ALLOWED_RETRIES,
@@ -276,6 +279,7 @@ export async function callGeminiJson<T>(
           if (!controller.signal.aborted) {
             continue;
           }
+          options.onUpstreamOutcome?.("transient_error");
           logGeminiFallback("timeout", model, attempts, options.roleId);
           return null;
         }
@@ -286,6 +290,11 @@ export async function callGeminiJson<T>(
           options.roleId,
           response.status,
         );
+        if (response.status === 429) {
+          options.onUpstreamOutcome?.("rate_limited");
+        } else if (response.status >= 500) {
+          options.onUpstreamOutcome?.("transient_error");
+        }
         return null;
       }
 
@@ -321,6 +330,7 @@ export async function callGeminiJson<T>(
         return null;
       }
 
+      options.onUpstreamOutcome?.("success");
       logGeminiCompleted({
         model,
         roleId: options.roleId,
@@ -343,6 +353,7 @@ export async function callGeminiJson<T>(
       controller.signal.aborted
         ? "timeout"
         : "exception";
+    options.onUpstreamOutcome?.("transient_error");
     logGeminiFallback(reason, model, attempts, options.roleId);
     return null;
   } finally {

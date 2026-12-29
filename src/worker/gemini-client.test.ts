@@ -88,13 +88,13 @@ describe("callGeminiJson", () => {
     expect(logged).not.toContain("super-secret-key");
   });
 
-  it("retries once on transient 429/503 and does not retry on 400", async () => {
+  it("retries once on transient 503 and does not retry on 429 or 400", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
 
     const transientFetch = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response("busy", { status: 429 }))
+      .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -115,6 +115,21 @@ describe("callGeminiJson", () => {
     ).toEqual({ ok: true });
     expect(transientFetch).toHaveBeenCalledTimes(2);
     expect(infoSpy.mock.calls[0]?.[0]).toContain('"attempts":2');
+
+    const rateLimitedOutcomes: string[] = [];
+    const rateLimitedFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response("rate limited", { status: 429 }));
+    expect(
+      await callGeminiJson("prompt", isSimplePayload, {
+        apiKey: "k",
+        retryDelayMs: 0,
+        fetchImpl: rateLimitedFetch,
+        onUpstreamOutcome: (outcome) => rateLimitedOutcomes.push(outcome),
+      }),
+    ).toBeNull();
+    expect(rateLimitedFetch).toHaveBeenCalledTimes(1);
+    expect(rateLimitedOutcomes).toEqual(["rate_limited"]);
 
     const badRequestFetch = vi
       .fn<typeof fetch>()

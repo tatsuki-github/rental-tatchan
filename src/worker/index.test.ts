@@ -6,6 +6,7 @@ import {
 import {
   DEFAULT_LIFE_COUNSELOR_REQUEST,
   type LifeCounselorResponse,
+  buildRuleBasedLifeCounselorNote,
 } from "../shared/life-counselor.ts";
 import { OWNER_MEMORY_CONTEXT_VERSION } from "../shared/owner-memory.ts";
 import {
@@ -16,6 +17,7 @@ import {
 import {
   DEFAULT_WHYLY_TUTOR_REQUEST,
   type WhylyTutorResponse,
+  buildRuleBasedWhylyTutorPlan,
 } from "../shared/whyly-tutor.ts";
 import app, { resetRateLimitStore } from "./index.ts";
 import { defaultKnowledgeProvider } from "./knowledge-provider.ts";
@@ -766,5 +768,347 @@ describe("Worker API", () => {
     );
     expect(mappedLimit).toHaveBeenNthCalledWith(1, { key: "203.0.113.10" });
     expect(mappedLimit).toHaveBeenNthCalledWith(2, { key: "203.0.113.11" });
+  });
+
+  it("caches GET /api/shifts publicly while keeping GET /api/health no-store", async () => {
+    const shiftsRes = await app.request("/api/shifts");
+    const healthRes = await app.request("/api/health");
+
+    expect(shiftsRes.headers.get("Cache-Control")).toBe(
+      "public, max-age=300, stale-while-revalidate=600",
+    );
+    expect(healthRes.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("coalesces concurrent preset requests, caches preset AI responses, and bypasses free-text and high-distress requests", async () => {
+    const validTutorPlan = buildRuleBasedWhylyTutorPlan(
+      DEFAULT_WHYLY_TUTOR_REQUEST,
+    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: "STOP",
+                content: { parts: [{ text: JSON.stringify(validTutorPlan) }] },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      });
+
+    const env = { GEMINI_API_KEY: "test-key" };
+    // 5 concurrent identical preset requests collapse to 1 upstream Gemini call.
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, (_, idx) =>
+        app.request(
+          "/api/shifts/whyly-tutor",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "cf-connecting-ip": `198.51.100.${idx + 1}`,
+            },
+            body: JSON.stringify(DEFAULT_WHYLY_TUTOR_REQUEST),
+          },
+          env,
+        ),
+      ),
+    );
+    expect(responses.every((res) => res.status === 200)).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // Subsequent identical preset request hits L1 memory cache with zero upstream call.
+    const cachedRes = await app.request(
+      "/api/shifts/whyly-tutor",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "198.51.100.50",
+        },
+        body: JSON.stringify(DEFAULT_WHYLY_TUTOR_REQUEST),
+      },
+      env,
+    );
+    expect(((await cachedRes.json()) as WhylyTutorResponse).mode).toBe("ai");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // Free-text note always bypasses shared cache.
+    await app.request(
+      "/api/shifts/whyly-tutor",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "198.51.100.51",
+        },
+        body: JSON.stringify({
+          ...DEFAULT_WHYLY_TUTOR_REQUEST,
+          note: "テスト前の個別相談",
+        }),
+      },
+      env,
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    // High-distress life-counselor requests always bypass shared cache (verify across two calls).
+    const distressedReq = {
+      ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+      emotionalLoad: "exhausted" as const,
+      tone: "gentle_empathy" as const,
+    };
+    const validLifeNote = buildRuleBasedLifeCounselorNote(distressedReq);
+    fetchSpy.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: "STOP",
+                content: { parts: [{ text: JSON.stringify(validLifeNote) }] },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    const lifeRes1 = await app.request(
+      "/api/shifts/life-counselor",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "198.51.100.52",
+        },
+        body: JSON.stringify(distressedReq),
+      },
+      env,
+    );
+    const lifeRes2 = await app.request(
+      "/api/shifts/life-counselor",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "198.51.100.53",
+        },
+        body: JSON.stringify(distressedReq),
+      },
+      env,
+    );
+    expect(lifeRes1.status).toBe(200);
+    expect(lifeRes2.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not cache AI responses when knowledge provider degrades and recovers cleanly from half_open probe rejection", async () => {
+    vi.useFakeTimers();
+    try {
+      const validTutorPlan = buildRuleBasedWhylyTutorPlan(
+        DEFAULT_WHYLY_TUTOR_REQUEST,
+      );
+      const retrieveSpy = vi
+        .spyOn(defaultKnowledgeProvider, "retrieve")
+        .mockRejectedValueOnce(new Error("memory failed"));
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: "STOP",
+                content: { parts: [{ text: JSON.stringify(validTutorPlan) }] },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+      const env = { GEMINI_API_KEY: "test-key" };
+
+      // 1st request succeeds without memory context -> must NOT be cached.
+      const degradedRes = await app.request(
+        "/api/shifts/whyly-tutor",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "cf-connecting-ip": "198.51.100.80",
+          },
+          body: JSON.stringify(DEFAULT_WHYLY_TUTOR_REQUEST),
+        },
+        env,
+      );
+      expect(degradedRes.status).toBe(200);
+      expect(retrieveSpy).toHaveBeenCalledTimes(1);
+
+      // 2nd request must miss cache and call upstream again.
+      fetchSpy.mockResolvedValueOnce(
+        new Response("rate limited", { status: 429 }),
+      );
+      await app.request(
+        "/api/shifts/whyly-tutor",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "cf-connecting-ip": "198.51.100.81",
+          },
+          body: JSON.stringify(DEFAULT_WHYLY_TUTOR_REQUEST),
+        },
+        env,
+      );
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+      // Trip breaker with a second 429, advance past cooldown, and reject the half_open probe via GLOBAL_AI_RATE_LIMITER.
+      fetchSpy.mockResolvedValueOnce(
+        new Response("rate limited", { status: 429 }),
+      );
+      await app.request(
+        "/api/shifts/whyly-tutor",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "cf-connecting-ip": "198.51.100.82",
+          },
+          body: JSON.stringify(DEFAULT_WHYLY_TUTOR_REQUEST),
+        },
+        env,
+      );
+      vi.advanceTimersByTime(31_000);
+
+      const probeBlocked = await app.request(
+        "/api/shifts/whyly-tutor",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "cf-connecting-ip": "198.51.100.83",
+          },
+          body: JSON.stringify(DEFAULT_WHYLY_TUTOR_REQUEST),
+        },
+        {
+          GEMINI_API_KEY: "test-key",
+          GLOBAL_AI_RATE_LIMITER: {
+            limit: vi.fn().mockResolvedValue({ success: false }),
+          },
+        },
+      );
+      expect(((await probeBlocked.json()) as WhylyTutorResponse).mode).toBe(
+        "rule_based",
+      );
+
+      // Probe slot must be released so the next healthy call recovers to AI mode!
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                finishReason: "STOP",
+                content: { parts: [{ text: JSON.stringify(validTutorPlan) }] },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+      const recovered = await app.request(
+        "/api/shifts/whyly-tutor",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "cf-connecting-ip": "198.51.100.84",
+          },
+          body: JSON.stringify(DEFAULT_WHYLY_TUTOR_REQUEST),
+        },
+        env,
+      );
+      expect(((await recovered.json()) as WhylyTutorResponse).mode).toBe("ai");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sheds excess AI traffic to 200 rule_based when GLOBAL_AI_RATE_LIMITER trips and opens circuit breaker on consecutive 429s", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("rate limited", { status: 429 }));
+
+    const budgetBlocked = await app.request(
+      "/api/shifts/running-coach",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.200",
+        },
+        body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+      },
+      {
+        GEMINI_API_KEY: "test-key",
+        GLOBAL_AI_RATE_LIMITER: {
+          limit: vi.fn().mockResolvedValue({ success: false }),
+        },
+      },
+    );
+    expect(budgetBlocked.status).toBe(200);
+    expect(((await budgetBlocked.json()) as RunningCoachResponse).mode).toBe(
+      "rule_based",
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Two consecutive 429s trip the breaker; the 3rd request skips Gemini completely.
+    const env = { GEMINI_API_KEY: "test-key" };
+    for (let i = 0; i < 3; i += 1) {
+      const res = await app.request(
+        "/api/shifts/running-coach",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "cf-connecting-ip": `203.0.113.${210 + i}`,
+          },
+          body: JSON.stringify(DEFAULT_RUNNING_COACH_REQUEST),
+        },
+        env,
+      );
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as RunningCoachResponse).mode).toBe(
+        "rule_based",
+      );
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("silently drops telemetry with 202 when GLOBAL_EVENT_RATE_LIMITER trips", async () => {
+    const res = await app.request(
+      "/api/events",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "cf-connecting-ip": "203.0.113.220",
+        },
+        body: JSON.stringify({
+          schemaVersion: 1,
+          event: "role_selected",
+          sessionId: "11111111-1111-4111-8111-111111111111",
+          roleId: "running-coach",
+        }),
+      },
+      {
+        GLOBAL_EVENT_RATE_LIMITER: {
+          limit: vi.fn().mockResolvedValue({ success: false }),
+        },
+      },
+    );
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ ok: true, dropped: true });
   });
 });

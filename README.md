@@ -142,6 +142,7 @@ rental-tatchan/
 - [ADR-010: UI/UX 磨き込み（Light Slate ベース・4シフトテーマ統一・ウェルカムカード化）](docs/adr/010-ui-ux-polish-and-shift-themes.md)
 - [ADR-011: 拡張可能なメモリ基盤（Ports & Adapters + 型レベル ACL + Phase 1 Owner Memory）](docs/adr/011-extensible-memory-architecture.md)
 - [ADR-012: E2E 回帰ガード・セキュリティヘッダ・OGP・LLM Eval・分散レート制限](docs/adr/012-hardening-e2e-headers-evals-ratelimit.md)
+- [ADR-013: 大量アクセス耐性（多層エッジキャッシュ・Singleflight・サーキットブレーカー・AI 予算シェディング）](docs/adr/013-high-traffic-resilience.md)
 
 ## 運用・拡張ガイド
 

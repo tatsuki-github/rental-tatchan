@@ -33,6 +33,22 @@
         "limit": 60,
         "period": 60
       }
+    },
+    {
+      "name": "GLOBAL_AI_RATE_LIMITER",
+      "namespace_id": "49203",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "name": "GLOBAL_EVENT_RATE_LIMITER",
+      "namespace_id": "49204",
+      "simple": {
+        "limit": 600,
+        "period": 60
+      }
     }
   ],
   "routes": [
