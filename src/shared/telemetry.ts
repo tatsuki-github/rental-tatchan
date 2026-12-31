@@ -31,6 +31,7 @@ export type TrackedStep =
   | "ask_weekly_mileage"
   | "ask_race_timeline"
   | "ask_sessions"
+  | "ask_schedule"
   | "ask_quality_sessions"
   | "ask_quality_mix"
   | "ask_fatigue"
@@ -83,6 +84,7 @@ export const VALID_STEPS: readonly TrackedStep[] = [
   "ask_weekly_mileage",
   "ask_race_timeline",
   "ask_sessions",
+  "ask_schedule",
   "ask_quality_sessions",
   "ask_quality_mix",
   "ask_fatigue",

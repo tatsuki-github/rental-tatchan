@@ -40,9 +40,11 @@ import {
   type ChatStep,
   type CopyStatus,
   type DeliverableChatMessage,
+  type IntakeDepth,
   type QuickReplyOption,
   type ShiftGenerateEffect,
   applyQuickReply,
+  buildRedoWithReasonTransition,
   buildUrlWithRole,
   canGoBackOneStep,
   closeCustomInput,
@@ -52,6 +54,7 @@ import {
   formatDeliverableAsText,
   getCustomInputConfig,
   getIntakeProgress,
+  getIntakeQuestionCounts,
   getIntakeSummaryChips,
   getLatestDeliverable,
   getQuickReplies,
@@ -59,6 +62,7 @@ import {
   jumpToIntakeStep,
   resolveInitialRoleFromSearch,
   restoreSavedDeliverable,
+  setIntakeDepth,
   showSampleDeliverable,
   submitCustomInput,
 } from "../shared/shift-chat.ts";
@@ -731,9 +735,15 @@ export function App({
 
   const selectedRole = findShiftRoleById(roles, chatState.selectedRoleId);
   const theme = getShiftTheme(chatState.selectedRoleId);
-  const intakeProgress = getIntakeProgress(chatState.step);
+  const intakeProgress = getIntakeProgress(
+    chatState.step,
+    chatState.intakeDepth,
+  );
+  const intakeQuestionCounts = getIntakeQuestionCounts(
+    chatState.selectedRoleId,
+  );
   const summaryChips = getIntakeSummaryChips(chatState);
-  const canGoBack = canGoBackOneStep(chatState.step);
+  const canGoBack = canGoBackOneStep(chatState.step, chatState.intakeDepth);
   const customInputConfig = getCustomInputConfig(chatState.step);
   const latestDeliverable = getLatestDeliverable(chatState.messages);
   const latestDeliverableId = latestDeliverable?.id ?? null;
@@ -1014,6 +1024,18 @@ export function App({
     }
   };
 
+  const handleChangeIntakeDepth = (depth: IntakeDepth) => {
+    const prev = stateRef.current;
+    const next = setIntakeDepth(prev, depth);
+    if (next === prev) {
+      return;
+    }
+    stateRef.current = next;
+    setChatState(next);
+    setCustomInput("");
+    setCustomError(null);
+  };
+
   const handleGoBack = () => {
     const prev = stateRef.current;
     const next = goBackOneStep(prev);
@@ -1132,7 +1154,11 @@ export function App({
     }
     const next: Readonly<Record<string, FeedbackUiState>> = {
       ...feedbackRef.current,
-      [message.id]: { kind: "submitted", rating: "needs_work" },
+      [message.id]: {
+        kind: "submitted",
+        rating: "needs_work",
+        ...(reason !== undefined ? { reason } : {}),
+      },
     };
     feedbackRef.current = next;
     setFeedbackByMessageId(next);
@@ -1146,6 +1172,37 @@ export function App({
       ...(reason !== undefined ? { reason } : {}),
       responseId: message.id,
     });
+  };
+
+  const handleRegenerateWithReason = (
+    message: DeliverableChatMessage,
+    reason: FeedbackReason,
+  ) => {
+    const current = stateRef.current;
+    const transition = buildRedoWithReasonTransition(
+      current,
+      message.deliverable,
+      reason,
+    );
+    if (!transition) {
+      return;
+    }
+    copyTokenRef.current += 1;
+    setCopiedMessageId(null);
+    setCopyFailedTarget(null);
+    stateRef.current = transition.state;
+    setChatState(transition.state);
+    setCustomInput("");
+    setCustomError(null);
+    onTrackEvent({
+      schemaVersion: 1,
+      event: "deliverable_adjusted",
+      sessionId: getSessionId(),
+      roleId: message.deliverable.roleId,
+    });
+    if (transition.effect.kind === "generate") {
+      void requestDeliverable(transition.effect.payload);
+    }
   };
 
   const handleReset = () => {
@@ -1280,6 +1337,7 @@ export function App({
             onOpenFeedbackReasons={handleOpenFeedbackReasons}
             onCancelFeedbackReasons={handleCancelFeedbackReasons}
             onSubmitFeedbackReason={handleSubmitFeedbackReason}
+            onRegenerateWithReason={handleRegenerateWithReason}
           />
 
           {chatState.step === "error" && chatState.lastError.length > 0 && (
@@ -1293,6 +1351,8 @@ export function App({
             selectedRoleId={chatState.selectedRoleId}
             options={quickReplies}
             intakeProgress={intakeProgress}
+            intakeDepth={chatState.intakeDepth}
+            intakeQuestionCounts={intakeQuestionCounts}
             summaryChips={summaryChips}
             hasWelcomeGrid={roles.length > 0}
             canGoBack={canGoBack}
@@ -1303,6 +1363,7 @@ export function App({
             copyStatus={dockCopyStatus}
             onSelectOption={handleSelectOption}
             onGoBack={handleGoBack}
+            onChangeIntakeDepth={handleChangeIntakeDepth}
             onJumpToStep={handleJumpToStep}
             onCustomInputChange={(value) => {
               setCustomInput(value);

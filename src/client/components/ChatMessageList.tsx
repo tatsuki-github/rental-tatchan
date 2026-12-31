@@ -52,6 +52,10 @@ interface ChatMessageListProps {
     message: DeliverableChatMessage,
     reason?: FeedbackReason,
   ) => void;
+  readonly onRegenerateWithReason?: (
+    message: DeliverableChatMessage,
+    reason: FeedbackReason,
+  ) => void;
 }
 
 function CoachAvatar({
@@ -163,6 +167,7 @@ export function ChatMessageList({
   onOpenFeedbackReasons,
   onCancelFeedbackReasons,
   onSubmitFeedbackReason,
+  onRegenerateWithReason,
 }: ChatMessageListProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const contentWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -443,6 +448,19 @@ export function ChatMessageList({
                         }
                         onSubmitReason={(reason) =>
                           onSubmitFeedbackReason(message, reason)
+                        }
+                        onRegenerateWithReason={
+                          onRegenerateWithReason &&
+                          !isGenerating &&
+                          !(
+                            (message.deliverable.roleId === "running-coach" ||
+                              message.deliverable.roleId ===
+                                "automation-engineer") &&
+                            message.deliverable.restoredFromHistory
+                          )
+                            ? (reason) =>
+                                onRegenerateWithReason(message, reason)
+                            : undefined
                         }
                       />
                     )}

@@ -6,12 +6,21 @@ import {
   type FeedbackReason,
 } from "../../shared/telemetry.ts";
 import { getShiftTheme } from "../shift-theme.ts";
-import { CheckIcon, EditNoteIcon, ThumbsUpIcon } from "./Icons.tsx";
+import {
+  CheckIcon,
+  EditNoteIcon,
+  RotateCcwIcon,
+  ThumbsUpIcon,
+} from "./Icons.tsx";
 
 export type FeedbackUiState =
   | { readonly kind: "idle" }
   | { readonly kind: "picking_reason" }
-  | { readonly kind: "submitted"; readonly rating: FeedbackRating };
+  | {
+      readonly kind: "submitted";
+      readonly rating: FeedbackRating;
+      readonly reason?: FeedbackReason;
+    };
 
 interface FeedbackBarProps {
   readonly roleId: ShiftRoleId;
@@ -20,6 +29,7 @@ interface FeedbackBarProps {
   readonly onOpenReasons: () => void;
   readonly onCancelReasons: () => void;
   readonly onSubmitReason: (reason?: FeedbackReason) => void;
+  readonly onRegenerateWithReason?: (reason: FeedbackReason) => void;
 }
 
 export function FeedbackBar({
@@ -29,6 +39,7 @@ export function FeedbackBar({
   onOpenReasons,
   onCancelReasons,
   onSubmitReason,
+  onRegenerateWithReason,
 }: FeedbackBarProps) {
   const firstReasonRef = useRef<HTMLButtonElement | null>(null);
   const submittedTextRef = useRef<HTMLParagraphElement | null>(null);
@@ -54,12 +65,29 @@ export function FeedbackBar({
   }, [status.kind]);
 
   if (status.kind === "submitted") {
+    const canRedo =
+      status.rating === "needs_work" &&
+      status.reason !== undefined &&
+      onRegenerateWithReason !== undefined;
+    const redoReason = status.reason;
     return (
-      <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-slate-100/90 px-3.5 py-2.5 text-xs font-medium text-slate-700 sm:px-4 print:hidden">
-        <CheckIcon className={`h-4 w-4 shrink-0 ${theme.iconText}`} />
-        <p ref={submittedTextRef} tabIndex={-1} className="outline-none">
-          ありがとうございます。いただいた声を改善に活かします。
-        </p>
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-100/90 px-3.5 py-2.5 text-xs font-medium text-slate-700 sm:px-4 print:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <CheckIcon className={`h-4 w-4 shrink-0 ${theme.iconText}`} />
+          <p ref={submittedTextRef} tabIndex={-1} className="outline-none">
+            ありがとうございます。いただいた声を改善に活かします。
+          </p>
+        </div>
+        {canRedo && redoReason !== undefined && (
+          <button
+            type="button"
+            onClick={() => onRegenerateWithReason(redoReason)}
+            className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${focusRingClass}`}
+          >
+            <RotateCcwIcon className="h-3.5 w-3.5 shrink-0" />
+            <span>この理由を反映して作り直す</span>
+          </button>
+        )}
       </div>
     );
   }

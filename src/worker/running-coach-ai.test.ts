@@ -48,7 +48,11 @@ describe("generateRunningPlanWithGemini", () => {
     expect(reqBody.system_instruction?.parts[0]?.text).toContain(
       "テーパリング",
     );
+    expect(reqBody.system_instruction?.parts[0]?.text).toContain(
+      "priorityRule",
+    );
     expect(reqBody.contents[0]?.parts[0]?.text).toContain("参考ペース計算:");
+    expect(reqBody.contents[0]?.parts[0]?.text).toContain("走る曜日リズム:");
     expect(reqBody.contents[0]?.parts[0]?.text).toContain(
       "ポイント練習の回数希望:",
     );

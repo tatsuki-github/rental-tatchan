@@ -78,6 +78,11 @@ function advanceRunningToNoteStep() {
   );
   fireEvent.click(screen.getByRole("button", { name: "週4回" }));
   fireEvent.click(
+    screen.getByRole("button", {
+      name: "週末（土・日）にロング・メインを置く",
+    }),
+  );
+  fireEvent.click(
     screen.getByRole("button", { name: "週2回（速め＋遅め/ロング）" }),
   );
   fireEvent.click(
@@ -511,7 +516,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
     fireEvent.click(screen.getByRole("button", { name: "1つ戻る" }));
-    expect(screen.getByText("質問 1 / 14")).toBeInTheDocument();
+    expect(screen.getByText("質問 1 / 15")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
     fireEvent.click(screen.getByRole("button", { name: "10km" }));
@@ -857,6 +862,11 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       screen.getByRole("button", { name: "1〜3か月先（積み上げ期）" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "週4回" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "週末（土・日）にロング・メインを置く",
+      }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "週2回（速め＋遅め/ロング）" }),
     );
@@ -1362,7 +1372,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
 
     render(<App onTrackEvent={(event) => tracked.push(event)} />);
     // Deep link lands directly on running-coach Q1 (keeps utm_source) without emitting synthetic role_selected.
-    expect(screen.getByText("質問 1 / 14")).toBeInTheDocument();
+    expect(screen.getByText("質問 1 / 15")).toBeInTheDocument();
     expect(window.location.search).toBe("?role=running-coach&utm_source=test");
     expect(tracked.some((e) => e.event === "role_selected")).toBe(false);
 
@@ -1381,6 +1391,11 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       screen.getByRole("button", { name: "1〜3か月先（積み上げ期）" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "週4回" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "週末（土・日）にロング・メインを置く",
+      }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "週2回（速め＋遅め/ロング）" }),
     );
@@ -1745,7 +1760,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "この役割で自分用に相談する" }),
     );
-    expect(screen.getByText("質問 1 / 14")).toBeInTheDocument();
+    expect(screen.getByText("質問 1 / 15")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
     fireEvent.click(screen.getByRole("button", { name: "10km" }));
     fireEvent.click(
@@ -1753,12 +1768,12 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         name: "10km 42〜48分（キロ4分15秒〜4分50秒）",
       }),
     );
-    expect(screen.getByText("質問 4 / 14")).toBeInTheDocument();
+    expect(screen.getByText("質問 4 / 15")).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: "10km（タップして選び直す）" }),
     );
-    expect(screen.getByText("質問 2 / 14")).toBeInTheDocument();
+    expect(screen.getByText("質問 2 / 15")).toBeInTheDocument();
     expect(tracked).toContainEqual(
       expect.objectContaining({
         event: "step_back",
@@ -1777,6 +1792,11 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       screen.getByRole("button", { name: "1〜3か月先（積み上げ期）" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "週4回" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "週末（土・日）にロング・メインを置く",
+      }),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "週2回（速め＋遅め/ロング）" }),
     );
@@ -1848,7 +1868,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
     );
     fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
-    expect(screen.getByText("質問 2 / 14")).toBeInTheDocument();
+    expect(screen.getByText("質問 2 / 15")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /履歴/ }));
     fireEvent.click(
@@ -1861,5 +1881,72 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
         roleId: "automation-engineer",
       }),
     );
+  });
+
+  it("supports quick-mode toggle (6 steps) and 1-tap redo-by-reason after feedback", async () => {
+    const mockPlan = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      currentLevel: "10km 45分",
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            plan: mockPlan,
+            mode: "rule_based",
+            generatedAt: "2026-12-31T00:00:00.000Z",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+
+    render(<App onTrackEvent={vi.fn()} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /陸上コーチのたっちゃん/ }),
+    );
+    expect(screen.getByText("質問 1 / 15")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "さくっと版（6問）" }));
+    expect(screen.getByText("質問 1 / 6")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "さくっと版（6問）" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "市民ランナー" }));
+    fireEvent.click(screen.getByRole("button", { name: "10km" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "10km 42〜48分（キロ4分15秒〜4分50秒）",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "週4回" }));
+    fireEvent.click(screen.getByRole("button", { name: "余裕あり" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("たっちゃんからの週間メニュー納品書"),
+      ).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "もう少し" }));
+    fireEvent.click(screen.getByRole("button", { name: "少しむずかしい" }));
+    const redoBtn = screen.getByRole("button", {
+      name: "この理由を反映して作り直す",
+    });
+    fireEvent.click(redoBtn);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+    const redoBody = JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body)) as {
+      fatigueLevel: string;
+      note: string;
+    };
+    expect(redoBody.fatigueLevel).toBe("high");
+    expect(redoBody.note).toContain("1段階下げて");
   });
 });

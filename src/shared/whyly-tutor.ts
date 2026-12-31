@@ -773,18 +773,28 @@ function getCorePrincipleBySubject(
 }
 
 function getRootCauseMessage(input: WhylyTutorRequest): string {
-  switch (input.stuckPattern) {
-    case "formula_meaning":
-      return "手順だけ先に覚えてしまい、『そもそも何を求める道具なのか』が頭の中でつながっていない状態です。";
-    case "problem_approach":
-      return "問題文の条件を一度に頭の中で処理しようとして、『既知の情報』と『聞かれていること』が混ざっている状態です。";
-    case "word_memorization":
-      return "言葉や用語を単独の記号として詰め込もうとして、理由やイメージの引っかかりが足りない状態です。";
-    case "careless_mistake":
-      return "理解はできているのに、途中の書き出しや見直し基準が曖昧なため『うっかり落とし』が起きやすい状態です。";
-    case "from_zero":
-      return "範囲が広く見えてしまい、最初に見直すべき1つの土台（コアの単元）が絞れていない状態です。";
+  const base = (() => {
+    switch (input.stuckPattern) {
+      case "formula_meaning":
+        return "手順だけ先に覚えてしまい、『そもそも何を求める道具なのか』が頭の中でつながっていない状態です。";
+      case "problem_approach":
+        return "問題文の条件を一度に頭の中で処理しようとして、『既知の情報』と『聞かれていること』が混ざっている状態です。";
+      case "word_memorization":
+        return "言葉や用語を単独の記号として詰め込もうとして、理由やイメージの引っかかりが足りない状態です。";
+      case "careless_mistake":
+        return "理解はできているのに、途中の書き出しや見直し基準が曖昧なため『うっかり落とし』が起きやすい状態です。";
+      case "from_zero":
+        return "範囲が広く見えてしまい、最初に見直すべき1つの土台（コアの単元）が絞れていない状態です。";
+    }
+  })();
+
+  if (input.tutorLevel === "beginner") {
+    return `${base} まだ土台が固まりきっていない段階なので、難しい用語よりイメージから入るほうが近道です。`;
   }
+  if (input.tutorLevel === "apply_gap") {
+    return `${base} 基本は押さえられているので、問題文から『最初の一手』を選ぶところだけつなげば解けるようになります。`;
+  }
+  return base;
 }
 
 export function buildRuleBasedWhylyTutorPlan(
@@ -808,13 +818,18 @@ export function buildRuleBasedWhylyTutorPlan(
         ? "ノートを左右2列に分けて『分かっていること｜聞かれていること』を箇条書きで見える化しましょう。"
         : "1行ごとに『なぜこの操作をしたか』を小さく矢印メモしながら進めましょう。";
 
+  const urgencyFocus =
+    input.tutorUrgency === "exam_tomorrow"
+      ? "明日のテストですぐ点につながるポイントに絞って確認します。"
+      : "";
+
   const steps: readonly TutorStep[] = [
     {
       stepNumber: 1,
       heading: "まずはゴールをひとことで言い換える",
       body: isOverview
-        ? `${stepTopicLabel}は、全部を一度にやり直さず『どこまではわかってて、どこから止まったか』を1つだけ見つけます。`
-        : `${stepTopicLabel}では、いきなり問題に手をつける前に『結局、何を答える問題か』を自分の言葉で10文字くらいに縮めます。`,
+        ? `${stepTopicLabel}は、全部を一度にやり直さず『どこまではわかってて、どこから止まったか』を1つだけ見つけます。${urgencyFocus}`
+        : `${stepTopicLabel}では、いきなり問題に手をつける前に『結局、何を答える問題か』を自分の言葉で10文字くらいに縮めます。${urgencyFocus}`,
       guidingQuestion:
         "いま一番モヤッとしているのは、用語の意味？それとも途中の考え方？",
     },

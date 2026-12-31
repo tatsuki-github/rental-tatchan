@@ -3,7 +3,9 @@ import type {
   ChatStep,
   CopyStatus,
   CustomInputConfig,
+  IntakeDepth,
   IntakeProgress,
+  IntakeQuestionCounts,
   IntakeSummaryChip,
   QuickReplyOption,
 } from "../../shared/shift-chat.ts";
@@ -16,6 +18,8 @@ interface QuickReplyDockProps {
   readonly selectedRoleId: ShiftRoleId | null;
   readonly options: readonly QuickReplyOption[];
   readonly intakeProgress: IntakeProgress | null;
+  readonly intakeDepth?: IntakeDepth;
+  readonly intakeQuestionCounts?: IntakeQuestionCounts | null;
   readonly summaryChips?: readonly IntakeSummaryChip[];
   readonly hasWelcomeGrid?: boolean;
   readonly canGoBack: boolean;
@@ -26,6 +30,7 @@ interface QuickReplyDockProps {
   readonly copyStatus: CopyStatus;
   readonly onSelectOption: (option: QuickReplyOption) => void;
   readonly onGoBack: () => void;
+  readonly onChangeIntakeDepth?: (depth: IntakeDepth) => void;
   readonly onJumpToStep?: (step: ChatStep) => void;
   readonly onCustomInputChange: (value: string) => void;
   readonly onCustomInputSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -43,6 +48,7 @@ function getOptionKey(option: QuickReplyOption): string {
     case "set_weekly_mileage":
     case "set_race_timeline":
     case "set_sessions":
+    case "set_schedule":
     case "set_quality_sessions":
     case "set_quality_mix":
     case "set_fatigue":
@@ -96,6 +102,7 @@ const GRID_LAYOUT_STEPS: ReadonlySet<ChatStep> = new Set([
   "ask_season_best",
   "ask_weekly_mileage",
   "ask_race_timeline",
+  "ask_schedule",
   "ask_quality_sessions",
   "ask_quality_mix",
   "ask_discomfort",
@@ -167,6 +174,8 @@ export function QuickReplyDock({
   selectedRoleId,
   options,
   intakeProgress,
+  intakeDepth = "detailed",
+  intakeQuestionCounts = null,
   summaryChips = [],
   hasWelcomeGrid = false,
   canGoBack,
@@ -177,6 +186,7 @@ export function QuickReplyDock({
   copyStatus,
   onSelectOption,
   onGoBack,
+  onChangeIntakeDepth,
   onJumpToStep,
   onCustomInputChange,
   onCustomInputSubmit,
@@ -338,7 +348,7 @@ export function QuickReplyDock({
           <div className="space-y-2">
             {intakeProgress !== null && (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     <span className="shrink-0 whitespace-nowrap text-xs font-semibold tabular-nums text-slate-600">
                       質問 {intakeProgress.current} / {intakeProgress.total}
@@ -356,16 +366,49 @@ export function QuickReplyDock({
                     </div>
                   </div>
 
-                  {canGoBack && (
-                    <button
-                      type="button"
-                      onClick={onGoBack}
-                      className={`inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
-                    >
-                      <ArrowLeftIcon className="h-3.5 w-3.5" />
-                      <span>1つ戻る</span>
-                    </button>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {intakeQuestionCounts !== null &&
+                      onChangeIntakeDepth !== undefined && (
+                        <fieldset className="relative inline-flex items-center rounded-full border border-slate-200 bg-slate-100/90 p-0.5">
+                          <legend className="sr-only">質問の詳しさ</legend>
+                          <button
+                            type="button"
+                            aria-pressed={intakeDepth === "quick"}
+                            onClick={() => onChangeIntakeDepth("quick")}
+                            className={`inline-flex min-h-8 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none ${theme.focusOutline} ${
+                              intakeDepth === "quick"
+                                ? "bg-white text-slate-900 shadow-xs"
+                                : "text-slate-600 hover:text-slate-900"
+                            }`}
+                          >
+                            さくっと版（{intakeQuestionCounts.quick}問）
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={intakeDepth === "detailed"}
+                            onClick={() => onChangeIntakeDepth("detailed")}
+                            className={`inline-flex min-h-8 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none ${theme.focusOutline} ${
+                              intakeDepth === "detailed"
+                                ? "bg-white text-slate-900 shadow-xs"
+                                : "text-slate-600 hover:text-slate-900"
+                            }`}
+                          >
+                            詳細版（{intakeQuestionCounts.detailed}問）
+                          </button>
+                        </fieldset>
+                      )}
+
+                    {canGoBack && (
+                      <button
+                        type="button"
+                        onClick={onGoBack}
+                        className={`inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
+                      >
+                        <ArrowLeftIcon className="h-3.5 w-3.5" />
+                        <span>1つ戻る</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {summaryChips.length > 0 && (

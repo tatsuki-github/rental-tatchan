@@ -55,6 +55,8 @@ import {
   MAX_NOTE_LENGTH,
   MAX_SEASON_BEST_LENGTH,
   MIN_WEEKLY_SESSIONS,
+  PREFERRED_SCHEDULE_LABELS,
+  type PreferredSchedule,
   QUALITY_MIX_LABELS,
   QUALITY_SESSIONS_LABELS,
   type QualityMix,
@@ -72,6 +74,7 @@ import {
   formatPlanAsText,
 } from "./running-coach.ts";
 import type { ShiftRole, ShiftRoleId } from "./shifts.ts";
+import type { FeedbackReason } from "./telemetry.ts";
 import {
   DEFAULT_WHYLY_TUTOR_REQUEST,
   type ExplanationStyle,
@@ -105,6 +108,7 @@ export type ChatStep =
   | "ask_weekly_mileage"
   | "ask_race_timeline"
   | "ask_sessions"
+  | "ask_schedule"
   | "ask_quality_sessions"
   | "ask_quality_mix"
   | "ask_fatigue"
@@ -141,6 +145,13 @@ export type ChatStep =
   | "error";
 
 export type CopyStatus = "idle" | "copied" | "failed";
+
+export type IntakeDepth = "quick" | "detailed";
+
+export interface IntakeQuestionCounts {
+  readonly quick: number;
+  readonly detailed: number;
+}
 
 export interface SelectChoice<T> {
   readonly value: T;
@@ -282,6 +293,11 @@ export type QuickReplyOption =
       readonly kind: "set_sessions";
       readonly label: string;
       readonly value: number;
+    }
+  | {
+      readonly kind: "set_schedule";
+      readonly label: string;
+      readonly value: PreferredSchedule;
     }
   | {
       readonly kind: "set_quality_sessions";
@@ -453,6 +469,7 @@ export type QuickReplyOption =
 export interface ChatState {
   readonly step: ChatStep;
   readonly selectedRoleId: ShiftRoleId | null;
+  readonly intakeDepth: IntakeDepth;
   readonly runningDraft: RunningCoachRequest;
   readonly tutorDraft: WhylyTutorRequest;
   readonly automationDraft: AutomationEngineerRequest;
@@ -510,6 +527,12 @@ const RUNNING_SESSION_CHOICES: readonly SelectChoice<number>[] = [
   { value: 4, label: "週4回" },
   { value: 5, label: "週5回" },
   { value: 6, label: "週6回" },
+];
+
+const RUNNING_SCHEDULE_CHOICES: readonly SelectChoice<PreferredSchedule>[] = [
+  { value: "weekend_long", label: PREFERRED_SCHEDULE_LABELS.weekend_long },
+  { value: "weekday_even", label: PREFERRED_SCHEDULE_LABELS.weekday_even },
+  { value: "midweek_key", label: PREFERRED_SCHEDULE_LABELS.midweek_key },
 ];
 
 const RUNNING_QUALITY_SESSION_CHOICES: readonly SelectChoice<QualitySessionsPerWeek>[] =
@@ -729,12 +752,22 @@ const RUNNING_STEPS: readonly ChatStep[] = [
   "ask_weekly_mileage",
   "ask_race_timeline",
   "ask_sessions",
+  "ask_schedule",
   "ask_quality_sessions",
   "ask_quality_mix",
   "ask_fatigue",
   "ask_discomfort",
   "ask_training_env",
   "ask_focus_challenge",
+  "ask_note",
+];
+
+const QUICK_RUNNING_STEPS: readonly ChatStep[] = [
+  "ask_category",
+  "ask_distance",
+  "ask_level",
+  "ask_sessions",
+  "ask_fatigue",
   "ask_note",
 ];
 
@@ -815,6 +848,97 @@ const STEP_GROUPS: readonly (readonly ChatStep[])[] = [
   AUTO_STEPS,
   LIFE_STEPS,
 ];
+
+const QUICK_TUTOR_STEPS: readonly ChatStep[] = [
+  "ask_tutor_subject",
+  "ask_tutor_topic",
+  "ask_tutor_stuck",
+  "ask_tutor_note",
+];
+
+const QUICK_AUTO_STEPS: readonly ChatStep[] = [
+  "ask_auto_domain",
+  "ask_auto_tool",
+  "ask_auto_pain",
+  "ask_auto_budget",
+  "ask_auto_note",
+];
+
+const QUICK_LIFE_STEPS: readonly ChatStep[] = [
+  "ask_life_topic",
+  "ask_life_load",
+  "ask_life_worry",
+  "ask_life_note",
+];
+
+const QUICK_STEP_GROUPS: readonly (readonly ChatStep[])[] = [
+  QUICK_RUNNING_STEPS,
+  QUICK_TUTOR_STEPS,
+  QUICK_AUTO_STEPS,
+  QUICK_LIFE_STEPS,
+];
+
+const FULL_STEPS_BY_ROLE: Readonly<Record<ShiftRoleId, readonly ChatStep[]>> = {
+  "running-coach": RUNNING_STEPS,
+  "whyly-tutor": TUTOR_STEPS,
+  "automation-engineer": AUTO_STEPS,
+  "life-counselor": LIFE_STEPS,
+};
+
+const QUICK_STEPS_BY_ROLE: Readonly<Record<ShiftRoleId, readonly ChatStep[]>> =
+  {
+    "running-coach": QUICK_RUNNING_STEPS,
+    "whyly-tutor": QUICK_TUTOR_STEPS,
+    "automation-engineer": QUICK_AUTO_STEPS,
+    "life-counselor": QUICK_LIFE_STEPS,
+  };
+
+function getStepGroupForDepth(
+  step: ChatStep,
+  depth: IntakeDepth,
+): readonly ChatStep[] | null {
+  const preferredGroups = depth === "quick" ? QUICK_STEP_GROUPS : STEP_GROUPS;
+  for (const group of preferredGroups) {
+    if (group.includes(step)) {
+      return group;
+    }
+  }
+  if (depth === "quick") {
+    for (const group of STEP_GROUPS) {
+      if (group.includes(step)) {
+        return group;
+      }
+    }
+  }
+  return null;
+}
+
+function getNextStepInFlow(
+  currentStep: ChatStep,
+  depth: IntakeDepth,
+): ChatStep | null {
+  const group = getStepGroupForDepth(currentStep, depth);
+  if (!group) {
+    return null;
+  }
+  const index = group.indexOf(currentStep);
+  if (index === -1 || index + 1 >= group.length) {
+    return null;
+  }
+  return group[index + 1] ?? null;
+}
+
+export function getIntakeQuestionCounts(
+  roleId: ShiftRoleId | null,
+): IntakeQuestionCounts | null {
+  if (roleId === null) {
+    return null;
+  }
+  return {
+    quick: QUICK_STEPS_BY_ROLE[roleId].length,
+    detailed: FULL_STEPS_BY_ROLE[roleId].length,
+  };
+}
 
 const FALLBACK_UNKNOWN_LEVEL: SelectChoice<string> = {
   value: "わからない（まずは基礎から）",
@@ -1047,14 +1171,98 @@ function getCopyLabel(
   }
 }
 
-function getPreviousIntakeStep(step: ChatStep): ChatStep | null {
-  for (const group of STEP_GROUPS) {
-    const index = group.indexOf(step);
-    if (index > 0) {
-      return group[index - 1] ?? null;
-    }
+function getPreviousIntakeStep(
+  step: ChatStep,
+  depth: IntakeDepth = "detailed",
+): ChatStep | null {
+  const group = getStepGroupForDepth(step, depth);
+  if (!group) {
+    return null;
+  }
+  const index = group.indexOf(step);
+  if (index > 0) {
+    return group[index - 1] ?? null;
   }
   return null;
+}
+
+function getStepPromptText(step: ChatStep, state: ChatState): string {
+  switch (step) {
+    case "ask_distance":
+      return "どの種目・距離に向けて練習してますか？";
+    case "ask_level":
+      return "今の走力に近いものを選んでもらえますか？（わからなければおまかせでも大丈夫です）";
+    case "ask_season_best":
+      return "今季のシーズンベスト（または直近のベストタイム）はありますか？（ペース目安の精度が上がります）";
+    case "ask_weekly_mileage":
+      return "毎週どのくらいの距離を走っていますか？";
+    case "ask_race_timeline":
+      return "目標のレースや記録会まで、どれくらいありますか？（時期でメニューの組む強さが変わります）";
+    case "ask_sessions":
+      return "なるほど、だいたいイメージできました。無理なく走れそうなのは週に何回くらいですかね？";
+    case "ask_schedule":
+      return "練習しやすい曜日や配分はどれに近いですか？（ロング走やポイント練習の配置に合わせます）";
+    case "ask_quality_sessions":
+      return "そのうち、ポイント練習（しっかり刺激を入れる日）は週に何回くらいにしたいですか？";
+    case "ask_quality_mix":
+      return "ポイント練習の内訳イメージはどれに近いですか？（ピーキングファネルで速め＋遅めをバランスよく組めます）";
+    case "ask_fatigue":
+      return "今の脚や体の疲れ具合はどうですか？";
+    case "ask_discomfort":
+      return "気になる違和感や張りが出ている部位はありますか？";
+    case "ask_training_env":
+      return "普段の練習環境や1回の時間に近いものを選べますか？";
+    case "ask_focus_challenge":
+      return "今いちばん伸ばしたい・解決したい課題はどれに近いですか？";
+    case "ask_note":
+      return "最後に、特に伝えておきたいことはありますか？選んだらすぐ週間メニューを組み立てます。";
+    case "ask_tutor_topic":
+      return "どの単元・テーマが気になってますか？（一覧になければ自由入力もできます）";
+    case "ask_tutor_stuck":
+      return "一番しっくりこない・止まりやすいのはどのあたりですかね？";
+    case "ask_tutor_style":
+      return "どんな進め方で解説すると入りやすそうですか？";
+    case "ask_tutor_urgency":
+      return "いつまでに理解したいですか？（時期に合わせて絞り込みます）";
+    case "ask_tutor_level":
+      return "今の理解度に近いのはどれですかね？";
+    case "ask_tutor_note":
+      return "最後に、補足しておきたいことがあれば選んでみてください。選んだら解説をまとめます。";
+    case "ask_auto_scale":
+      return "どのくらいの規模で使う想定ですかね？";
+    case "ask_auto_tool":
+      return "今は主にどんなやり方で回してますか？";
+    case "ask_auto_pain":
+      return "一番ラクにしたい困りごとはどれに近いですか？（なければ自由入力でも大丈夫です）";
+    case "ask_auto_comfort":
+      return "作るときの進め方としては、どれが一番近いですかね？";
+    case "ask_auto_budget":
+      return "コスト面の方針はどれが合いますか？";
+    case "ask_auto_frequency":
+      return "その作業はどれくらいの頻度で発生しますか？（自動化すべきか引き算の目安になります）";
+    case "ask_auto_risk":
+      return "扱う情報には個人情報・お金・社外連絡などがありますか？";
+    case "ask_auto_note":
+      return "最後に、制約や気になっていることがあれば教えてください。すぐ設計メモを作ります。";
+    case "ask_life_load":
+      return "今の気持ちの重さとしては、どれが一番近いですかね？";
+    case "ask_life_energy":
+      return state.lifeDraft.emotionalLoad === "exhausted"
+        ? "教えてくれてありがとうございます。ちなみに、睡眠や食欲など生活の土台はどうですか？"
+        : "あわせて、睡眠や食欲など生活の土台は保てていますか？";
+    case "ask_life_worry":
+      return isHighDistressContext(state.lifeDraft)
+        ? "教えてくれてありがとうございます。まずは回復を最優先で整理しますね。今一番ひっかかっていることはどれですか？（無理に詳しく書かなくても大丈夫です）"
+        : "今一番ひっかかっていることはどれに近いですか？（なければ自由入力でも大丈夫です）";
+    case "ask_life_goal":
+      return "今日はどうなったら少しラクになりそうですかね？";
+    case "ask_life_tone":
+      return "どんな返し方で話すと落ち着けそうですか？";
+    case "ask_life_note":
+      return "最後に、背景や補足があれば教えてください。選んだら整理ノートにまとめます。";
+    default:
+      return "続けて選んでみてください。";
+  }
 }
 
 export function resolveInitialRoleFromSearch(
@@ -1114,6 +1322,7 @@ export function createInitialChatState(
   const baseState: ChatState = {
     step: "select_role",
     selectedRoleId: null,
+    intakeDepth: "detailed",
     runningDraft: DEFAULT_RUNNING_COACH_REQUEST,
     tutorDraft: DEFAULT_WHYLY_TUTOR_REQUEST,
     automationDraft: DEFAULT_AUTOMATION_ENGINEER_REQUEST,
@@ -1152,18 +1361,70 @@ export function buildLevelPresets(
   ];
 }
 
-export function getIntakeProgress(step: ChatStep): IntakeProgress | null {
-  for (const group of STEP_GROUPS) {
-    const index = group.indexOf(step);
-    if (index !== -1) {
-      return { current: index + 1, total: group.length };
-    }
+export function getIntakeProgress(
+  step: ChatStep,
+  depth: IntakeDepth = "detailed",
+): IntakeProgress | null {
+  const group = getStepGroupForDepth(step, depth);
+  if (!group) {
+    return null;
+  }
+  const index = group.indexOf(step);
+  if (index !== -1) {
+    return { current: index + 1, total: group.length };
   }
   return null;
 }
 
-export function canGoBackOneStep(step: ChatStep): boolean {
-  return getPreviousIntakeStep(step) !== null;
+export function canGoBackOneStep(
+  step: ChatStep,
+  depth: IntakeDepth = "detailed",
+): boolean {
+  return getPreviousIntakeStep(step, depth) !== null;
+}
+
+export function setIntakeDepth(
+  state: ChatState,
+  depth: IntakeDepth,
+): ChatState {
+  if (state.intakeDepth === depth) {
+    return state;
+  }
+  if (depth === "detailed" || state.selectedRoleId === null) {
+    return { ...state, intakeDepth: depth };
+  }
+  const fullGroup = FULL_STEPS_BY_ROLE[state.selectedRoleId];
+  const quickGroup = QUICK_STEPS_BY_ROLE[state.selectedRoleId];
+  const currentFullIndex = fullGroup.indexOf(state.step);
+  if (currentFullIndex === -1 || quickGroup.includes(state.step)) {
+    return { ...state, intakeDepth: depth };
+  }
+  let nextQuickStep: ChatStep | null = null;
+  for (let i = currentFullIndex + 1; i < fullGroup.length; i += 1) {
+    const candidate = fullGroup[i];
+    if (candidate && quickGroup.includes(candidate)) {
+      nextQuickStep = candidate;
+      break;
+    }
+  }
+  if (nextQuickStep === null) {
+    nextQuickStep = quickGroup[quickGroup.length - 1] ?? state.step;
+  }
+  const appended = appendMessages(state, [
+    {
+      sender: "coach",
+      kind: "text",
+      text: `「さくっと版」に切り替えました。${getStepPromptText(nextQuickStep, state)}`,
+    },
+  ]);
+  return {
+    ...state,
+    intakeDepth: depth,
+    step: nextQuickStep,
+    messages: appended.messages,
+    nextMessageSeq: appended.nextSeq,
+    isCustomInputOpen: false,
+  };
 }
 
 export function getCustomInputConfig(step: ChatStep): CustomInputConfig | null {
@@ -1307,6 +1568,10 @@ function getSummaryChipLabelForStep(
       return RACE_TIMELINE_LABELS[state.runningDraft.raceTimeline ?? "none"];
     case "ask_sessions":
       return `週${state.runningDraft.weeklySessions}回`;
+    case "ask_schedule":
+      return PREFERRED_SCHEDULE_LABELS[
+        state.runningDraft.preferredSchedule ?? "weekend_long"
+      ];
     case "ask_quality_sessions":
       return QUALITY_SESSIONS_LABELS[
         state.runningDraft.qualitySessionsPerWeek ?? 2
@@ -1404,25 +1669,26 @@ function getSummaryChipLabelForStep(
 export function getIntakeSummaryChips(
   state: ChatState,
 ): readonly IntakeSummaryChip[] {
-  for (const group of STEP_GROUPS) {
-    const index = group.indexOf(state.step);
-    if (index === -1) {
+  const group = getStepGroupForDepth(state.step, state.intakeDepth);
+  if (!group) {
+    return [];
+  }
+  const index = group.indexOf(state.step);
+  if (index === -1) {
+    return [];
+  }
+  const chips: IntakeSummaryChip[] = [];
+  for (let i = 0; i < index; i += 1) {
+    const answeredStep = group[i];
+    if (!answeredStep) {
       continue;
     }
-    const chips: IntakeSummaryChip[] = [];
-    for (let i = 0; i < index; i += 1) {
-      const answeredStep = group[i];
-      if (!answeredStep) {
-        continue;
-      }
-      const label = getSummaryChipLabelForStep(state, answeredStep);
-      if (label !== null) {
-        chips.push({ step: answeredStep, label });
-      }
+    const label = getSummaryChipLabelForStep(state, answeredStep);
+    if (label !== null) {
+      chips.push({ step: answeredStep, label });
     }
-    return chips;
   }
-  return [];
+  return chips;
 }
 
 export function getGeneratingStatusText(roleId: ShiftRoleId | null): string {
@@ -1914,6 +2180,12 @@ export function getQuickReplies(
         label: choice.label,
         value: choice.value,
       }));
+    case "ask_schedule":
+      return RUNNING_SCHEDULE_CHOICES.map((choice) => ({
+        kind: "set_schedule",
+        label: choice.label,
+        value: choice.value,
+      }));
     case "ask_quality_sessions":
       return RUNNING_QUALITY_SESSION_CHOICES.map((choice) => ({
         kind: "set_quality_sessions",
@@ -2250,32 +2522,33 @@ export function jumpToIntakeStep(
   state: ChatState,
   targetStep: ChatStep,
 ): ChatState {
-  for (const group of STEP_GROUPS) {
-    const currentIndex = group.indexOf(state.step);
-    const targetIndex = group.indexOf(targetStep);
-    if (
-      currentIndex === -1 ||
-      targetIndex === -1 ||
-      targetIndex >= currentIndex
-    ) {
-      continue;
-    }
-    let next = state;
-    const stepsBack = currentIndex - targetIndex;
-    for (let i = 0; i < stepsBack; i += 1) {
-      const stepped = goBackOneStep(next);
-      if (stepped === next) {
-        return state;
-      }
-      next = stepped;
-    }
-    return next;
+  const group = getStepGroupForDepth(state.step, state.intakeDepth);
+  if (!group) {
+    return state;
   }
-  return state;
+  const currentIndex = group.indexOf(state.step);
+  const targetIndex = group.indexOf(targetStep);
+  if (
+    currentIndex === -1 ||
+    targetIndex === -1 ||
+    targetIndex >= currentIndex
+  ) {
+    return state;
+  }
+  let next = state;
+  const stepsBack = currentIndex - targetIndex;
+  for (let i = 0; i < stepsBack; i += 1) {
+    const stepped = goBackOneStep(next);
+    if (stepped === next) {
+      return state;
+    }
+    next = stepped;
+  }
+  return next;
 }
 
 export function goBackOneStep(state: ChatState): ChatState {
-  const previousStep = getPreviousIntakeStep(state.step);
+  const previousStep = getPreviousIntakeStep(state.step, state.intakeDepth);
   if (previousStep === null) {
     return state;
   }
@@ -2485,21 +2758,25 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
-    case "set_level":
-      return state.step === "ask_level"
-        ? advanceTextStep(
-            state,
-            option.label,
-            "今季のシーズンベスト（または直近のベストタイム）はありますか？（ペース目安の精度が上がります）",
-            "ask_season_best",
-            {
-              runningDraft: {
-                ...state.runningDraft,
-                currentLevel: option.value,
-              },
-            },
-          )
-        : { state, effect: { kind: "none" } };
+    case "set_level": {
+      if (state.step !== "ask_level") {
+        return { state, effect: { kind: "none" } };
+      }
+      const nextStep =
+        getNextStepInFlow("ask_level", state.intakeDepth) ?? "ask_season_best";
+      return advanceTextStep(
+        state,
+        option.label,
+        getStepPromptText(nextStep, state),
+        nextStep,
+        {
+          runningDraft: {
+            ...state.runningDraft,
+            currentLevel: option.value,
+          },
+        },
+      );
+    }
 
     case "set_season_best":
       return state.step === "ask_season_best"
@@ -2549,8 +2826,28 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
-    case "set_sessions":
-      return state.step === "ask_sessions"
+    case "set_sessions": {
+      if (state.step !== "ask_sessions") {
+        return { state, effect: { kind: "none" } };
+      }
+      const nextStep =
+        getNextStepInFlow("ask_sessions", state.intakeDepth) ?? "ask_schedule";
+      return advanceTextStep(
+        state,
+        option.label,
+        getStepPromptText(nextStep, state),
+        nextStep,
+        {
+          runningDraft: {
+            ...state.runningDraft,
+            weeklySessions: option.value,
+          },
+        },
+      );
+    }
+
+    case "set_schedule":
+      return state.step === "ask_schedule"
         ? advanceTextStep(
             state,
             option.label,
@@ -2559,7 +2856,7 @@ export function applyQuickReply(
             {
               runningDraft: {
                 ...state.runningDraft,
-                weeklySessions: option.value,
+                preferredSchedule: option.value,
               },
             },
           )
@@ -2597,21 +2894,25 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
-    case "set_fatigue":
-      return state.step === "ask_fatigue"
-        ? advanceTextStep(
-            state,
-            option.label,
-            "気になる違和感や張りが出ている部位はありますか？",
-            "ask_discomfort",
-            {
-              runningDraft: {
-                ...state.runningDraft,
-                fatigueLevel: option.value,
-              },
-            },
-          )
-        : { state, effect: { kind: "none" } };
+    case "set_fatigue": {
+      if (state.step !== "ask_fatigue") {
+        return { state, effect: { kind: "none" } };
+      }
+      const nextStep =
+        getNextStepInFlow("ask_fatigue", state.intakeDepth) ?? "ask_discomfort";
+      return advanceTextStep(
+        state,
+        option.label,
+        getStepPromptText(nextStep, state),
+        nextStep,
+        {
+          runningDraft: {
+            ...state.runningDraft,
+            fatigueLevel: option.value,
+          },
+        },
+      );
+    }
 
     case "set_discomfort":
       return state.step === "ask_discomfort"
@@ -2699,16 +3000,21 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
-    case "set_tutor_stuck":
-      return state.step === "ask_tutor_stuck"
-        ? advanceTextStep(
-            state,
-            option.label,
-            "どんな進め方で解説すると入りやすそうですか？",
-            "ask_tutor_style",
-            { tutorDraft: { ...state.tutorDraft, stuckPattern: option.value } },
-          )
-        : { state, effect: { kind: "none" } };
+    case "set_tutor_stuck": {
+      if (state.step !== "ask_tutor_stuck") {
+        return { state, effect: { kind: "none" } };
+      }
+      const nextStep =
+        getNextStepInFlow("ask_tutor_stuck", state.intakeDepth) ??
+        "ask_tutor_style";
+      return advanceTextStep(
+        state,
+        option.label,
+        getStepPromptText(nextStep, state),
+        nextStep,
+        { tutorDraft: { ...state.tutorDraft, stuckPattern: option.value } },
+      );
+    }
 
     case "set_tutor_style":
       return state.step === "ask_tutor_style"
@@ -2771,21 +3077,26 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
-    case "set_auto_domain":
-      return state.step === "ask_auto_domain"
-        ? advanceTextStep(
-            state,
-            option.label,
-            "どのくらいの規模で使う想定ですかね？",
-            "ask_auto_scale",
-            {
-              automationDraft: {
-                ...state.automationDraft,
-                domain: option.value,
-              },
-            },
-          )
-        : { state, effect: { kind: "none" } };
+    case "set_auto_domain": {
+      if (state.step !== "ask_auto_domain") {
+        return { state, effect: { kind: "none" } };
+      }
+      const nextStep =
+        getNextStepInFlow("ask_auto_domain", state.intakeDepth) ??
+        "ask_auto_scale";
+      return advanceTextStep(
+        state,
+        option.label,
+        getStepPromptText(nextStep, state),
+        nextStep,
+        {
+          automationDraft: {
+            ...state.automationDraft,
+            domain: option.value,
+          },
+        },
+      );
+    }
 
     case "set_auto_scale":
       return state.step === "ask_auto_scale"
@@ -2819,21 +3130,26 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
-    case "set_auto_pain":
-      return state.step === "ask_auto_pain"
-        ? advanceTextStep(
-            state,
-            option.label,
-            "作るときの進め方としては、どれが一番近いですかね？",
-            "ask_auto_comfort",
-            {
-              automationDraft: {
-                ...state.automationDraft,
-                painPoint: option.value,
-              },
-            },
-          )
-        : { state, effect: { kind: "none" } };
+    case "set_auto_pain": {
+      if (state.step !== "ask_auto_pain") {
+        return { state, effect: { kind: "none" } };
+      }
+      const nextStep =
+        getNextStepInFlow("ask_auto_pain", state.intakeDepth) ??
+        "ask_auto_comfort";
+      return advanceTextStep(
+        state,
+        option.label,
+        getStepPromptText(nextStep, state),
+        nextStep,
+        {
+          automationDraft: {
+            ...state.automationDraft,
+            painPoint: option.value,
+          },
+        },
+      );
+    }
 
     case "set_auto_comfort":
       return state.step === "ask_auto_comfort"
@@ -2851,21 +3167,26 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
-    case "set_auto_budget":
-      return state.step === "ask_auto_budget"
-        ? advanceTextStep(
-            state,
-            option.label,
-            "その作業はどれくらいの頻度で発生しますか？（自動化すべきか引き算の目安になります）",
-            "ask_auto_frequency",
-            {
-              automationDraft: {
-                ...state.automationDraft,
-                budgetPolicy: option.value,
-              },
-            },
-          )
-        : { state, effect: { kind: "none" } };
+    case "set_auto_budget": {
+      if (state.step !== "ask_auto_budget") {
+        return { state, effect: { kind: "none" } };
+      }
+      const nextStep =
+        getNextStepInFlow("ask_auto_budget", state.intakeDepth) ??
+        "ask_auto_frequency";
+      return advanceTextStep(
+        state,
+        option.label,
+        getStepPromptText(nextStep, state),
+        nextStep,
+        {
+          automationDraft: {
+            ...state.automationDraft,
+            budgetPolicy: option.value,
+          },
+        },
+      );
+    }
 
     case "set_auto_frequency":
       return state.step === "ask_auto_frequency"
@@ -2923,18 +3244,25 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
-    case "set_life_load":
-      return state.step === "ask_life_load"
-        ? advanceTextStep(
-            state,
-            option.label,
-            option.value === "exhausted"
-              ? "教えてくれてありがとうございます。ちなみに、睡眠や食欲など生活の土台はどうですか？"
-              : "あわせて、睡眠や食欲など生活の土台は保てていますか？",
-            "ask_life_energy",
-            { lifeDraft: { ...state.lifeDraft, emotionalLoad: option.value } },
-          )
-        : { state, effect: { kind: "none" } };
+    case "set_life_load": {
+      if (state.step !== "ask_life_load") {
+        return { state, effect: { kind: "none" } };
+      }
+      const nextLifeDraft = {
+        ...state.lifeDraft,
+        emotionalLoad: option.value,
+      };
+      const nextStep =
+        getNextStepInFlow("ask_life_load", state.intakeDepth) ??
+        "ask_life_energy";
+      return advanceTextStep(
+        state,
+        option.label,
+        getStepPromptText(nextStep, { ...state, lifeDraft: nextLifeDraft }),
+        nextStep,
+        { lifeDraft: nextLifeDraft },
+      );
+    }
 
     case "set_life_energy":
       return state.step === "ask_life_energy"
@@ -2950,16 +3278,21 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
-    case "set_life_worry":
-      return state.step === "ask_life_worry"
-        ? advanceTextStep(
-            state,
-            option.label,
-            "今日はどうなったら少しラクになりそうですかね？",
-            "ask_life_goal",
-            { lifeDraft: { ...state.lifeDraft, currentWorry: option.value } },
-          )
-        : { state, effect: { kind: "none" } };
+    case "set_life_worry": {
+      if (state.step !== "ask_life_worry") {
+        return { state, effect: { kind: "none" } };
+      }
+      const nextStep =
+        getNextStepInFlow("ask_life_worry", state.intakeDepth) ??
+        "ask_life_goal";
+      return advanceTextStep(
+        state,
+        option.label,
+        getStepPromptText(nextStep, state),
+        nextStep,
+        { lifeDraft: { ...state.lifeDraft, currentWorry: option.value } },
+      );
+    }
 
     case "set_life_goal":
       return state.step === "ask_life_goal"
@@ -3138,14 +3471,16 @@ export function submitCustomInput(
   }
 
   switch (state.step) {
-    case "ask_level":
+    case "ask_level": {
+      const nextStep =
+        getNextStepInFlow("ask_level", state.intakeDepth) ?? "ask_season_best";
       return {
         ok: true,
         transition: advanceTextStep(
           state,
           validation.value,
-          "今季のシーズンベスト（または直近のベストタイム）はありますか？（ペース目安の精度が上がります）",
-          "ask_season_best",
+          getStepPromptText(nextStep, state),
+          nextStep,
           {
             runningDraft: {
               ...state.runningDraft,
@@ -3154,6 +3489,7 @@ export function submitCustomInput(
           },
         ),
       };
+    }
     case "ask_season_best":
       return {
         ok: true,
@@ -3207,14 +3543,17 @@ export function submitCustomInput(
           null,
         ),
       };
-    case "ask_auto_pain":
+    case "ask_auto_pain": {
+      const nextStep =
+        getNextStepInFlow("ask_auto_pain", state.intakeDepth) ??
+        "ask_auto_comfort";
       return {
         ok: true,
         transition: advanceTextStep(
           state,
           validation.value,
-          "作るときの進め方としては、どれが一番近いですかね？",
-          "ask_auto_comfort",
+          getStepPromptText(nextStep, state),
+          nextStep,
           {
             automationDraft: {
               ...state.automationDraft,
@@ -3223,6 +3562,7 @@ export function submitCustomInput(
           },
         ),
       };
+    }
     case "ask_auto_note":
       return {
         ok: true,
@@ -3236,19 +3576,23 @@ export function submitCustomInput(
           null,
         ),
       };
-    case "ask_life_worry":
+    case "ask_life_worry": {
+      const nextStep =
+        getNextStepInFlow("ask_life_worry", state.intakeDepth) ??
+        "ask_life_goal";
       return {
         ok: true,
         transition: advanceTextStep(
           state,
           validation.value,
-          "今日はどうなったら少しラクになりそうですかね？",
-          "ask_life_goal",
+          getStepPromptText(nextStep, state),
+          nextStep,
           {
             lifeDraft: { ...state.lifeDraft, currentWorry: validation.value },
           },
         ),
       };
+    }
     case "ask_life_note":
       return {
         ok: true,
@@ -3391,4 +3735,132 @@ export function restoreSavedDeliverable(
     lastError: [],
     isCustomInputOpen: false,
   };
+}
+
+const REDO_REASON_DIRECTIVES: Readonly<
+  Record<
+    FeedbackReason,
+    {
+      readonly note: string;
+      readonly userLabel: string;
+      readonly coachIntro: string;
+    }
+  >
+> = {
+  too_long: {
+    note: "要点を絞って短く読みやすくまとめ直してください（1項目を簡潔に）。",
+    userLabel: "「長い・読みづらい」を反映して作り直す",
+    coachIntro:
+      "わかりました。要点をぎゅっと絞って、短く読みやすく作り直しますね。",
+  },
+  off_target: {
+    note: "選んだ条件・状況にもっと密着させた具体的な提案へ組み直してください。",
+    userLabel: "「自分の状況に合わない」を反映して作り直す",
+    coachIntro:
+      "わかりました。今の条件にしっかり合わせて、より具体的に組み直しますね。",
+  },
+  too_hard: {
+    note: "負荷や難易度を1段階下げて、無理なくすぐ始められるやさしい内容にしてください。",
+    userLabel: "「少しむずかしい」を反映して作り直す",
+    coachIntro:
+      "わかりました。1段階やさしくして、無理なく取りかかりやすい内容にしますね。",
+  },
+  tone_mismatch: {
+    note: "よりやわらかくフラットで押し付け感のない自然なトーンに言い換えてください。",
+    userLabel: "「口調が合わなかった」を反映して作り直す",
+    coachIntro:
+      "わかりました。もう少しやわらかくフラットなトーンで言い換えてまとめ直しますね。",
+  },
+  missing_option: {
+    note: "別の進め方や代替案も1〜2個あわせて添えて、選びやすくしてください。",
+    userLabel: "「ほしい選択肢がなかった」を反映して作り直す",
+    coachIntro:
+      "わかりました。別の選択肢や代替案も1〜2個添えて、選びやすく組み直しますね。",
+  },
+};
+
+export function buildRedoWithReasonTransition(
+  state: ChatState,
+  deliverable: ChatDeliverable,
+  reason: FeedbackReason,
+): QuickReplyTransition | null {
+  if (state.step === "generating" || deliverable.isSample) {
+    return null;
+  }
+  if (
+    (deliverable.roleId === "running-coach" ||
+      deliverable.roleId === "automation-engineer") &&
+    deliverable.restoredFromHistory
+  ) {
+    return null;
+  }
+
+  const directive = REDO_REASON_DIRECTIVES[reason];
+  switch (deliverable.roleId) {
+    case "running-coach": {
+      const req = deliverable.request;
+      const nextRequest: RunningCoachRequest = {
+        ...req,
+        ...(reason === "too_hard" ? { fatigueLevel: "high" as const } : {}),
+        note: mergeBoundedNote(req.note, directive.note, MAX_NOTE_LENGTH),
+      };
+      return beginGenerate(
+        state,
+        directive.userLabel,
+        { kind: "running-coach", request: nextRequest },
+        directive.coachIntro,
+      );
+    }
+    case "whyly-tutor": {
+      const req = deliverable.request;
+      const nextRequest: WhylyTutorRequest = {
+        ...req,
+        ...(reason === "too_hard"
+          ? { explanationStyle: "gentle_analogy" as const }
+          : {}),
+        note: mergeBoundedNote(req.note, directive.note, MAX_TUTOR_NOTE_LENGTH),
+      };
+      return beginGenerate(
+        state,
+        directive.userLabel,
+        { kind: "whyly-tutor", request: nextRequest },
+        directive.coachIntro,
+      );
+    }
+    case "automation-engineer": {
+      const req = deliverable.request;
+      const nextRequest: AutomationEngineerRequest = {
+        ...req,
+        ...(reason === "too_hard" ? { techComfort: "no_code" as const } : {}),
+        note: mergeBoundedNote(
+          req.note,
+          directive.note,
+          MAX_AUTOMATION_NOTE_LENGTH,
+        ),
+      };
+      return beginGenerate(
+        state,
+        directive.userLabel,
+        { kind: "automation-engineer", request: nextRequest },
+        directive.coachIntro,
+      );
+    }
+    case "life-counselor": {
+      const req = deliverable.request;
+      const nextRequest: LifeCounselorRequest = {
+        ...req,
+        ...(reason === "too_hard" ? { goal: "tiny_step" as const } : {}),
+        ...(reason === "tone_mismatch"
+          ? { tone: "gentle_empathy" as const }
+          : {}),
+        note: mergeBoundedNote(req.note, directive.note, MAX_LIFE_NOTE_LENGTH),
+      };
+      return beginGenerate(
+        state,
+        directive.userLabel,
+        { kind: "life-counselor", request: nextRequest },
+        directive.coachIntro,
+      );
+    }
+  }
 }

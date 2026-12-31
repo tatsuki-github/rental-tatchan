@@ -12,6 +12,7 @@ import {
 import {
   applyQuickReply,
   buildLevelPresets,
+  buildRedoWithReasonTransition,
   buildUrlWithRole,
   completeGeneration,
   createInitialChatState,
@@ -20,6 +21,7 @@ import {
   getGeneratingStatusPhases,
   getGeneratingStatusText,
   getIntakeProgress,
+  getIntakeQuestionCounts,
   getIntakeSummaryChips,
   getLatestDeliverable,
   getQuickReplies,
@@ -27,6 +29,7 @@ import {
   jumpToIntakeStep,
   openCustomInput,
   resolveInitialRoleFromSearch,
+  setIntakeDepth,
   showSampleDeliverable,
   submitCustomInput,
   validateCustomChatInput,
@@ -113,7 +116,7 @@ describe("shift-chat unified state machine", () => {
       },
       SHIFT_ROLES,
     ).state;
-    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 14 });
+    expect(getIntakeProgress(state.step)).toEqual({ current: 1, total: 15 });
 
     state = applyQuickReply(
       state,
@@ -152,6 +155,15 @@ describe("shift-chat unified state machine", () => {
     state = applyQuickReply(
       state,
       { kind: "set_sessions", label: "週2回", value: 2 },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
+        kind: "set_schedule",
+        label: "週末（土・日）にロング・メインを置く",
+        value: "weekend_long",
+      },
       SHIFT_ROLES,
     ).state;
     state = applyQuickReply(
@@ -941,6 +953,15 @@ describe("shift-chat unified state machine", () => {
     state = applyQuickReply(
       state,
       {
+        kind: "set_schedule",
+        label: "週末（土・日）にロング・メインを置く",
+        value: "weekend_long",
+      },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      {
         kind: "set_quality_sessions",
         label: "週2回（速め＋遅め/ロング）",
         value: 2,
@@ -979,7 +1000,7 @@ describe("shift-chat unified state machine", () => {
     const sample = buildSampleDeliverable("running-coach");
     expect(sample.isSample).toBe(true);
     expect(sample.roleId).toBe("running-coach");
-    expect(getShiftQuickMeta("running-coach").questionCount).toBe(14);
+    expect(getShiftQuickMeta("running-coach").questionCount).toBe(15);
     expect(getShiftQuickMeta("automation-engineer").questionCount).toBe(9);
 
     const previewed = showSampleDeliverable(initial, sample);
@@ -1089,5 +1110,143 @@ describe("shift-chat unified state machine", () => {
     expect(
       distressedReplies.some((r) => r.kind === "followup_deliverable"),
     ).toBe(false);
+  });
+
+  it("supports quick vs detailed intakeDepth and mid-intake switching without dead ends", () => {
+    expect(getIntakeQuestionCounts("running-coach")).toEqual({
+      quick: 6,
+      detailed: 15,
+    });
+    expect(getIntakeQuestionCounts("whyly-tutor")).toEqual({
+      quick: 4,
+      detailed: 7,
+    });
+    expect(getIntakeQuestionCounts("automation-engineer")).toEqual({
+      quick: 5,
+      detailed: 9,
+    });
+    expect(getIntakeQuestionCounts("life-counselor")).toEqual({
+      quick: 4,
+      detailed: 7,
+    });
+
+    let state = createInitialChatState(SHIFT_ROLES, "running-coach");
+    state = setIntakeDepth(state, "quick");
+    expect(getIntakeProgress(state.step, state.intakeDepth)).toEqual({
+      current: 1,
+      total: 6,
+    });
+    state = applyQuickReply(
+      state,
+      { kind: "set_category", label: "市民ランナー", value: "citizen" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      { kind: "set_distance", label: "10km", value: "10km" },
+      SHIFT_ROLES,
+    ).state;
+    state = applyQuickReply(
+      state,
+      { kind: "set_level", label: "50分", value: "10km 50分" },
+      SHIFT_ROLES,
+    ).state;
+    expect(state.step).toBe("ask_sessions");
+    state = applyQuickReply(
+      state,
+      { kind: "set_sessions", label: "週4回", value: 4 },
+      SHIFT_ROLES,
+    ).state;
+    expect(state.step).toBe("ask_fatigue");
+    state = applyQuickReply(
+      state,
+      { kind: "set_fatigue", label: "余裕あり", value: "low" },
+      SHIFT_ROLES,
+    ).state;
+    expect(state.step).toBe("ask_note");
+
+    // Switching from detailed-only step (ask_season_best) to quick advances to ask_sessions.
+    let detailed = createInitialChatState(SHIFT_ROLES, "running-coach");
+    detailed = applyQuickReply(
+      detailed,
+      { kind: "set_category", label: "市民ランナー", value: "citizen" },
+      SHIFT_ROLES,
+    ).state;
+    detailed = applyQuickReply(
+      detailed,
+      { kind: "set_distance", label: "10km", value: "10km" },
+      SHIFT_ROLES,
+    ).state;
+    detailed = applyQuickReply(
+      detailed,
+      { kind: "set_level", label: "50分", value: "10km 50分" },
+      SHIFT_ROLES,
+    ).state;
+    expect(detailed.step).toBe("ask_season_best");
+    const switched = setIntakeDepth(detailed, "quick");
+    expect(switched.step).toBe("ask_sessions");
+    expect(getIntakeProgress(switched.step, switched.intakeDepth)).toEqual({
+      current: 4,
+      total: 6,
+    });
+  });
+
+  it("builds redo transitions for all feedback reasons and guards invalid states", () => {
+    const deliverable = {
+      roleId: "running-coach" as const,
+      request: DEFAULT_RUNNING_COACH_REQUEST,
+      response: {
+        plan: buildRuleBasedRunningPlan(DEFAULT_RUNNING_COACH_REQUEST),
+        mode: "rule_based" as const,
+        generatedAt: "2026-12-29T00:00:00.000Z",
+      },
+    };
+    const delivered = completeGeneration(
+      {
+        ...createInitialChatState(SHIFT_ROLES, "running-coach"),
+        step: "generating",
+        pendingEffect: {
+          kind: "running-coach",
+          request: DEFAULT_RUNNING_COACH_REQUEST,
+        },
+      },
+      deliverable,
+    );
+
+    const tooHard = buildRedoWithReasonTransition(
+      delivered,
+      deliverable,
+      "too_hard",
+    );
+    expect(tooHard?.effect.kind).toBe("generate");
+    if (
+      tooHard?.effect.kind === "generate" &&
+      tooHard.effect.payload.kind === "running-coach"
+    ) {
+      expect(tooHard.effect.payload.request.fatigueLevel).toBe("high");
+      expect(tooHard.effect.payload.request.note).toContain("1段階下げて");
+    }
+
+    const tooLong = buildRedoWithReasonTransition(
+      delivered,
+      deliverable,
+      "too_long",
+    );
+    expect(tooLong?.state.step).toBe("generating");
+
+    expect(
+      buildRedoWithReasonTransition(
+        delivered,
+        { ...deliverable, isSample: true },
+        "too_long",
+      ),
+    ).toBeNull();
+    expect(
+      buildRedoWithReasonTransition(
+        delivered,
+        { ...deliverable, restoredFromHistory: true },
+        "too_long",
+      ),
+    ).toBeNull();
   });
 });

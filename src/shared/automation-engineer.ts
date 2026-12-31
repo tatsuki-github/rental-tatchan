@@ -889,10 +889,25 @@ export function buildRuleBasedAutomationBlueprint(
   const template = buildDomainBlueprintTemplate(input);
   const recommendedStack = template.stack(input);
 
+  const domainPitfall = (() => {
+    switch (input.domain) {
+      case "roster_comms":
+        return "連絡手段がLINE・口頭・メールと増えるほど確認漏れが復活します。窓口は必ず1つに絞ってください。";
+      case "spreadsheet_ops":
+        return "元データと数式を同じタブで触ると、上書きやリンク切れが起きます。入力タブと集計タブを分けるだけで大半防げます。";
+      case "event_ops":
+        return "当日初めて使う仕組みは現場で止まります。本番前に主要係1〜2人と5分だけテスト入力して詰まる所を削りましょう。";
+      case "content_docs":
+        return "AIの下書きを無確認で出すと日付・数字・固有名詞の誤りが混ざります。公開前30秒の事実確認チェックは必ず残してください。";
+      case "dev_mcp":
+        return "機能やプロンプトを盛るほど保守が重くなります。『説明1分で引き継げる単純さ』を合格基準にして削り続けましょう。";
+    }
+  })();
+
   const pitfalls =
     input.teamScale === "organization"
-      ? "失敗・放置されやすいのは『現場が使わない新ツールを勝手に増やす』『本人以外直せないブラックボックス』『入力の手間が増えて手作業に戻る』の3つです。まずは説明1分で回る単純さを合格基準にしましょう。"
-      : "いきなり全自動化を目指すと、例外対応だけで疲れて誰も触らなくなります。まずは『毎月必ず発生する定型8割』だけを自動化し、1〜2人で回してから広げるのが長続きするコツです。";
+      ? `失敗・放置されやすいのは『新ツールを増やす』『ブラックボックス化』『入力手間が増える』の3つです。${domainPitfall}`
+      : `いきなり全自動化すると例外対応だけで疲れます。まず定型8割を1〜2人で回しましょう。${domainPitfall}`;
 
   const frequencyNote =
     input.frequency === "monthly" || input.frequency === "event_irregular"

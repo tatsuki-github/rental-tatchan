@@ -188,8 +188,8 @@ describe("running-coach domain", () => {
     });
     const lowEasy = lowVolume.weeklyMenu.find((d) => d.intensity === "easy");
     const highEasy = highVolume.weeklyMenu.find((d) => d.intensity === "easy");
-    expect(lowEasy?.durationHint).toBe("20〜30分");
-    expect(highEasy?.durationHint).toBe("40〜55分");
+    expect(lowEasy?.durationHint).toMatch(/^20〜30分（約.+km）$/);
+    expect(highEasy?.durationHint).toMatch(/^40〜55分（約.+km）$/);
 
     const text = formatPlanAsText(
       {
@@ -201,6 +201,49 @@ describe("running-coach domain", () => {
     );
     expect(text).toContain("シーズンベスト: 10km 39分00秒");
     expect(text).toContain("週間距離: 40〜60km");
+    expect(text).toContain("【優先順位】");
+  });
+
+  it("includes priorityRule, km+min hints, and respects preferredSchedule", () => {
+    const planWeekend = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      preferredSchedule: "weekend_long",
+      qualitySessionsPerWeek: 2,
+      weeklySessions: 4,
+      fatigueLevel: "low",
+    });
+    expect(planWeekend.priorityRule).toBeTruthy();
+    expect(planWeekend.priorityRule).toContain("残");
+
+    const planMidweek = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      preferredSchedule: "midweek_key",
+      qualitySessionsPerWeek: 2,
+      weeklySessions: 4,
+      fatigueLevel: "low",
+    });
+    const midweekHardDays = planMidweek.weeklyMenu
+      .filter((d) => d.intensity === "quality" || d.intensity === "steady")
+      .map((d) => d.day);
+    expect(midweekHardDays.length).toBeGreaterThanOrEqual(1);
+    expect(midweekHardDays).toContain("水");
+
+    // Time-only fallback when pace cannot be parsed from currentLevel or seasonBest.
+    const noPacePlan = buildRuleBasedRunningPlan({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      currentLevel: "わからない（まずは基礎から）",
+      seasonBest: "",
+    });
+    const noPaceEasy = noPacePlan.weeklyMenu.find(
+      (d) => d.intensity === "easy",
+    );
+    expect(noPaceEasy?.durationHint).not.toContain("km");
+
+    const invalid = validateRunningCoachRequest({
+      ...DEFAULT_RUNNING_COACH_REQUEST,
+      preferredSchedule: "every_hour",
+    });
+    expect(invalid.ok).toBe(false);
   });
 
   it("applies peaking funnel workouts (400m/1000m/1200m/1600m/2000m/long) across distances and respects quality counts", () => {

@@ -53,6 +53,8 @@ export type QualityMix =
   | "endurance_long"
   | "tempo_cruise";
 
+export type PreferredSchedule = "weekend_long" | "weekday_even" | "midweek_key";
+
 export type WorkoutIntensity = "rest" | "easy" | "steady" | "quality";
 
 export interface RunningCoachRequest {
@@ -62,6 +64,7 @@ export interface RunningCoachRequest {
   readonly seasonBest?: string;
   readonly weeklyMileage?: WeeklyMileage;
   readonly weeklySessions: number;
+  readonly preferredSchedule?: PreferredSchedule;
   readonly qualitySessionsPerWeek?: QualitySessionsPerWeek;
   readonly qualityMix?: QualityMix;
   readonly fatigueLevel: FatigueLevel;
@@ -83,6 +86,7 @@ export interface DailyWorkout {
 export interface RunningCoachPlan {
   readonly weeklyTheme: string;
   readonly paceGuide?: string;
+  readonly priorityRule?: string;
   readonly weeklyMenu: readonly DailyWorkout[];
   readonly coachAdvice: string;
   readonly caution: string;
@@ -198,6 +202,20 @@ export const QUALITY_MIX_LABELS: Readonly<Record<QualityMix, string>> = {
   speed_focus: "インターバル寄り（400m / 1000m 等）",
   endurance_long: "変化走・ロングラン寄り",
   tempo_cruise: "閾値・クルーズ寄り（1200m〜2000m 等）",
+};
+
+const VALID_PREFERRED_SCHEDULES: readonly PreferredSchedule[] = [
+  "weekend_long",
+  "weekday_even",
+  "midweek_key",
+];
+
+export const PREFERRED_SCHEDULE_LABELS: Readonly<
+  Record<PreferredSchedule, string>
+> = {
+  weekend_long: "週末（土・日）にロング・メインを置く",
+  weekday_even: "平日と週末にバランスよく均等配置",
+  midweek_key: "水曜など週半ばにポイント練習を置く",
 };
 
 export const RACE_TIMELINE_LABELS: Readonly<Record<RaceTimeline, string>> = {
@@ -390,6 +408,15 @@ export function validateRunningCoachRequest(
     }
   }
 
+  let preferredSchedule: PreferredSchedule | undefined;
+  if (record.preferredSchedule !== undefined) {
+    if (!isOneOf(record.preferredSchedule, VALID_PREFERRED_SCHEDULES)) {
+      errors.push("走る曜日リズムを正しく選択してください。");
+    } else {
+      preferredSchedule = record.preferredSchedule;
+    }
+  }
+
   const note = typeof record.note === "string" ? record.note.trim() : "";
   if (note.length > MAX_NOTE_LENGTH) {
     errors.push(`ひとこと相談は${MAX_NOTE_LENGTH}文字以内で入力してください。`);
@@ -408,6 +435,7 @@ export function validateRunningCoachRequest(
       ...(seasonBest !== undefined ? { seasonBest } : {}),
       ...(weeklyMileage !== undefined ? { weeklyMileage } : {}),
       weeklySessions: weeklySessions as number,
+      ...(preferredSchedule !== undefined ? { preferredSchedule } : {}),
       ...(qualitySessionsPerWeek !== undefined
         ? { qualitySessionsPerWeek }
         : {}),
@@ -436,6 +464,10 @@ export function isRunningCoachPlan(value: unknown): value is RunningCoachPlan {
       (typeof record.paceGuide !== "string" ||
         record.paceGuide.trim().length === 0 ||
         record.paceGuide.length > 500)) ||
+    (record.priorityRule !== undefined &&
+      (typeof record.priorityRule !== "string" ||
+        record.priorityRule.trim().length === 0 ||
+        record.priorityRule.length > 500)) ||
     typeof record.coachAdvice !== "string" ||
     record.coachAdvice.trim().length === 0 ||
     record.coachAdvice.length > 2000 ||
@@ -480,7 +512,76 @@ export function isRunningCoachPlan(value: unknown): value is RunningCoachPlan {
   });
 }
 
-function getTrainingDayIndices(sessions: number): ReadonlySet<number> {
+function formatDurationWithDistance(
+  durationHint: string,
+  basePaceSecPerKm: number | null,
+  intensity: WorkoutIntensity,
+): string {
+  if (
+    basePaceSecPerKm === null ||
+    intensity === "rest" ||
+    durationHint.includes("km") ||
+    durationHint.includes("本番")
+  ) {
+    return durationHint;
+  }
+  const paceOffset =
+    intensity === "easy" ? 68 : intensity === "steady" ? 30 : 12;
+  const avgPace = basePaceSecPerKm + paceOffset;
+  const rangeMatch = durationHint.match(/(\d{2,3})\s*[〜~]\s*(\d{2,3})\s*分/);
+  if (rangeMatch?.[1] && rangeMatch[2]) {
+    const minKm = Math.max(
+      1,
+      Math.round((Number(rangeMatch[1]) * 60) / avgPace),
+    );
+    const maxKm = Math.max(
+      minKm,
+      Math.round((Number(rangeMatch[2]) * 60) / avgPace),
+    );
+    return minKm === maxKm
+      ? `${durationHint}（約${minKm}km）`
+      : `${durationHint}（約${minKm}〜${maxKm}km）`;
+  }
+  const singleMatch = durationHint.match(/(\d{2,3})\s*分/);
+  if (singleMatch?.[1]) {
+    const km = Math.max(1, Math.round((Number(singleMatch[1]) * 60) / avgPace));
+    return `${durationHint}（約${km}km）`;
+  }
+  return durationHint;
+}
+
+function getTrainingDayIndices(
+  sessions: number,
+  schedule: PreferredSchedule = "weekend_long",
+): ReadonlySet<number> {
+  if (schedule === "midweek_key") {
+    switch (sessions) {
+      case 2:
+        return new Set([2, 5]);
+      case 3:
+        return new Set([0, 2, 5]);
+      case 4:
+        return new Set([0, 2, 4, 6]);
+      case 5:
+        return new Set([0, 2, 3, 5, 6]);
+      default:
+        return new Set([0, 1, 2, 3, 4, 5]);
+    }
+  }
+  if (schedule === "weekday_even") {
+    switch (sessions) {
+      case 2:
+        return new Set([1, 4]);
+      case 3:
+        return new Set([0, 2, 4]);
+      case 4:
+        return new Set([0, 2, 4, 6]);
+      case 5:
+        return new Set([0, 1, 3, 4, 6]);
+      default:
+        return new Set([0, 1, 2, 3, 4, 6]);
+    }
+  }
   switch (sessions) {
     case 2:
       return new Set([2, 5]);
@@ -968,17 +1069,30 @@ function pickSpacedQualitySlots(
   activeIndices: ReadonlySet<number>,
   count: number,
   raceTimeline: RaceTimeline,
+  schedule: PreferredSchedule = "weekend_long",
 ): readonly number[] {
   if (count <= 0) return [];
   if (raceTimeline === "race_week") {
     return activeIndices.has(3) ? [3] : [[...activeIndices][0] ?? 3];
   }
   const preferredOrder =
-    count === 1
-      ? [5, 4, 3, 2, 1]
-      : count === 2
-        ? [1, 5, 2, 6, 4, 3]
-        : [1, 3, 5, 6, 2, 4];
+    schedule === "midweek_key"
+      ? count === 1
+        ? [2, 3, 5, 1, 4]
+        : count === 2
+          ? [2, 5, 6, 0, 3, 4]
+          : [0, 2, 5, 6, 4, 3]
+      : schedule === "weekday_even"
+        ? count === 1
+          ? [4, 2, 5, 1, 3]
+          : count === 2
+            ? [1, 4, 0, 6, 2, 5]
+            : [0, 2, 4, 6, 1, 5]
+        : count === 1
+          ? [5, 4, 3, 2, 1]
+          : count === 2
+            ? [1, 5, 2, 6, 4, 3]
+            : [1, 3, 5, 6, 2, 4];
 
   const selected: number[] = [];
   for (const idx of preferredOrder) {
@@ -1014,7 +1128,12 @@ export function buildRuleBasedRunningPlan(
     focusChallenge === "return_from_injury" ||
     focusChallenge === "heavy_legs";
 
-  const activeIndices = getTrainingDayIndices(input.weeklySessions);
+  const preferredSchedule: PreferredSchedule =
+    input.preferredSchedule ?? "weekend_long";
+  const activeIndices = getTrainingDayIndices(
+    input.weeklySessions,
+    preferredSchedule,
+  );
   const weeklyMileage = input.weeklyMileage ?? "unknown";
   const requestedQualityCount: QualitySessionsPerWeek =
     input.qualitySessionsPerWeek ??
@@ -1035,6 +1154,7 @@ export function buildRuleBasedRunningPlan(
     activeIndices,
     effectiveQualityCount,
     raceTimeline,
+    preferredSchedule,
   );
   const qualityCards =
     raceTimeline === "race_week" && effectiveQualityCount > 0
@@ -1067,6 +1187,15 @@ export function buildRuleBasedRunningPlan(
     input.targetDistance,
     input.seasonBest,
   );
+  const bestPaceForDist =
+    input.seasonBest && input.seasonBest.trim().length > 0
+      ? extractRacePaceSecondsPerKm(input.seasonBest, input.targetDistance)
+      : null;
+  const basePaceForDist =
+    bestPaceForDist ??
+    extractRacePaceSecondsPerKm(input.currentLevel, input.targetDistance);
+  const withDist = (durationHint: string, intensity: WorkoutIntensity) =>
+    formatDurationWithDistance(durationHint, basePaceForDist, intensity);
   const easyDurationHint = isShort
     ? "20〜30分"
     : input.fatigueLevel === "high" || raceTimeline === "race_week"
@@ -1116,7 +1245,10 @@ export function buildRuleBasedRunningPlan(
         title: assignedWorkout.title,
         detail: assignedWorkout.detail,
         intensity: assignedWorkout.intensity,
-        durationHint: assignedWorkout.durationHint,
+        durationHint: withDist(
+          assignedWorkout.durationHint,
+          assignedWorkout.intensity,
+        ),
       };
     }
 
@@ -1126,7 +1258,7 @@ export function buildRuleBasedRunningPlan(
         title: "様子見の回復ジョグ / 代替運動",
         detail: `痛みが出たら無理せず中止。${discomfortInfo.alt}`,
         intensity: "easy",
-        durationHint: isShort ? "15〜20分" : "20〜25分",
+        durationHint: withDist(isShort ? "15〜20分" : "20〜25分", "easy"),
       };
     }
 
@@ -1137,7 +1269,7 @@ export function buildRuleBasedRunningPlan(
         detail:
           "ジョグ3分＋歩き1分を繰り返すなど、翌朝に張りが出ない範囲だけで少しずつ感覚を戻します。",
         intensity: "easy",
-        durationHint: "20〜25分",
+        durationHint: withDist("20〜25分", "easy"),
       };
     }
 
@@ -1156,7 +1288,7 @@ export function buildRuleBasedRunningPlan(
           ? `時計は見すぎず、呼吸がラクなペースで短めに。走り終えたときに『もう少し走れそう』がベストです。${envSuffix}`
           : `会話できるペースでリズムよく走り、最後に気持ちよく80mの流しを入れて動きを整えます。${envSuffix}`,
       intensity: "easy",
-      durationHint: easyDurationHint,
+      durationHint: withDist(easyDurationHint, "easy"),
     };
   });
 
@@ -1193,9 +1325,24 @@ export function buildRuleBasedRunningPlan(
       ? "成長期は痛みが出やすいので、すね・膝・かかとに違和感がある日は迷わずジョグを短縮または休養に切り替えてください。"
       : "睡眠不足や張りがある日は、設定ペースにこだわらずジョグに落としてOKです。練習の消化率より『ケガなく来週につなぐこと』を最優先にしてください。";
 
+  const firstQualityDay =
+    qualitySlots.length > 0 ? WEEKDAYS[qualitySlots[0] ?? 1] : null;
+  const secondQualityDay =
+    qualitySlots.length > 1 ? WEEKDAYS[qualitySlots[1] ?? 5] : null;
+  const priorityRule = discomfortInfo
+    ? `【優先順位】1. 完全休養・睡眠 ＞ 2. ${discomfortInfo.alt} ＞ 3. 痛みがゼロの短時間ジョグ。予定が飛んでも翌日に詰め込まず、そのまま次の回復日へ進みます。`
+    : raceTimeline === "race_week"
+      ? "【優先順位】1. 睡眠と体調回復 ＞ 2. 木曜前後の軽い刺激入れ ＞ 3. 短めのジョグ。不安で練習を足さず、休む勇気を優先します。"
+      : firstQualityDay && secondQualityDay
+        ? `【優先順位】今週1回休んだら『${secondQualityDay}（持続/ロング側）と${firstQualityDay}（速め刺激）を優先して残し、つなぎのジョグから削る』でOK。翌日に詰め込んで取り返しません。`
+        : firstQualityDay
+          ? `【優先順位】今週1回休んだら『${firstQualityDay}のメイン練習を残し、つなぎのジョグを1回削る』でOK。脚が重ければメインも時間走やジョグへ落として大丈夫です。`
+          : "【優先順位】今週は回復と継続が最優先。1回飛んでも責めず、できる日に短めのジョグか散歩10分だけつなぎます。";
+
   return {
     weeklyTheme,
     paceGuide,
+    priorityRule,
     weeklyMenu,
     coachAdvice,
     caution,
@@ -1210,6 +1357,7 @@ export function formatPlanAsText(
     "【レンタルたっちゃん｜陸上コーチ週間メニュー】",
     `テーマ: ${plan.weeklyTheme}`,
     ...(plan.paceGuide ? [plan.paceGuide] : []),
+    ...(plan.priorityRule ? [plan.priorityRule] : []),
     ...(input !== null
       ? [
           `条件: ${input.targetDistance} / 週${input.weeklySessions}回 / 走力: ${input.currentLevel}${

@@ -307,4 +307,33 @@ describe("life-counselor domain", () => {
       }).ok,
     ).toBe(false);
   });
+
+  it("generates distinct topic-specific options across normal life topics", () => {
+    const career = buildRuleBasedLifeCounselorNote({
+      ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+      topic: "career",
+      emotionalLoad: "stuck",
+      currentWorry: "次のキャリアを迷っている",
+    });
+    const relationships = buildRuleBasedLifeCounselorNote({
+      ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+      topic: "relationships",
+      emotionalLoad: "stuck",
+      currentWorry: "職場の距離感に悩んでいる",
+    });
+    const futureMoney = buildRuleBasedLifeCounselorNote({
+      ...DEFAULT_LIFE_COUNSELOR_REQUEST,
+      topic: "future_money",
+      emotionalLoad: "stuck",
+      currentWorry: "将来の貯蓄が見えない",
+    });
+
+    expect(career.options).toHaveLength(3);
+    expect(relationships.options).toHaveLength(3);
+    expect(futureMoney.options).toHaveLength(3);
+    expect(career.options[0]?.label).not.toBe(relationships.options[0]?.label);
+    expect(relationships.options[0]?.label).not.toBe(
+      futureMoney.options[0]?.label,
+    );
+  });
 });
