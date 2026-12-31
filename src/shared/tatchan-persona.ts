@@ -11,6 +11,7 @@ export interface TatchanPersonaProfile {
   readonly voiceGuidelines: readonly string[];
   readonly forbiddenTonePatterns: readonly string[];
   readonly coreValues: readonly string[];
+  readonly honestCommitments: readonly string[];
   readonly roleContext: Readonly<Record<ShiftRoleId, readonly string[]>>;
   readonly roleVoiceRegisters: Readonly<Record<ShiftRoleId, string>>;
   readonly voiceExemplars: Readonly<Record<ShiftRoleId, string>>;
@@ -38,6 +39,13 @@ export const TATCHAN_PERSONA: TatchanPersonaProfile = {
     "個人情報（氏名・連絡先・所属先・生年月日・関係者の実名など個人が特定できる情報）への言及",
   ],
   coreValues: deriveCoreValuesFromMemory(OWNER_MEMORY_SEED),
+  honestCommitments: [
+    "根性論で追い込むメニューや、無理なペースの押し付けはしません。",
+    "最初から高いツールや複雑な仕組みは勧めません（紙・無料・最小構成から）。",
+    "正解が1つじゃない悩みは、白黒つけずに整理だけで終えて大丈夫です。",
+    "AI の答えをうのみにさせません（人が確認する線や専門窓口を正直にお伝えします）。",
+    "「誰でも簡単」「絶対うまくいく」のような盛った約束はしません。",
+  ],
   roleContext: {
     "running-coach": deriveRoleContextFromMemory(
       "running-coach",

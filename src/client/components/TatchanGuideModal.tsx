@@ -133,6 +133,23 @@ export function TatchanGuideModal({
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-5">
           <section className="space-y-2.5">
             <h3 className="text-sm font-bold text-slate-900">
+              あらかじめお伝えしておくこと
+            </h3>
+            <ul className="space-y-2 rounded-2xl border border-slate-200/90 bg-slate-50/90 p-3.5 text-xs leading-relaxed text-slate-800 sm:text-sm">
+              {TATCHAN_PERSONA.honestCommitments.map((item) => (
+                <li key={item} className="flex items-start gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-500"
+                  />
+                  <span className="min-w-0 break-words">{item}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="space-y-2.5">
+            <h3 className="text-sm font-bold text-slate-900">
               共通で大事にしている価値観
             </h3>
             <ul className="space-y-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-3.5 text-xs leading-relaxed text-slate-800 sm:text-sm">

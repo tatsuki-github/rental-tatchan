@@ -1518,6 +1518,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveTextContent("mem-v13");
+    expect(dialog).toHaveTextContent("あらかじめお伝えしておくこと");
     expect(dialog).toHaveTextContent("保存しません");
 
     fireEvent.keyDown(dialog, { key: "Escape" });

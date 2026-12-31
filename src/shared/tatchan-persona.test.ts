@@ -60,4 +60,14 @@ describe("tatchan-persona", () => {
       "少し落ち着いて",
     );
   });
+
+  it("exposes five PII-free honest commitments for the guide modal", () => {
+    expect(TATCHAN_PERSONA.honestCommitments).toHaveLength(5);
+    for (const item of TATCHAN_PERSONA.honestCommitments) {
+      expect(item).not.toContain("！");
+      expect(item).not.toContain("!");
+      expect(item.toLowerCase()).not.toContain("whyly");
+      expect(containsForbiddenSeedPattern(item)).toBe(false);
+    }
+  });
 });
