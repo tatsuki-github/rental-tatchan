@@ -43,8 +43,21 @@ describe("tatchan-persona", () => {
       expect(containsForbiddenSeedPattern(exemplar)).toBe(false);
 
       const block = buildTrustedVoiceBlock(role.id);
+      expect(block).toContain("この役割の距離感:");
       expect(block).toContain("返し方の手本");
+      expect(block).toContain("いったん");
+      expect(block).toContain("せっかくなので全部やりましょう");
+      expect(block).toContain("〜すべきです");
       expect(block).toContain(exemplar);
     }
+
+    expect(buildTrustedVoiceBlock("running-coach")).toContain("少し気さく");
+    expect(buildTrustedVoiceBlock("whyly-tutor")).toContain("少し気さく");
+    expect(buildTrustedVoiceBlock("automation-engineer")).toContain(
+      "少し落ち着いて",
+    );
+    expect(buildTrustedVoiceBlock("life-counselor")).toContain(
+      "少し落ち着いて",
+    );
   });
 });
