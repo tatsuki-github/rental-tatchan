@@ -49,6 +49,7 @@ export interface DirectRequestMenu {
   readonly roleId: ShiftRoleId;
   readonly kind: DirectRequestKind;
   readonly estimateNote: string;
+  readonly exampleCase: string;
   readonly description: string;
   readonly starterMessage: string;
 }
@@ -60,6 +61,7 @@ export const DIRECT_REQUEST_MENUS: readonly DirectRequestMenu[] = [
     roleId: "running-coach",
     kind: "coaching",
     estimateNote: "事前相談無料・個別実施時はお見積り",
+    exampleCase: "例: 10kmレース前2週間のメニュー添削と当日のペース配分確認",
     description:
       "目標レースや今の疲労感に合わせたメニュー見直し・継続ペースの相談。",
     starterMessage:
@@ -71,6 +73,7 @@ export const DIRECT_REQUEST_MENUS: readonly DirectRequestMenu[] = [
     roleId: "whyly-tutor",
     kind: "tutoring",
     estimateNote: "事前相談無料・個別実施時はお見積り",
+    exampleCase: "例: 一次関数や英語長文のつまずき箇所を1回で整理",
     description: "つまずきやすい単元の整理や、自宅学習の進め方づくり。",
     starterMessage:
       "つまずきやすい単元と学習の進め方について、一度相談したいです。",
@@ -81,6 +84,8 @@ export const DIRECT_REQUEST_MENUS: readonly DirectRequestMenu[] = [
     roleId: "automation-engineer",
     kind: "automation",
     estimateNote: "事前相談無料・個別実施時はお見積り",
+    exampleCase:
+      "例: 名簿・出欠の集計をスプレッドシート1枚＋簡単フォームに整理",
     description: "手作業の整理から、試せる小さな仕組みづくり・AI活用まで。",
     starterMessage:
       "今の手作業の流れを整理して、かんたんに自動化できるか相談したいです。",

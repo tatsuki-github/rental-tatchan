@@ -9,7 +9,8 @@ export type OpsAlertKind =
   | "stripe_checkout_synced"
   | "stripe_subscription_deleted"
   | "stripe_invoice_payment_failed"
-  | "stripe_tip_completed";
+  | "stripe_tip_completed"
+  | "stripe_pass_completed";
 
 export interface OpsAlertPayload {
   readonly kind: OpsAlertKind;
@@ -43,6 +44,11 @@ const ALERT_COPY: Readonly<
     label: "応援チップ（投げ銭）受信",
     summary:
       "単発の応援チップ決済 Webhook を受信し、匿名の記録を D1（tip_events）へ保存しました。",
+  },
+  stripe_pass_completed: {
+    label: "30日パス（買い切り）購入",
+    summary:
+      "Plus 30日パス（自動更新なし）の決済 Webhook を受信し、有効期限を D1（plus_passes）へ反映しました。",
   },
 };
 

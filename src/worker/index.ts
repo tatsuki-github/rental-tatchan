@@ -115,6 +115,7 @@ import {
   createStripeGateway,
   handleStripeWebhookEvent,
   startCheckoutSession,
+  startPassCheckoutSession,
   startPortalSession,
   startTipCheckoutSession,
 } from "./billing-service.ts";
@@ -1998,6 +1999,127 @@ app.post("/api/stripe/checkout", async (c) => {
     console.error(
       JSON.stringify({
         event: "stripe_checkout_failed",
+        errorName: err instanceof Error ? err.name : "UnknownError",
+      }),
+    );
+    return c.json(
+      {
+        error: {
+          code: "EXTERNAL_ERROR",
+          message: "決済画面の準備に失敗しました。時間をおいてお試しください。",
+        },
+      },
+      502,
+    );
+  }
+});
+
+app.post("/api/stripe/pass-checkout", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
+  if (
+    !isBillingCheckoutFlagEnabled(c.env?.BILLING_CHECKOUT_ENABLED) ||
+    !c.env?.DB ||
+    !c.env?.STRIPE_SECRET_KEY?.trim() ||
+    !c.env?.STRIPE_WEBHOOK_SECRET?.trim() ||
+    !isValidSessionSecret(c.env?.SESSION_SECRET)
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message:
+            "30日パスの決済機能は現在準備中です。無料プランはそのままお使いいただけます。",
+        },
+      },
+      503,
+    );
+  }
+
+  if (
+    !(await checkRateLimit(
+      c.env?.SYNC_RATE_LIMITER,
+      syncRateLimiter,
+      getClientKey(c),
+      "sync",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "操作が集中しています。少し時間をおいてお試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(c, MAX_BILLING_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code:
+            bodyResult.reason === "payload_too_large"
+              ? "PAYLOAD_TOO_LARGE"
+              : "INVALID_JSON",
+          message: "リクエストの形式が正しくありません。",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  let returnPath: unknown;
+  if (bodyResult.text.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(bodyResult.text) as Record<string, unknown>;
+      returnPath = parsed?.returnPath;
+    } catch {
+      return c.json(
+        {
+          error: {
+            code: "INVALID_JSON",
+            message: "JSON形式が正しくありません。",
+          },
+        },
+        400,
+      );
+    }
+  }
+
+  const db = c.env.DB as D1DatabaseLike;
+  const secretKey = (c.env.STRIPE_SECRET_KEY as string).trim();
+
+  try {
+    const guest = await resolveOrCreateGuestSession(c);
+    const stripe = createStripeClient(secretKey);
+    const url = await startPassCheckoutSession({
+      store: createD1BillingStore(db),
+      gateway: createStripeGateway(stripe),
+      guestId: guest.guestId,
+      appOrigin: resolveAllowedAppOrigin(c.env, c.req.url),
+      returnPath,
+    });
+    if (guest.setCookieHeader) {
+      c.header("Set-Cookie", guest.setCookieHeader);
+    }
+    return c.json({ url }, 200);
+  } catch (err: unknown) {
+    if (err instanceof BillingError) {
+      return c.json(
+        { error: { code: err.code, message: err.userMessage } },
+        err.status,
+      );
+    }
+    console.error(
+      JSON.stringify({
+        event: "stripe_pass_checkout_failed",
         errorName: err instanceof Error ? err.name : "UnknownError",
       }),
     );

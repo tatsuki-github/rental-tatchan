@@ -1,4 +1,5 @@
 import {
+  PLUS_PASS_DAYS,
   type PlanTier,
   type SubscriptionStatus,
   mapStripeStatusToPlanTier,
@@ -40,6 +41,7 @@ export interface StoredSubscriptionSummary {
   readonly planTier: PlanTier;
   readonly status: SubscriptionStatus;
   readonly currentPeriodEnd: string | null;
+  readonly passExpiresAt?: string | null;
   readonly cancelAtPeriodEnd: boolean;
 }
 
@@ -146,15 +148,42 @@ export async function attachDeviceTokenToGuest(
     .run();
 }
 
+export async function getActivePlusPassExpiry(
+  db: D1DatabaseLike,
+  guestId: string,
+  nowIso = new Date().toISOString(),
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT expires_at
+       FROM plus_passes
+       WHERE guest_id = ?1 AND expires_at > ?2
+       ORDER BY expires_at DESC
+       LIMIT 1`,
+    )
+    .bind(guestId, nowIso)
+    .first<{ expires_at: string }>();
+  return row?.expires_at ?? null;
+}
+
 export async function getGuestPlanTier(
   db: D1DatabaseLike,
   guestId: string,
+  nowIso = new Date().toISOString(),
 ): Promise<PlanTier> {
-  const row = await db
-    .prepare("SELECT plan_tier FROM guests WHERE id = ?1")
-    .bind(guestId)
-    .first<{ plan_tier: string }>();
-  return row?.plan_tier === "plus" ? "plus" : "free";
+  const [subRow, passExpiresAt] = await Promise.all([
+    db
+      .prepare(
+        "SELECT 1 AS found FROM stripe_subscriptions WHERE guest_id = ?1 AND status IN ('active', 'trialing') LIMIT 1",
+      )
+      .bind(guestId)
+      .first<{ found: number }>(),
+    getActivePlusPassExpiry(db, guestId, nowIso).catch(() => null),
+  ]);
+  if (subRow !== null || passExpiresAt !== null) {
+    return "plus";
+  }
+  return "free";
 }
 
 export async function getStripeCustomerIdByGuestId(
@@ -201,12 +230,9 @@ export async function saveStripeCustomer(
 export async function getStoredSubscriptionSummary(
   db: D1DatabaseLike,
   guestId: string,
+  nowIso = new Date().toISOString(),
 ): Promise<StoredSubscriptionSummary> {
-  const [guestRow, subRow] = await Promise.all([
-    db
-      .prepare("SELECT plan_tier FROM guests WHERE id = ?1")
-      .bind(guestId)
-      .first<{ plan_tier: string }>(),
+  const [subRow, passExpiresAt] = await Promise.all([
     db
       .prepare(
         `SELECT status, current_period_end, cancel_at_period_end
@@ -230,14 +256,20 @@ export async function getStoredSubscriptionSummary(
         current_period_end: string | null;
         cancel_at_period_end: number;
       }>(),
+    getActivePlusPassExpiry(db, guestId, nowIso).catch(() => null),
   ]);
 
-  const planTier: PlanTier = guestRow?.plan_tier === "plus" ? "plus" : "free";
+  const hasActiveSub =
+    subRow !== null &&
+    (subRow.status === "active" || subRow.status === "trialing");
+  const planTier: PlanTier =
+    hasActiveSub || passExpiresAt !== null ? "plus" : "free";
   if (!subRow) {
     return {
       planTier,
       status: "none",
       currentPeriodEnd: null,
+      ...(passExpiresAt !== null ? { passExpiresAt } : {}),
       cancelAtPeriodEnd: false,
     };
   }
@@ -246,6 +278,7 @@ export async function getStoredSubscriptionSummary(
     planTier,
     status: normalizeStripeSubscriptionStatus(subRow.status),
     currentPeriodEnd: subRow.current_period_end,
+    ...(passExpiresAt !== null ? { passExpiresAt } : {}),
     cancelAtPeriodEnd: subRow.cancel_at_period_end === 1,
   };
 }
@@ -528,6 +561,57 @@ export interface StoredTipEvent {
   readonly cheerTag: TipCheerTag;
   readonly status: "completed";
   readonly createdAt: string;
+}
+
+export async function recordPlusPassAndSyncPlanTier(
+  db: D1DatabaseLike,
+  params: {
+    readonly stripeSessionId: string;
+    readonly guestId: string;
+    readonly amountJpy: number;
+    readonly createdAt?: string;
+    readonly durationDays?: number;
+  },
+): Promise<{ readonly inserted: boolean; readonly expiresAt: string }> {
+  const createdAt = params.createdAt ?? new Date().toISOString();
+  const nowMs = Date.parse(createdAt);
+  const existingExpiry = await getActivePlusPassExpiry(
+    db,
+    params.guestId,
+    createdAt,
+  );
+  const existingMs = existingExpiry ? Date.parse(existingExpiry) : 0;
+  const baseMs =
+    Number.isFinite(existingMs) && existingMs > nowMs ? existingMs : nowMs;
+  const days = params.durationDays ?? PLUS_PASS_DAYS;
+  const expiresAt = new Date(baseMs + days * 24 * 60 * 60 * 1000).toISOString();
+
+  const insertStmt = db
+    .prepare(
+      `INSERT OR IGNORE INTO plus_passes (
+         stripe_session_id, guest_id, amount_jpy, expires_at, created_at
+       ) VALUES (?1, ?2, ?3, ?4, ?5)`,
+    )
+    .bind(
+      params.stripeSessionId,
+      params.guestId,
+      params.amountJpy,
+      expiresAt,
+      createdAt,
+    );
+  const guestStmt = db
+    .prepare(
+      "UPDATE guests SET plan_tier = 'plus', last_active_at = ?2 WHERE id = ?1",
+    )
+    .bind(params.guestId, createdAt);
+
+  if (typeof db.batch === "function") {
+    const [insertRes] = await db.batch([insertStmt, guestStmt]);
+    return { inserted: (insertRes?.meta?.changes ?? 0) === 1, expiresAt };
+  }
+  const insertRes = await insertStmt.run();
+  await guestStmt.run();
+  return { inserted: (insertRes.meta?.changes ?? 0) === 1, expiresAt };
 }
 
 export async function recordCompletedTipEvent(

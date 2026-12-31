@@ -75,6 +75,14 @@ interface TipEventRow {
   readonly created_at: string;
 }
 
+interface PlusPassRow {
+  readonly stripe_session_id: string;
+  readonly guest_id: string;
+  readonly amount_jpy: number;
+  readonly expires_at: string;
+  readonly created_at: string;
+}
+
 interface StateSnapshot {
   guests: Map<string, GuestRow>;
   deviceTokens: Map<string, DeviceTokenRow>;
@@ -85,6 +93,7 @@ interface StateSnapshot {
   usageCounters: Map<string, UsageCounterRow>;
   directRequests: Map<string, DirectRequestRow>;
   tipEvents: Map<string, TipEventRow>;
+  plusPasses: Map<string, PlusPassRow>;
 }
 
 const ACTIONABLE_STATUSES = new Set([
@@ -130,6 +139,7 @@ function cloneState(state: StateSnapshot): StateSnapshot {
     usageCounters: cloneMap(state.usageCounters),
     directRequests: cloneMap(state.directRequests),
     tipEvents: cloneMap(state.tipEvents),
+    plusPasses: cloneMap(state.plusPasses),
   };
 }
 
@@ -148,6 +158,7 @@ export function createSqliteD1Adapter(): D1DatabaseLike {
     usageCounters: new Map(),
     directRequests: new Map(),
     tipEvents: new Map(),
+    plusPasses: new Map(),
   };
 
   const executeFirst = <T>(
@@ -296,6 +307,31 @@ export function createSqliteD1Adapter(): D1DatabaseLike {
     ) {
       const row = state.tipEvents.get(String(values[0]));
       return row ? ({ ...row } as T) : null;
+    }
+
+    if (
+      sql ===
+      "SELECT expires_at FROM plus_passes WHERE guest_id = ?1 AND expires_at > ?2 ORDER BY expires_at DESC LIMIT 1"
+    ) {
+      const guestId = String(values[0]);
+      const nowIso = String(values[1]);
+      const active = Array.from(state.plusPasses.values())
+        .filter((row) => row.guest_id === guestId && row.expires_at > nowIso)
+        .sort((a, b) => b.expires_at.localeCompare(a.expires_at));
+      return active[0] ? ({ expires_at: active[0].expires_at } as T) : null;
+    }
+
+    if (
+      sql ===
+      "SELECT 1 AS found FROM stripe_subscriptions WHERE guest_id = ?1 AND status IN ('active', 'trialing') LIMIT 1"
+    ) {
+      const guestId = String(values[0]);
+      for (const row of state.stripeSubscriptions.values()) {
+        if (row.guest_id === guestId && ENTITLED_STATUSES.has(row.status)) {
+          return { found: 1 } as T;
+        }
+      }
+      return null;
     }
 
     throw new Error(`Unsupported D1 test double first() SQL: ${sql}`);
@@ -616,6 +652,41 @@ export function createSqliteD1Adapter(): D1DatabaseLike {
         status: "completed",
         created_at: String(values[5]),
       });
+      return { meta: { changes: 1 } };
+    }
+
+    if (
+      sql ===
+      "INSERT OR IGNORE INTO plus_passes ( stripe_session_id, guest_id, amount_jpy, expires_at, created_at ) VALUES (?1, ?2, ?3, ?4, ?5)"
+    ) {
+      const sessionId = String(values[0]);
+      const guestId = String(values[1]);
+      if (!state.guests.has(guestId)) {
+        throw new Error(`FOREIGN KEY constraint failed: guests(${guestId})`);
+      }
+      if (state.plusPasses.has(sessionId)) {
+        return { meta: { changes: 0 } };
+      }
+      state.plusPasses.set(sessionId, {
+        stripe_session_id: sessionId,
+        guest_id: guestId,
+        amount_jpy: Number(values[2]),
+        expires_at: String(values[3]),
+        created_at: String(values[4]),
+      });
+      return { meta: { changes: 1 } };
+    }
+
+    if (
+      sql ===
+      "UPDATE guests SET plan_tier = 'plus', last_active_at = ?2 WHERE id = ?1"
+    ) {
+      const guest = state.guests.get(String(values[0]));
+      if (!guest) {
+        return { meta: { changes: 0 } };
+      }
+      guest.plan_tier = "plus";
+      guest.last_active_at = String(values[1]);
       return { meta: { changes: 1 } };
     }
 

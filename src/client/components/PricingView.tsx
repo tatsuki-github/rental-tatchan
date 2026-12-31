@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   FREE_PLAN,
+  PLUS_PASS_PRICE_JPY,
   PLUS_PLAN,
   type SubscriptionSummaryDto,
   formatJpy,
@@ -50,9 +51,9 @@ export function PricingView({
   onTrackAction,
   onNavigate,
 }: PricingViewProps) {
-  const [submitting, setSubmitting] = useState<"checkout" | "portal" | null>(
-    null,
-  );
+  const [submitting, setSubmitting] = useState<
+    "checkout" | "pass" | "portal" | null
+  >(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [issuedCode, setIssuedCode] = useState<string | null>(null);
   const [codeCopied, setCodeCopied] = useState(false);
@@ -72,12 +73,14 @@ export function PricingView({
     subscription.status === "unpaid" ||
     subscription.status === "paused";
 
-  const handleCheckout = async () => {
+  const handleCheckout = async (mode: "checkout" | "pass" = "checkout") => {
     setErrorMessage(null);
-    setSubmitting("checkout");
+    setSubmitting(mode);
     onTrackAction?.("checkout_clicked");
+    const endpoint =
+      mode === "pass" ? "/api/stripe/pass-checkout" : "/api/stripe/checkout";
     try {
-      const res = await fetch("/api/stripe/checkout", {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ returnPath: "/pricing" }),
@@ -342,11 +345,20 @@ export function PricingView({
                 </>
               ) : subscription.configured ? (
                 <>
+                  {subscription.passExpiresAt && (
+                    <p className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs leading-relaxed text-emerald-950">
+                      30日パス利用中（期限:{" "}
+                      {new Date(subscription.passExpiresAt).toLocaleDateString(
+                        "ja-JP",
+                      )}
+                      ・自動更新なし）
+                    </p>
+                  )}
                   <button
                     type="button"
                     disabled={submitting !== null}
                     onClick={() => {
-                      void handleCheckout();
+                      void handleCheckout("checkout");
                     }}
                     className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
                   >
@@ -355,6 +367,20 @@ export function PricingView({
                       {submitting === "checkout"
                         ? "決済画面を準備中..."
                         : `月額 ${formatJpy(PLUS_PLAN.priceJpy)} で申し込む（自動更新）`}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting !== null}
+                    onClick={() => {
+                      void handleCheckout("pass");
+                    }}
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-emerald-300 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                  >
+                    <span>
+                      {submitting === "pass"
+                        ? "決済画面を準備中..."
+                        : `30日パス ${formatJpy(PLUS_PASS_PRICE_JPY)} を買う（自動更新なし）`}
                     </span>
                   </button>
                   <p className="text-[11px] leading-relaxed text-slate-600">

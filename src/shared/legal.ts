@@ -37,7 +37,7 @@ export const TOKUSHOHO_ITEMS: readonly LegalKeyValueItem[] = [
   { label: "お問い合わせ受付時間", value: LEGAL_META.supportHours },
   {
     label: "販売価格",
-    value: `${PLUS_PLAN.name}：月額 ${formatJpy(PLUS_PLAN.priceJpy)}（消費税込み）。応援チップ（投げ銭・任意・単発）：¥300 / ¥500 / ¥1,000 / ¥3,000（消費税込み・対価や見返りの提供はありません）。詳細は各ページ（/pricing・/tip）に記載します。`,
+    value: `${PLUS_PLAN.name}：月額 ${formatJpy(PLUS_PLAN.priceJpy)}（税込・自動更新）または 30日パス ${formatJpy(PLUS_PLAN.priceJpy)}（税込・単発買い切り・自動更新なし）。応援チップ（投げ銭・任意・単発）：¥300 / ¥500 / ¥1,000 / ¥3,000（税込・対価や見返りの提供はありません）。詳細は各ページ（/pricing・/tip）に記載します。`,
   },
   {
     label: "商品代金以外の必要料金",
@@ -77,7 +77,7 @@ export const TOKUSHOHO_ITEMS: readonly LegalKeyValueItem[] = [
 export const FINAL_CONFIRMATION_ITEMS: readonly LegalKeyValueItem[] = [
   {
     label: "契約種別・分量",
-    value: `${PLUS_PLAN.name}（1か月ごとの自動更新プラン・1アカウント）`,
+    value: `${PLUS_PLAN.name}（月額自動更新 または 30日パス買い切り・1アカウント）`,
   },
   {
     label: "販売価格（税込）",
@@ -101,6 +101,10 @@ export const BILLING_FAQ_ITEMS: readonly {
   readonly q: string;
   readonly a: string;
 }[] = [
+  {
+    q: "自動更新が不安なのですが、1回きりの利用はできますか？",
+    a: "はい。料金プランページから「30日パス（¥480 税込・自動更新なし）」を選べます。決済後30日間 Plus を利用でき、期限が来ると自動で無料プランへ戻ります。",
+  },
   {
     q: "いつでも解約できますか？",
     a: "はい。ご契約後は料金プランページの「プランを管理・解約する」から Stripe の管理画面を開き、いつでも解約予約ができます。次回更新日時の前（目安：日本時間の前日）までに手続きすれば翌月以降は課金されず、支払い済みの期間終了まで引き続き使えます。",

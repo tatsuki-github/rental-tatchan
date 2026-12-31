@@ -43,19 +43,30 @@ export const FREE_PLAN: PlanDefinition = {
   ],
 };
 
+export const PLUS_PASS_PRICE_JPY = 480;
+export const PLUS_PASS_DAYS = 30;
+export const PLUS_PASS_PRODUCT_NAME =
+  "レンタルたっちゃん Plus 30日パス（買い切り・自動更新なし）";
+
+export const PASS_CHECKOUT_TOS_MESSAGE =
+  "私は[利用規約](https://rental.tatchan.app/terms)・[特定商取引法に基づく表記](https://rental.tatchan.app/tokutei)・[プライバシーポリシー](https://rental.tatchan.app/privacy)（買い切り30日パス・自動更新なし・返金不可）に同意します。";
+
+export const PASS_CHECKOUT_SUBMIT_MESSAGE =
+  "30日パス ¥480（税込・単発・自動更新なし）／決済後すぐ30日間 Plus 利用可／期間終了で自動的に無料へ戻り、追加課金なし／日割り返金なし";
+
 export const PLUS_PLAN: PlanDefinition = {
   id: "rental-tatchan-plus-monthly",
   name: "レンタルたっちゃん Plus",
-  tagline: "必要な月だけ使って、いつでも解約 OK",
+  tagline: "納得いくまで何度も深掘りしたい方向け（月額／買い切り30日パス）",
   priceJpy: 480,
   intervalLabel: "月額（税込・1か月自動更新）",
   dailyAiLimit: PLUS_DAILY_AI_LIMIT,
   features: [
     `AI での個別作成（Google Gemini）：1日 ${PLUS_DAILY_AI_LIMIT} 回まで`,
-    "4 つの役割で条件を変えて納得いくまで何度も相談・再作成",
+    "4週間見通し・類題追加・シート列設計まで、条件を変えて何度でも深掘り",
+    "「自動更新なし」の 30日パス（¥480 買い切り）も選択 OK",
     "専用の引き継ぎコードで別スマホ・パソコンでもプランを共有",
-    "今後追加される新しい相談機能・知識拡張への優先利用",
-    "最低利用期間なし・次回更新前にいつでも解約予約 OK",
+    "最低利用期間なし（月額は次回更新前にいつでも解約予約 OK）",
   ],
 };
 
@@ -158,6 +169,7 @@ export interface SubscriptionSummaryDto {
   readonly planTier: PlanTier;
   readonly status: SubscriptionStatus;
   readonly currentPeriodEnd: string | null;
+  readonly passExpiresAt?: string | null;
   readonly cancelAtPeriodEnd: boolean;
   readonly dailyAiUsed: number | null;
   readonly dailyAiLimit: number;
@@ -191,6 +203,9 @@ export function isSubscriptionSummaryDto(
     validStatus &&
     (value.currentPeriodEnd === null ||
       typeof value.currentPeriodEnd === "string") &&
+    (value.passExpiresAt === undefined ||
+      value.passExpiresAt === null ||
+      typeof value.passExpiresAt === "string") &&
     typeof value.cancelAtPeriodEnd === "boolean" &&
     (value.dailyAiUsed === null ||
       (typeof value.dailyAiUsed === "number" &&

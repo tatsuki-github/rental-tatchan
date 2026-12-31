@@ -333,6 +333,9 @@ export function DirectRequestView({
                         <span className="mt-1 flex-1 text-[11px] leading-relaxed text-slate-600">
                           {menu.description}
                         </span>
+                        <span className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                          {menu.exampleCase}
+                        </span>
                         <span className="mt-2 inline-block text-[11px] font-semibold text-emerald-800">
                           {menu.estimateNote}
                         </span>

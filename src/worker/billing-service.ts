@@ -1,6 +1,10 @@
 import type Stripe from "stripe";
 import {
   CHECKOUT_TOS_MESSAGE,
+  PASS_CHECKOUT_SUBMIT_MESSAGE,
+  PASS_CHECKOUT_TOS_MESSAGE,
+  PLUS_PASS_PRICE_JPY,
+  PLUS_PASS_PRODUCT_NAME,
   type PlanTier,
   type SubscriptionStatus,
   normalizeStripeSubscriptionStatus,
@@ -25,6 +29,7 @@ import {
   getStripeCustomerIdByGuestId,
   hasActionableSubscription,
   recordCompletedTipEvent,
+  recordPlusPassAndSyncPlanTier,
   releaseStripeWebhookEvent,
   saveStripeCustomer,
   upsertSubscriptionAndSyncPlanTier,
@@ -60,6 +65,12 @@ export interface BillingStripeGateway {
     readonly amountJpy: TipAmountJpy;
     readonly cheerTag: TipCheerTag;
     readonly roleId: ShiftRoleId | null;
+    readonly successUrl: string;
+    readonly cancelUrl: string;
+  }): Promise<string | null>;
+  createPassCheckoutSession?(params: {
+    readonly customerId?: string | null;
+    readonly guestId: string;
     readonly successUrl: string;
     readonly cancelUrl: string;
   }): Promise<string | null>;
@@ -99,6 +110,12 @@ export interface BillingStore {
     readonly cheerTag: TipCheerTag;
     readonly createdAt?: string;
   }): Promise<boolean>;
+  recordPlusPassAndSyncPlanTier?(params: {
+    readonly stripeSessionId: string;
+    readonly guestId: string;
+    readonly amountJpy: number;
+    readonly createdAt?: string;
+  }): Promise<{ readonly inserted: boolean; readonly expiresAt: string }>;
 }
 
 export class BillingError extends Error {
@@ -233,6 +250,49 @@ export function createStripeGateway(stripe: Stripe): BillingStripeGateway {
       });
       return session.url;
     },
+    async createPassCheckoutSession(params): Promise<string | null> {
+      const session = await stripe.checkout.sessions.create({
+        ...(params.customerId ? { customer: params.customerId } : {}),
+        client_reference_id: params.guestId,
+        mode: "payment",
+        submit_type: "pay",
+        managed_payments: { enabled: false },
+        line_items: [
+          {
+            price_data: {
+              currency: "jpy",
+              unit_amount: PLUS_PASS_PRICE_JPY,
+              product_data: {
+                name: PLUS_PASS_PRODUCT_NAME,
+              },
+            },
+            quantity: 1,
+          },
+        ],
+        success_url: params.successUrl,
+        cancel_url: params.cancelUrl,
+        locale: "ja",
+        allow_promotion_codes: false,
+        billing_address_collection: "auto",
+        consent_collection: {
+          terms_of_service: "required",
+        },
+        custom_text: {
+          submit: {
+            message: PASS_CHECKOUT_SUBMIT_MESSAGE,
+          },
+          terms_of_service_acceptance: {
+            message: PASS_CHECKOUT_TOS_MESSAGE,
+          },
+        },
+        metadata: {
+          source: "rental-tatchan",
+          payment_kind: "pass_30d",
+          guest_id: params.guestId,
+        },
+      });
+      return session.url;
+    },
     async createPortalSession(params): Promise<string> {
       const portal = await stripe.billingPortal.sessions.create({
         customer: params.customerId,
@@ -265,7 +325,43 @@ export function createD1BillingStore(db: D1DatabaseLike): BillingStore {
     upsertSubscriptionAndSyncPlanTier: (params) =>
       upsertSubscriptionAndSyncPlanTier(db, params),
     recordCompletedTipEvent: (params) => recordCompletedTipEvent(db, params),
+    recordPlusPassAndSyncPlanTier: (params) =>
+      recordPlusPassAndSyncPlanTier(db, params),
   };
+}
+
+export async function startPassCheckoutSession(params: {
+  readonly store: BillingStore;
+  readonly gateway: BillingStripeGateway;
+  readonly guestId: string;
+  readonly appOrigin: string;
+  readonly returnPath?: unknown;
+}): Promise<string> {
+  if (typeof params.gateway.createPassCheckoutSession !== "function") {
+    throw new BillingError({
+      status: 502,
+      code: "EXTERNAL_ERROR",
+      userMessage: "決済画面の準備に失敗しました。時間をおいてお試しください。",
+    });
+  }
+  const customerId = await params.store.getStripeCustomerIdByGuestId(
+    params.guestId,
+  );
+  const safeReturnPath = sanitizeReturnPath(params.returnPath, "/pricing");
+  const checkoutUrl = await params.gateway.createPassCheckoutSession({
+    customerId,
+    guestId: params.guestId,
+    successUrl: `${params.appOrigin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: `${params.appOrigin}${safeReturnPath}`,
+  });
+  if (!checkoutUrl) {
+    throw new BillingError({
+      status: 502,
+      code: "EXTERNAL_ERROR",
+      userMessage: "決済画面の準備に失敗しました。時間をおいてお試しください。",
+    });
+  }
+  return checkoutUrl;
 }
 
 export async function startTipCheckoutSession(params: {
@@ -455,6 +551,69 @@ export async function handleStripeWebhookEvent(params: {
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
+        if (
+          session.mode === "payment" &&
+          session.metadata?.payment_kind === "pass_30d"
+        ) {
+          if (session.payment_status !== "paid") {
+            return { handled: true, duplicate: false, eventType: event.type };
+          }
+          const currency =
+            typeof session.currency === "string"
+              ? session.currency.toLowerCase()
+              : "";
+          if (
+            currency !== "jpy" ||
+            session.amount_total !== PLUS_PASS_PRICE_JPY
+          ) {
+            console.warn(
+              JSON.stringify({
+                event: "stripe_pass_invalid_amount",
+                eventType: event.type,
+              }),
+            );
+            return { handled: true, duplicate: false, eventType: event.type };
+          }
+          const guestId =
+            session.client_reference_id?.trim() ||
+            (typeof session.metadata?.guest_id === "string" &&
+            session.metadata.guest_id.trim().length > 0
+              ? session.metadata.guest_id.trim()
+              : null);
+          if (
+            guestId &&
+            typeof store.recordPlusPassAndSyncPlanTier === "function"
+          ) {
+            await store.recordPlusPassAndSyncPlanTier({
+              stripeSessionId: session.id,
+              guestId,
+              amountJpy: session.amount_total,
+              createdAt:
+                typeof event.created === "number" &&
+                Number.isFinite(event.created)
+                  ? new Date(event.created * 1000).toISOString()
+                  : new Date().toISOString(),
+            });
+            console.info(
+              JSON.stringify({
+                event: "stripe_pass_completed",
+                amountJpy: session.amount_total,
+              }),
+            );
+            if (onOpsAlert) {
+              try {
+                await onOpsAlert({
+                  kind: "stripe_pass_completed",
+                  status: "active",
+                  amountJpy: session.amount_total,
+                });
+              } catch {
+                // Best-effort ops alert must never break Stripe webhook acknowledgement.
+              }
+            }
+          }
+          return { handled: true, duplicate: false, eventType: event.type };
+        }
         if (
           session.mode === "payment" &&
           session.metadata?.payment_kind === "tip"
