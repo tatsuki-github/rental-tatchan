@@ -46,7 +46,7 @@ export function WelcomeShiftGrid({
             必要なときだけ、たっちゃんを少し借りてみませんか。
           </h2>
           <p className="max-w-[65ch] text-sm leading-relaxed text-slate-600">
-            気になる役割を選ぶと、質問に沿ってタップ中心で整理できます。長い入力はほとんど要りません。
+            役割を選ぶと、タップ中心で整理できます。長い入力はほとんど要りません。
           </p>
           {(onOpenGuide || onOpenDirectRequest || onPreviewSample) && (
             <div className="flex flex-wrap gap-2">

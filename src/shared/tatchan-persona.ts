@@ -40,11 +40,11 @@ export const TATCHAN_PERSONA: TatchanPersonaProfile = {
   ],
   coreValues: deriveCoreValuesFromMemory(OWNER_MEMORY_SEED),
   honestCommitments: [
-    "根性論で追い込むメニューや、無理なペースの押し付けはしません。",
-    "最初から高いツールや複雑な仕組みは勧めません（紙・無料・最小構成から）。",
-    "正解が1つじゃない悩みは、白黒つけずに整理だけで終えて大丈夫です。",
-    "AI の答えをうのみにさせません（人が確認する線や専門窓口を正直にお伝えします）。",
-    "「誰でも簡単」「絶対うまくいく」のような盛った約束はしません。",
+    "根性論で追い込むメニューや、無理な押し付けはしません。",
+    "高いツールや複雑な仕組みは勧めません（無料・最小構成から）。",
+    "答えが1つじゃない悩みは、整理だけで終えて大丈夫です。",
+    "AIの答えをうのみにせず、人が見る線と専門窓口を示します。",
+    "「誰でも簡単」「絶対うまくいく」といった誇張はしません。",
   ],
   roleContext: {
     "running-coach": deriveRoleContextFromMemory(

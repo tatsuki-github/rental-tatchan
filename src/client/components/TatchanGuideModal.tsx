@@ -226,11 +226,14 @@ export function TatchanGuideModal({
             </section>
           )}
 
-          <section className="space-y-2.5">
-            <h3 className="text-sm font-bold text-slate-900">
-              やらないこと・守るルール
-            </h3>
-            <ul className="space-y-1.5 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs leading-relaxed text-amber-950">
+          <details className="group rounded-2xl border border-amber-200 bg-amber-50/70">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold text-amber-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 [&::-webkit-details-marker]:hidden sm:text-sm">
+              <span>AIへの細かなトーン・安全ルール（詳細）</span>
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                {TATCHAN_PERSONA.forbiddenTonePatterns.length + 1}件
+              </span>
+            </summary>
+            <ul className="space-y-1.5 border-t border-amber-200/70 p-3.5 text-xs leading-relaxed text-amber-950">
               {TATCHAN_PERSONA.forbiddenTonePatterns.map((pattern) => (
                 <li key={pattern} className="flex items-start gap-2">
                   <span
@@ -250,7 +253,7 @@ export function TatchanGuideModal({
                 </span>
               </li>
             </ul>
-          </section>
+          </details>
 
           <section className="space-y-1.5 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600">
             <h3 className="text-sm font-bold text-slate-900">

@@ -145,13 +145,16 @@ function shouldUseGridLayout(
 function getOptionButtonClass(
   option: QuickReplyOption,
   isGridItem: boolean,
+  isHorizontalStrip: boolean,
   roleId: ShiftRoleId | null,
 ): string {
   const activeRoleId = option.kind === "select_role" ? option.roleId : roleId;
   const theme = getShiftTheme(activeRoleId);
   const shape = isGridItem
     ? "w-full justify-between rounded-2xl px-3.5 py-2.5 leading-snug last:odd:sm:col-span-2"
-    : "rounded-full px-3.5 py-2 sm:px-4";
+    : isHorizontalStrip
+      ? "shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 sm:px-4"
+      : "rounded-full px-3.5 py-2 sm:px-4";
   const base = `inline-flex min-h-11 items-center gap-2 border text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} ${shape}`;
 
   if (option.kind === "copy_deliverable" || option.kind === "retry") {
@@ -242,6 +245,7 @@ export function QuickReplyDock({
     ? options.filter((option) => option.kind !== "open_custom_input")
     : options;
   const useGrid = shouldUseGridLayout(step, mainOptions);
+  const useDeliveredStrip = step === "delivered" && !useGrid;
 
   const showRoleSelectionHint =
     step === "select_role" && hasWelcomeGrid && options.length > 0;
@@ -454,10 +458,12 @@ export function QuickReplyDock({
             )}
 
             <div
-              className={`dock-options-scroll relative -mx-1 overflow-y-auto p-1 ${
+              className={`relative -mx-1 p-1 ${
                 useGrid
-                  ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
-                  : "flex flex-wrap gap-2"
+                  ? "dock-options-scroll grid grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2"
+                  : useDeliveredStrip
+                    ? "dock-summary-chips flex flex-nowrap gap-2 overflow-x-auto pb-1.5 sm:flex-wrap sm:overflow-visible sm:pb-1"
+                    : "dock-options-scroll flex flex-wrap gap-2 overflow-y-auto"
               }`}
             >
               {mainOptions.map((option) => {
@@ -473,6 +479,7 @@ export function QuickReplyDock({
                     className={getOptionButtonClass(
                       option,
                       useGrid,
+                      useDeliveredStrip,
                       selectedRoleId,
                     )}
                   >

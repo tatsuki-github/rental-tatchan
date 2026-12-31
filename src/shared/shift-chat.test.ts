@@ -1025,6 +1025,14 @@ describe("shift-chat unified state machine", () => {
         kind: "preview_sample",
         roleId: firstSwitch.roleId,
       });
+      const replaced = showSampleDeliverable(
+        previewed,
+        buildSampleDeliverable(firstSwitch.roleId),
+      );
+      expect(
+        replaced.messages.filter((m) => m.kind === "deliverable"),
+      ).toHaveLength(1);
+      expect(replaced.selectedRoleId).toBe(firstSwitch.roleId);
     }
 
     const restartBtn = replies.find((r) => r.kind === "restart_role");

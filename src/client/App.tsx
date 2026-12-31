@@ -789,11 +789,15 @@ export function App({
       (message) => message.sender === "user" || message.kind === "deliverable",
     );
 
+  const shortSelectedRoleTitle = selectedRole?.title.replace(
+    "のたっちゃん",
+    "",
+  );
   const statusBadgeText =
     selectedRole?.status === "available"
-      ? `出勤中: ${selectedRole.title}`
+      ? `出勤中: ${shortSelectedRoleTitle}`
       : selectedRole?.status === "coming_soon"
-        ? `準備中: ${selectedRole.title}`
+        ? `準備中: ${shortSelectedRoleTitle}`
         : "待機中";
 
   const requestDeliverable = async (payload: ShiftGenerateEffect) => {
@@ -1327,10 +1331,10 @@ export function App({
               onClick={() => setIsHistoryOpen(true)}
               aria-haspopup="dialog"
               aria-expanded={isHistoryOpen}
-              className={`inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:gap-1.5 sm:px-3.5`}
+              className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:gap-1.5 sm:px-3.5`}
             >
-              <HistoryIcon className="h-3.5 w-3.5" />
-              <span>履歴</span>
+              <HistoryIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="sr-only sm:not-sr-only">履歴</span>
               {historyState.entries.length > 0 && (
                 <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
                   {historyState.entries.length}
@@ -1341,10 +1345,10 @@ export function App({
               <button
                 type="button"
                 onClick={handleReset}
-                className={`inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:gap-1.5 sm:px-3.5`}
+                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:gap-1.5 sm:px-3.5`}
               >
-                <RotateCcwIcon className="h-3.5 w-3.5" />
-                <span>最初から</span>
+                <RotateCcwIcon className="h-3.5 w-3.5 shrink-0" />
+                <span className="sr-only sm:not-sr-only">最初から</span>
               </button>
             )}
           </div>

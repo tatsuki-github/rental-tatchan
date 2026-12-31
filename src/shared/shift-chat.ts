@@ -3716,7 +3716,18 @@ export function showSampleDeliverable(
   state: ChatState,
   deliverable: ChatDeliverable,
 ): ChatState {
-  const appended = appendMessages(state, [
+  const last = state.messages.at(-1);
+  const prev = state.messages.at(-2);
+  const isReplacingSample =
+    last?.kind === "deliverable" &&
+    last.deliverable.isSample === true &&
+    prev?.sender === "coach" &&
+    prev.kind === "text";
+  const baseState: ChatState = isReplacingSample
+    ? { ...state, messages: state.messages.slice(0, -2) }
+    : state;
+
+  const appended = appendMessages(baseState, [
     {
       sender: "coach",
       kind: "text",
@@ -3730,7 +3741,7 @@ export function showSampleDeliverable(
   ]);
 
   return {
-    ...state,
+    ...baseState,
     step: "delivered",
     selectedRoleId: deliverable.roleId,
     messages: appended.messages,

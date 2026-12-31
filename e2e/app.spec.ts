@@ -460,20 +460,26 @@ test.describe("rental-tatchan E2E", () => {
     ).toBeVisible();
     await assertViewportContained(page);
 
-    // Switch across the other 3 roles' samples with zero API calls.
+    // Switch across the other 3 roles' samples cleanly (replaces prior sample).
     await page
       .getByRole("button", { name: "家庭教師のサンプルを見る" })
       .click();
     await expect(
       page.getByText("家庭教師たっちゃんのステップ解説シート"),
     ).toBeVisible();
+    await expect(
+      page.getByText("たっちゃんからの週間メニュー納品書"),
+    ).toHaveCount(0);
     await assertViewportContained(page);
     await page
       .getByRole("button", { name: "陸上コーチのサンプルを見る" })
       .click();
     await expect(
       page.getByText("たっちゃんからの週間メニュー納品書"),
-    ).toHaveCount(2);
+    ).toHaveCount(1);
+    await expect(
+      page.getByText("家庭教師たっちゃんのステップ解説シート"),
+    ).toHaveCount(0);
 
     await page
       .getByRole("button", { name: "この役割で自分用に相談する" })

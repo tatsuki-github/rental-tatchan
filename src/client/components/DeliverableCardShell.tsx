@@ -179,115 +179,115 @@ export function DeliverableCardShell({
       </div>
 
       <div className={`rounded-xl ${theme.softBg} p-3.5 sm:p-4`}>
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white ${theme.iconText} shadow-xs`}
-            >
-              <ShiftRoleIcon roleId={roleId} className="h-4 w-4" />
-            </span>
-            <h2
-              className={`heading-tight min-w-0 break-words text-sm font-bold ${theme.accentText}`}
-            >
-              {title}
-            </h2>
-            <span
-              className={`max-w-full rounded-full border bg-white/90 px-2.5 py-0.5 text-xs font-medium ${theme.accentBadgeBorder} ${theme.accentBadgeText}`}
-            >
-              {isSample
-                ? "サンプル表示（AI作成回数は使いません）"
-                : mode === "ai"
-                  ? "AI生成（たっちゃん監修）"
-                  : "基本パターンで作成"}
-            </span>
-          </div>
-
-          {(onCopy ||
-            onPrint ||
-            onRequestDirect ||
-            shareVisible ||
-            extraActions) && (
-            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 print:hidden">
-              {onCopy && (
-                <button
-                  type="button"
-                  onClick={onCopy}
-                  aria-label={
-                    isCopied ? `${title}をコピー済み` : `${title}をコピー`
-                  }
-                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border bg-white px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} ${
-                    isCopied
-                      ? "border-emerald-300 text-emerald-800"
-                      : "border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                  }`}
-                >
-                  {isCopied ? (
-                    <>
-                      <CheckIcon className="h-3.5 w-3.5 shrink-0" />
-                      <span>コピー済み</span>
-                    </>
-                  ) : (
-                    <>
-                      <CopyIcon className="h-3.5 w-3.5 shrink-0" />
-                      <span>コピー</span>
-                    </>
-                  )}
-                </button>
-              )}
-
-              {onPrint && (
-                <button
-                  type="button"
-                  onClick={onPrint}
-                  aria-label={`${title}を印刷・PDF保存`}
-                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
-                >
-                  <PrinterIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span>印刷 / PDF</span>
-                </button>
-              )}
-
-              {shareVisible && (
-                <button
-                  ref={shareToggleRef}
-                  type="button"
-                  aria-expanded={isShareOpen}
-                  aria-controls={isShareOpen ? sharePanelId : undefined}
-                  aria-label={`${title}の案内リンクを共有`}
-                  onClick={() => {
-                    if (isShareOpen) {
-                      closeSharePanel(false);
-                    } else {
-                      setIsShareOpen(true);
-                    }
-                  }}
-                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border bg-white px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} ${
-                    isShareOpen
-                      ? `${theme.accentBadgeBorder} ${theme.accentBadgeText}`
-                      : "border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                  }`}
-                >
-                  <ShareIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span>共有</span>
-                </button>
-              )}
-
-              {onRequestDirect && (
-                <button
-                  type="button"
-                  onClick={onRequestDirect}
-                  aria-label={`${title}の内容で本人に直接依頼する`}
-                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
-                >
-                  <MailIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span>本人に依頼</span>
-                </button>
-              )}
-
-              {extraActions}
-            </div>
-          )}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white ${theme.iconText} shadow-xs`}
+          >
+            <ShiftRoleIcon roleId={roleId} className="h-4 w-4" />
+          </span>
+          <h2
+            className={`heading-tight min-w-0 break-words text-sm font-bold ${theme.accentText}`}
+          >
+            {title}
+          </h2>
+          <span
+            className={`max-w-full rounded-full border bg-white/90 px-2.5 py-0.5 text-xs font-medium ${theme.accentBadgeBorder} ${theme.accentBadgeText}`}
+          >
+            {isSample
+              ? "サンプル表示（AI作成回数は使いません）"
+              : mode === "ai"
+                ? "AI生成（たっちゃん監修）"
+                : "基本パターンで作成"}
+          </span>
         </div>
+
+        <div className="mt-2.5 break-words">{headline}</div>
+
+        {(onCopy ||
+          onPrint ||
+          onRequestDirect ||
+          shareVisible ||
+          extraActions) && (
+          <div className="mt-3 flex min-w-0 max-w-full flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-2.5 print:hidden">
+            {onCopy && (
+              <button
+                type="button"
+                onClick={onCopy}
+                aria-label={
+                  isCopied ? `${title}をコピー済み` : `${title}をコピー`
+                }
+                className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border bg-white px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} ${
+                  isCopied
+                    ? "border-emerald-300 text-emerald-800"
+                    : "border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                {isCopied ? (
+                  <>
+                    <CheckIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>コピー済み</span>
+                  </>
+                ) : (
+                  <>
+                    <CopyIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>コピー</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {onPrint && (
+              <button
+                type="button"
+                onClick={onPrint}
+                aria-label={`${title}を印刷・PDF保存`}
+                className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
+              >
+                <PrinterIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>印刷 / PDF</span>
+              </button>
+            )}
+
+            {shareVisible && (
+              <button
+                ref={shareToggleRef}
+                type="button"
+                aria-expanded={isShareOpen}
+                aria-controls={isShareOpen ? sharePanelId : undefined}
+                aria-label={`${title}の案内リンクを共有`}
+                onClick={() => {
+                  if (isShareOpen) {
+                    closeSharePanel(false);
+                  } else {
+                    setIsShareOpen(true);
+                  }
+                }}
+                className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border bg-white px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} ${
+                  isShareOpen
+                    ? `${theme.accentBadgeBorder} ${theme.accentBadgeText}`
+                    : "border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <ShareIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>共有</span>
+              </button>
+            )}
+
+            {onRequestDirect && (
+              <button
+                type="button"
+                onClick={onRequestDirect}
+                aria-label={`${title}の内容で本人に直接依頼する`}
+                className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
+              >
+                <MailIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>本人に依頼</span>
+              </button>
+            )}
+
+            {extraActions}
+          </div>
+        )}
 
         {isShareOpen && shareVisible && (
           <fieldset
@@ -380,8 +380,6 @@ export function DeliverableCardShell({
             コピーできませんでした。
           </p>
         )}
-
-        <div className="mt-2.5 break-words">{headline}</div>
       </div>
 
       {quotaExceeded && (
