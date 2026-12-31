@@ -13,7 +13,12 @@ test.describe("billing, legal, and direct request flows", () => {
     const routes = [
       { label: "料金プラン", path: "/pricing", text: "¥480" },
       {
-        label: "本人に直接依頼",
+        label: "本人に直接相談（¥100）",
+        path: "/direct",
+        text: "たっちゃん本人に直接相談する",
+      },
+      {
+        label: "開示請求・個別窓口",
         path: "/request",
         text: "たっちゃん本人に直接依頼する",
       },
@@ -92,16 +97,14 @@ test.describe("billing, legal, and direct request flows", () => {
       shareOverflow.clientWidth,
     );
 
-    await page
-      .getByRole("button", {
-        name: /相談役たっちゃんの整理ノートの内容で本人に直接依頼する/,
-      })
-      .click();
-    await expect(page).toHaveURL(/\/request$/);
     await expect(
-      page.getByLabel("チャットから引き継いだ相談メモ（編集・削除できます）"),
-    ).toBeVisible();
+      page.getByRole("button", {
+        name: /相談役たっちゃんの整理ノートの内容で本人に直接相談する/,
+      }),
+    ).toHaveCount(0);
 
+    await page.goto("/request");
+    await page.getByLabel(/ご依頼の種別/).selectOption("life_talk");
     await page
       .getByLabel(/相談・依頼内容/)
       .fill("もう消えたい気持ちがあり休職も考えています");

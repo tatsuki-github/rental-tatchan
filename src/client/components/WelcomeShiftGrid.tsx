@@ -16,7 +16,7 @@ interface WelcomeShiftGridProps {
   readonly roles: readonly ShiftRole[];
   readonly onSelectRole: (roleId: ShiftRoleId, title: string) => void;
   readonly onOpenGuide?: (trigger: HTMLButtonElement) => void;
-  readonly onOpenDirectRequest?: () => void;
+  readonly onOpenDirectChat?: () => void;
   readonly onPreviewSample?: () => void;
 }
 
@@ -24,7 +24,7 @@ export function WelcomeShiftGrid({
   roles,
   onSelectRole,
   onOpenGuide,
-  onOpenDirectRequest,
+  onOpenDirectChat,
   onPreviewSample,
 }: WelcomeShiftGridProps) {
   if (roles.length === 0) {
@@ -48,7 +48,7 @@ export function WelcomeShiftGrid({
           <p className="max-w-[65ch] text-sm leading-relaxed text-slate-600">
             役割を選ぶと、タップ中心で整理できます。長い入力はほとんど要りません。
           </p>
-          {(onOpenGuide || onOpenDirectRequest || onPreviewSample) && (
+          {(onOpenGuide || onPreviewSample) && (
             <div className="flex flex-wrap gap-2">
               {onPreviewSample && (
                 <button
@@ -68,16 +68,6 @@ export function WelcomeShiftGrid({
                 >
                   <BookOpenIcon className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
                   <span>たっちゃんのトリセツを見る</span>
-                </button>
-              )}
-              {onOpenDirectRequest && (
-                <button
-                  type="button"
-                  onClick={onOpenDirectRequest}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                >
-                  <MailIcon className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                  <span>本人に直接依頼する</span>
                 </button>
               )}
             </div>
@@ -186,6 +176,29 @@ export function WelcomeShiftGrid({
           );
         })}
       </div>
+
+      {onOpenDirectChat && (
+        <button
+          type="button"
+          onClick={onOpenDirectChat}
+          className="surface-card surface-card-hover flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-left transition-colors hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-xs">
+              <MailIcon className="h-4 w-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-slate-900">
+                たっちゃん本人に直接相談（1回 ¥100）
+              </span>
+              <span className="block text-xs text-slate-600">
+                メール不要・1問1答でアプリ内に返信が届きます
+              </span>
+            </span>
+          </span>
+          <ArrowRightIcon className="h-4 w-4 shrink-0 text-emerald-700" />
+        </button>
+      )}
     </section>
   );
 }

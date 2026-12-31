@@ -277,11 +277,11 @@ export function DeliverableCardShell({
               <button
                 type="button"
                 onClick={onRequestDirect}
-                aria-label={`${title}の内容で本人に直接依頼する`}
+                aria-label={`${title}の内容で本人に直接相談する（1回 ¥100）`}
                 className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
               >
                 <MailIcon className="h-3.5 w-3.5 shrink-0" />
-                <span>本人に依頼</span>
+                <span>本人に相談（¥100）</span>
               </button>
             )}
 

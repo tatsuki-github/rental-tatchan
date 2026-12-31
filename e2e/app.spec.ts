@@ -155,6 +155,9 @@ test.describe("rental-tatchan E2E", () => {
     await expect(
       page.getByRole("button", { name: "よければ1杯分で応援する" }),
     ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /本人に直接相談する/ }),
+    ).toHaveCount(0);
     await assertViewportContained(page);
   });
 
@@ -557,6 +560,35 @@ test.describe("rental-tatchan E2E", () => {
     expect(scrollW).toBeLessThanOrEqual(390);
 
     await page.goto("/tip/success");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      "noindex, nofollow",
+    );
+  });
+
+  test("renders /direct and /admin cleanly at 390px with noindex and 3-step selection", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/direct");
+    await expect(
+      page.getByRole("heading", { name: "たっちゃん本人に直接相談する" }),
+    ).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      "noindex, nofollow",
+    );
+    await page.getByRole("button", { name: /仕組み化・効率化/ }).click();
+    await page.getByRole("button", { name: /手順で整理/ }).click();
+    const scrollW = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(scrollW).toBeLessThanOrEqual(390);
+
+    await page.goto("/admin");
+    await expect(
+      page.getByRole("heading", { name: "直接相談 管理画面（オーナー専用）" }),
+    ).toBeVisible();
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
       "content",
       "noindex, nofollow",

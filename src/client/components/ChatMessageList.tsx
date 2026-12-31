@@ -424,7 +424,11 @@ export function ChatMessageList({
                       message.deliverable.roleId === "running-coach"
                       ? () => onExportCalendar(message)
                       : undefined,
-                    onRequestDirect
+                    onRequestDirect &&
+                      !(
+                        message.deliverable.roleId === "life-counselor" &&
+                        isHighDistressContext(message.deliverable.request)
+                      )
                       ? () => onRequestDirect(message)
                       : undefined,
                     onTrackShare
@@ -504,8 +508,8 @@ export function ChatMessageList({
                 onSelectRole={onSelectRole}
                 onPreviewSample={onPreviewSample}
                 onOpenGuide={onOpenGuide}
-                onOpenDirectRequest={
-                  onNavigate ? () => onNavigate("/request") : undefined
+                onOpenDirectChat={
+                  onNavigate ? () => onNavigate("/direct") : undefined
                 }
               />
               {onNavigate && (

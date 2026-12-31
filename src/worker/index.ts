@@ -21,6 +21,14 @@ import {
   validateDirectRequest,
 } from "../shared/direct-request.ts";
 import {
+  buildCombinedQuestionText,
+  generateTicketCode,
+  isDirectChatFlagEnabled,
+  normalizeTicketCode,
+  validateDirectTicketDraft,
+  validateDirectTicketReply,
+} from "../shared/direct-ticket.ts";
+import {
   CHUNK_ID_RE,
   type KnowledgeContextBundle,
   type KnowledgeContextProvider,
@@ -115,6 +123,7 @@ import {
   createStripeGateway,
   handleStripeWebhookEvent,
   startCheckoutSession,
+  startDirectTicketCheckoutSession,
   startPassCheckoutSession,
   startPortalSession,
   startTipCheckoutSession,
@@ -123,6 +132,15 @@ import {
   type SendEmailBindingLike,
   createCloudflareContactMailer,
 } from "./contact-mailer.ts";
+import {
+  attachStripeSessionToTicket,
+  cleanupExpiredDirectTickets,
+  createPendingDirectTicket,
+  findTicketByCodeHash,
+  listTicketsForAdmin,
+  listTicketsForGuest,
+  saveAdminReplyToTicket,
+} from "./direct-ticket-repository.ts";
 import {
   type GeminiClientOptions,
   resolveGeminiModelName,
@@ -136,10 +154,12 @@ import {
   hashIdempotencyKey,
   hashRateLimitIdentifier,
   hashSyncCode,
+  hashTicketCode,
   isValidSessionSecret,
   normalizeSyncCode,
   parseCookieHeader,
   signGuestToken,
+  timingSafeEqualStrings,
   verifySignedGuestToken,
 } from "./guest-auth.ts";
 import { createHybridRagKnowledgeProvider } from "./hybrid-rag-provider.ts";
@@ -183,6 +203,8 @@ export interface WorkerEnv {
   readonly STRIPE_PRICE_ID?: string;
   readonly BILLING_CHECKOUT_ENABLED?: string;
   readonly TIPPING_ENABLED?: string;
+  readonly DIRECT_CHAT_ENABLED?: string;
+  readonly ADMIN_SECRET?: string;
   readonly APP_ORIGIN?: string;
   readonly CONTACT_FROM_ADDRESS?: string;
   readonly CONTACT_TO_ADDRESS?: string;
@@ -197,7 +219,9 @@ const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_RATE_LIMIT_BUCKETS = 1000;
 const MAX_REQUEST_BODY_BYTES = 16 * 1024;
 const MAX_BILLING_BODY_BYTES = 2 * 1024;
+const MAX_DIRECT_TICKET_BODY_BYTES = 8 * 1024;
 const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
+const MIN_ADMIN_SECRET_LENGTH = 32;
 const MAX_CONCURRENT_GEMINI_CALLS = 8;
 const STANDARD_PRESET_CACHE_TTL_SECONDS = 3600;
 const LIFE_PRESET_CACHE_TTL_SECONDS = 1800;
@@ -258,6 +282,9 @@ const contactRateLimiter = createSlidingRateLimiter(
 );
 const syncRateLimiter = createSlidingRateLimiter(SYNC_RATE_LIMIT_MAX_REQUESTS);
 const tipRateLimiter = createSlidingRateLimiter(SYNC_RATE_LIMIT_MAX_REQUESTS);
+const directTicketRateLimiter = createSlidingRateLimiter(
+  SYNC_RATE_LIMIT_MAX_REQUESTS,
+);
 const aiCircuitBreaker = createCircuitBreaker({
   failureThreshold: 5,
   rateLimitThreshold: 2,
@@ -279,6 +306,7 @@ export function resetRateLimitStore(): void {
   contactRateLimiter.clear();
   syncRateLimiter.clear();
   tipRateLimiter.clear();
+  directTicketRateLimiter.clear();
   resetResilienceState();
 }
 
@@ -455,7 +483,7 @@ async function checkRateLimit(
   binding: RateLimitBinding | undefined,
   fallback: ReturnType<typeof createSlidingRateLimiter>,
   clientKey: string,
-  scope: "shift" | "event" | "contact" | "sync" | "tip",
+  scope: "shift" | "event" | "contact" | "sync" | "tip" | "direct",
 ): Promise<boolean> {
   if (binding) {
     try {
@@ -2443,6 +2471,434 @@ app.get("/api/stripe/tip-status", async (c) => {
   );
 });
 
+const TICKET_ID_RE = /^[a-zA-Z0-9-]{8,64}$/;
+
+function isDirectChatConfigured(env: WorkerEnv | undefined): boolean {
+  return Boolean(
+    isDirectChatFlagEnabled(env?.DIRECT_CHAT_ENABLED) &&
+      env?.DB &&
+      env?.STRIPE_SECRET_KEY?.trim() &&
+      env?.STRIPE_WEBHOOK_SECRET?.trim(),
+  );
+}
+
+async function verifyAdminAuth(
+  c: Context<{ Bindings: WorkerEnv }>,
+): Promise<Response | null> {
+  const adminSecret = c.env?.ADMIN_SECRET?.trim();
+  if (!adminSecret || adminSecret.length < MIN_ADMIN_SECRET_LENGTH) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: "管理機能は現在設定されていません。",
+        },
+      },
+      503,
+    );
+  }
+  const authHeader = c.req.header("authorization")?.trim() ?? "";
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+  const supplied = match?.[1]?.trim() ?? "";
+  if (!supplied || !(await timingSafeEqualStrings(supplied, adminSecret))) {
+    return c.json(
+      {
+        error: {
+          code: "UNAUTHORIZED",
+          message: "認証に失敗しました。",
+        },
+      },
+      401,
+    );
+  }
+  return null;
+}
+
+app.get("/api/direct-tickets/config", (c) => {
+  c.header("Cache-Control", "private, no-store");
+  return c.json({ enabled: isDirectChatConfigured(c.env) }, 200);
+});
+
+app.post("/api/direct-tickets/checkout", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
+  if (!isDirectChatConfigured(c.env)) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message:
+            "本人に直接相談（¥100）は現在準備中です。無料チャットはそのままお使いいただけます。",
+        },
+      },
+      503,
+    );
+  }
+
+  if (
+    !(await checkRateLimit(
+      c.env?.SYNC_RATE_LIMITER,
+      directTicketRateLimiter,
+      `direct-checkout:${getClientKey(c)}`,
+      "direct",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "操作が集中しています。少し時間をおいてお試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(
+    c,
+    MAX_DIRECT_TICKET_BODY_BYTES,
+  );
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code:
+            bodyResult.reason === "payload_too_large"
+              ? "PAYLOAD_TOO_LARGE"
+              : "INVALID_JSON",
+          message: "リクエストの形式が正しくありません。",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = JSON.parse(bodyResult.text);
+  } catch {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "JSON形式が正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  const validated = validateDirectTicketDraft(rawBody);
+  if (!validated.ok) {
+    return c.json(
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: validated.errors[0] ?? "入力内容を確認してください。",
+          details: validated.errors,
+        },
+      },
+      400,
+    );
+  }
+
+  const db = c.env.DB as D1DatabaseLike;
+  const secretKey = (c.env.STRIPE_SECRET_KEY as string).trim();
+
+  try {
+    const guest = isValidSessionSecret(c.env?.SESSION_SECRET)
+      ? await resolveOrCreateGuestSession(c)
+      : null;
+    const ticketId = crypto.randomUUID();
+    const ticketCode = generateTicketCode();
+    const ticketCodeHash = await hashTicketCode(ticketCode);
+    const questionText = buildCombinedQuestionText(validated.data);
+
+    await createPendingDirectTicket(db, {
+      id: ticketId,
+      ticketCodeHash,
+      guestId: guest?.guestId ?? null,
+      topic: validated.data.topic,
+      replyStyle: validated.data.replyStyle,
+      questionText,
+    });
+
+    const stripe = createStripeClient(secretKey);
+    const checkout = await startDirectTicketCheckoutSession({
+      store: createD1BillingStore(db),
+      gateway: createStripeGateway(stripe),
+      guestId: guest?.guestId ?? null,
+      ticketId,
+      appOrigin: resolveAllowedAppOrigin(c.env, c.req.url),
+    });
+
+    if (checkout.sessionId) {
+      await attachStripeSessionToTicket(db, ticketId, checkout.sessionId);
+    }
+    if (guest?.setCookieHeader) {
+      c.header("Set-Cookie", guest.setCookieHeader);
+    }
+    return c.json({ url: checkout.url, ticketCode }, 200);
+  } catch (err: unknown) {
+    if (err instanceof BillingError) {
+      return c.json(
+        { error: { code: err.code, message: err.userMessage } },
+        err.status,
+      );
+    }
+    console.error(
+      JSON.stringify({
+        event: "direct_ticket_checkout_failed",
+        errorName: err instanceof Error ? err.name : "UnknownError",
+      }),
+    );
+    return c.json(
+      {
+        error: {
+          code: "EXTERNAL_ERROR",
+          message: "決済画面の準備に失敗しました。時間をおいてお試しください。",
+        },
+      },
+      502,
+    );
+  }
+});
+
+app.get("/api/direct-tickets/mine", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  if (!c.env?.DB) {
+    return c.json({ tickets: [] }, 200);
+  }
+  const guestId = await resolveGuestIdReadOnly(c);
+  if (!guestId) {
+    return c.json({ tickets: [] }, 200);
+  }
+  const tickets = await listTicketsForGuest(c.env.DB, guestId);
+  return c.json({ tickets }, 200);
+});
+
+app.post("/api/direct-tickets/lookup", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
+  if (!c.env?.DB) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: "確認コードの照会は現在利用できません。",
+        },
+      },
+      503,
+    );
+  }
+
+  if (
+    !(await checkRateLimit(
+      c.env?.SYNC_RATE_LIMITER,
+      directTicketRateLimiter,
+      `direct-lookup:${getClientKey(c)}`,
+      "direct",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message:
+            "確認回数が上限に達しました。少し時間をおいてお試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(c, MAX_BILLING_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "リクエストの形式が正しくありません。",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = JSON.parse(bodyResult.text);
+  } catch {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "JSON形式が正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  const rawCode =
+    rawBody &&
+    typeof rawBody === "object" &&
+    "ticketCode" in rawBody &&
+    typeof (rawBody as { ticketCode?: unknown }).ticketCode === "string"
+      ? (rawBody as { ticketCode: string }).ticketCode
+      : "";
+  const normalized = normalizeTicketCode(rawCode);
+  if (!normalized) {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_CODE",
+          message: "確認コードは DT-XXXX-XXXX の形式で入力してください。",
+        },
+      },
+      400,
+    );
+  }
+
+  const ticket = await findTicketByCodeHash(
+    c.env.DB,
+    await hashTicketCode(normalized),
+  );
+  if (!ticket) {
+    return c.json(
+      {
+        error: {
+          code: "NOT_FOUND",
+          message:
+            "該当する相談が見つかりませんでした（作成から30日で自動削除されます）。",
+        },
+      },
+      404,
+    );
+  }
+
+  return c.json({ ticket }, 200);
+});
+
+app.get("/api/admin/direct-tickets", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const authError = await verifyAdminAuth(c);
+  if (authError !== null) {
+    return authError;
+  }
+  if (!c.env?.DB) {
+    return c.json({ tickets: [] }, 200);
+  }
+  const tickets = await listTicketsForAdmin(c.env.DB);
+  return c.json({ tickets }, 200);
+});
+
+app.post("/api/admin/direct-tickets/:id/reply", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+  const authError = await verifyAdminAuth(c);
+  if (authError !== null) {
+    return authError;
+  }
+  if (!c.env?.DB) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: "データベースが設定されていません。",
+        },
+      },
+      503,
+    );
+  }
+
+  const ticketId = c.req.param("id")?.trim() ?? "";
+  if (!TICKET_ID_RE.test(ticketId)) {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_ID",
+          message: "相談IDの形式が正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(
+    c,
+    MAX_DIRECT_TICKET_BODY_BYTES,
+  );
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "リクエストの形式が正しくありません。",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = JSON.parse(bodyResult.text);
+  } catch {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "JSON形式が正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  const validated = validateDirectTicketReply(rawBody);
+  if (!validated.ok) {
+    return c.json(
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: validated.errors[0] ?? "返信内容を確認してください。",
+          details: validated.errors,
+        },
+      },
+      400,
+    );
+  }
+
+  const updated = await saveAdminReplyToTicket(c.env.DB, {
+    ticketId,
+    replyText: validated.replyText,
+  });
+  if (!updated) {
+    return c.json(
+      {
+        error: {
+          code: "NOT_FOUND",
+          message: "返信可能な相談が見つかりませんでした。",
+        },
+      },
+      404,
+    );
+  }
+  return c.json({ ticket: updated }, 200);
+});
+
 app.post("/api/stripe/webhook", async (c) => {
   // Server-to-server Stripe webhook: intentionally bypass Origin/Sec-Fetch-Site check and verify HMAC signature.
   const secretKey = c.env?.STRIPE_SECRET_KEY?.trim();
@@ -2745,12 +3201,16 @@ export async function handleScheduled(
   if (!db) {
     return;
   }
-  const task = cleanupExpiredOperationalRows(db)
-    .then((counts) => {
+  const task = Promise.all([
+    cleanupExpiredOperationalRows(db),
+    cleanupExpiredDirectTickets(db),
+  ])
+    .then(([counts, directTicketsDeleted]) => {
       console.info(
         JSON.stringify({
           event: "scheduled_cleanup_completed",
           ...counts,
+          directTicketsDeleted,
         }),
       );
     })

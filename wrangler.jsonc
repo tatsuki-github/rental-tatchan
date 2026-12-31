@@ -103,6 +103,7 @@
   "vars": {
     "BILLING_CHECKOUT_ENABLED": "true",
     "TIPPING_ENABLED": "true",
+    "DIRECT_CHAT_ENABLED": "false",
     "APP_ORIGIN": "https://rental.tatchan.app",
     "CONTACT_FROM_ADDRESS": "noreply@tatchan.app"
   },

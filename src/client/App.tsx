@@ -18,11 +18,12 @@ import {
   isAiUsageSummary,
   isSubscriptionSummaryDto,
 } from "../shared/billing.ts";
+import type { DirectRequestPrefill } from "../shared/direct-request.ts";
 import {
-  type DirectRequestPrefill,
-  MAX_DIRECT_REQUEST_SUMMARY_LENGTH,
-  roleIdToRequestKind,
-} from "../shared/direct-request.ts";
+  type DirectTicketPrefill,
+  MAX_TICKET_SUMMARY_LENGTH,
+  roleIdToTicketTopic,
+} from "../shared/direct-ticket.ts";
 import {
   type AppliedPrinciple,
   isAppliedPrincipleArray,
@@ -101,9 +102,19 @@ import {
 import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
 import { TatchanAvatar } from "./components/TatchanAvatar.tsx";
 
+const AdminTicketsView = lazy(() =>
+  import("./components/AdminTicketsView.tsx").then((m) => ({
+    default: m.AdminTicketsView,
+  })),
+);
 const CheckoutSuccessView = lazy(() =>
   import("./components/CheckoutSuccessView.tsx").then((m) => ({
     default: m.CheckoutSuccessView,
+  })),
+);
+const DirectChatView = lazy(() =>
+  import("./components/DirectChatView.tsx").then((m) => ({
+    default: m.DirectChatView,
   })),
 );
 const DirectRequestView = lazy(() =>
@@ -401,6 +412,8 @@ export function App({
   );
   const [requestPrefill, setRequestPrefill] =
     useState<DirectRequestPrefill | null>(null);
+  const [directTicketPrefill, setDirectTicketPrefill] =
+    useState<DirectTicketPrefill | null>(null);
   const [tipRoleId, setTipRoleId] = useState<ShiftRoleId | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionSummaryDto>(
     DEFAULT_SUBSCRIPTION_SUMMARY,
@@ -528,6 +541,9 @@ export function App({
     setIsGuideOpen(false);
     if (route !== "/request") {
       setRequestPrefill(null);
+    }
+    if (route !== "/direct") {
+      setDirectTicketPrefill(null);
     }
     if (route !== "/tip") {
       setTipRoleId(null);
@@ -685,6 +701,9 @@ export function App({
       if (nextRoute !== "/request") {
         setRequestPrefill(null);
       }
+      if (nextRoute !== "/direct") {
+        setDirectTicketPrefill(null);
+      }
       setCurrentRoute(nextRoute);
     };
     window.addEventListener("popstate", handlePopState);
@@ -704,14 +723,14 @@ export function App({
     message: DeliverableChatMessage,
   ) => {
     const summaryText = Array.from(formatDeliverableAsText(message.deliverable))
-      .slice(0, MAX_DIRECT_REQUEST_SUMMARY_LENGTH)
+      .slice(0, MAX_TICKET_SUMMARY_LENGTH)
       .join("");
-    setRequestPrefill({
+    setDirectTicketPrefill({
       roleId: message.deliverable.roleId,
-      kind: roleIdToRequestKind(message.deliverable.roleId),
+      topic: roleIdToTicketTopic(message.deliverable.roleId),
       summary: summaryText,
     });
-    navigateTo("/request");
+    navigateTo("/direct");
   };
 
   const handleExportCalendar = (message: DeliverableChatMessage) => {
@@ -1500,6 +1519,14 @@ export function App({
             />
           ) : currentRoute === "/tip/success" ? (
             <TipSuccessView onNavigate={navigateTo} />
+          ) : currentRoute === "/direct" ? (
+            <DirectChatView
+              prefill={directTicketPrefill}
+              onClearPrefill={() => setDirectTicketPrefill(null)}
+              onNavigate={navigateTo}
+            />
+          ) : currentRoute === "/admin" ? (
+            <AdminTicketsView onNavigate={navigateTo} />
           ) : currentRoute === "/request" ? (
             <DirectRequestView
               prefill={requestPrefill}

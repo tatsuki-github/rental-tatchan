@@ -10,6 +10,12 @@ import {
   normalizeStripeSubscriptionStatus,
   sanitizeReturnPath,
 } from "../shared/billing.ts";
+import {
+  DIRECT_TICKET_PRICE_JPY,
+  DIRECT_TICKET_PRODUCT_NAME,
+  DIRECT_TICKET_SUBMIT_MESSAGE,
+  DIRECT_TICKET_TOS_MESSAGE,
+} from "../shared/direct-ticket.ts";
 import { isOneOf } from "../shared/shift-common.ts";
 import type { ShiftRoleId } from "../shared/shifts.ts";
 import { VALID_ROLE_IDS } from "../shared/telemetry.ts";
@@ -34,6 +40,7 @@ import {
   saveStripeCustomer,
   upsertSubscriptionAndSyncPlanTier,
 } from "./billing-repository.ts";
+import { markDirectTicketPaid } from "./direct-ticket-repository.ts";
 import type { OpsAlertPayload } from "./ops-alerts.ts";
 import {
   extractSubscriptionPeriodEndIso,
@@ -74,6 +81,16 @@ export interface BillingStripeGateway {
     readonly successUrl: string;
     readonly cancelUrl: string;
   }): Promise<string | null>;
+  createDirectTicketCheckoutSession?(params: {
+    readonly customerId?: string | null;
+    readonly guestId: string | null;
+    readonly ticketId: string;
+    readonly successUrl: string;
+    readonly cancelUrl: string;
+  }): Promise<{
+    readonly url: string | null;
+    readonly sessionId: string | null;
+  }>;
   createPortalSession(params: {
     readonly customerId: string;
     readonly returnUrl: string;
@@ -116,6 +133,11 @@ export interface BillingStore {
     readonly amountJpy: number;
     readonly createdAt?: string;
   }): Promise<{ readonly inserted: boolean; readonly expiresAt: string }>;
+  markDirectTicketPaid?(params: {
+    readonly ticketId: string;
+    readonly stripeSessionId: string;
+    readonly paidAtIso?: string;
+  }): Promise<boolean>;
 }
 
 export class BillingError extends Error {
@@ -293,6 +315,53 @@ export function createStripeGateway(stripe: Stripe): BillingStripeGateway {
       });
       return session.url;
     },
+    async createDirectTicketCheckoutSession(params): Promise<{
+      readonly url: string | null;
+      readonly sessionId: string | null;
+    }> {
+      const session = await stripe.checkout.sessions.create({
+        ...(params.customerId ? { customer: params.customerId } : {}),
+        ...(params.guestId ? { client_reference_id: params.guestId } : {}),
+        mode: "payment",
+        submit_type: "pay",
+        managed_payments: { enabled: false },
+        line_items: [
+          {
+            price_data: {
+              currency: "jpy",
+              unit_amount: DIRECT_TICKET_PRICE_JPY,
+              product_data: {
+                name: DIRECT_TICKET_PRODUCT_NAME,
+              },
+            },
+            quantity: 1,
+          },
+        ],
+        success_url: params.successUrl,
+        cancel_url: params.cancelUrl,
+        locale: "ja",
+        allow_promotion_codes: false,
+        billing_address_collection: "auto",
+        consent_collection: {
+          terms_of_service: "required",
+        },
+        custom_text: {
+          submit: {
+            message: DIRECT_TICKET_SUBMIT_MESSAGE,
+          },
+          terms_of_service_acceptance: {
+            message: DIRECT_TICKET_TOS_MESSAGE,
+          },
+        },
+        metadata: {
+          source: "rental-tatchan",
+          payment_kind: "direct_ticket",
+          ticket_id: params.ticketId,
+          ...(params.guestId ? { guest_id: params.guestId } : {}),
+        },
+      });
+      return { url: session.url, sessionId: session.id };
+    },
     async createPortalSession(params): Promise<string> {
       const portal = await stripe.billingPortal.sessions.create({
         customer: params.customerId,
@@ -327,7 +396,42 @@ export function createD1BillingStore(db: D1DatabaseLike): BillingStore {
     recordCompletedTipEvent: (params) => recordCompletedTipEvent(db, params),
     recordPlusPassAndSyncPlanTier: (params) =>
       recordPlusPassAndSyncPlanTier(db, params),
+    markDirectTicketPaid: (params) => markDirectTicketPaid(db, params),
   };
+}
+
+export async function startDirectTicketCheckoutSession(params: {
+  readonly store: BillingStore;
+  readonly gateway: BillingStripeGateway;
+  readonly guestId: string | null;
+  readonly ticketId: string;
+  readonly appOrigin: string;
+}): Promise<{ readonly url: string; readonly sessionId: string | null }> {
+  if (typeof params.gateway.createDirectTicketCheckoutSession !== "function") {
+    throw new BillingError({
+      status: 502,
+      code: "EXTERNAL_ERROR",
+      userMessage: "決済画面の準備に失敗しました。時間をおいてお試しください。",
+    });
+  }
+  const customerId = params.guestId
+    ? await params.store.getStripeCustomerIdByGuestId(params.guestId)
+    : null;
+  const result = await params.gateway.createDirectTicketCheckoutSession({
+    customerId,
+    guestId: params.guestId,
+    ticketId: params.ticketId,
+    successUrl: `${params.appOrigin}/direct?session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: `${params.appOrigin}/direct`,
+  });
+  if (!result.url) {
+    throw new BillingError({
+      status: 502,
+      code: "EXTERNAL_ERROR",
+      userMessage: "決済画面の準備に失敗しました。時間をおいてお試しください。",
+    });
+  }
+  return { url: result.url, sessionId: result.sessionId };
 }
 
 export async function startPassCheckoutSession(params: {
@@ -551,6 +655,67 @@ export async function handleStripeWebhookEvent(params: {
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
+        if (
+          session.mode === "payment" &&
+          session.metadata?.payment_kind === "direct_ticket"
+        ) {
+          if (session.payment_status !== "paid") {
+            return { handled: true, duplicate: false, eventType: event.type };
+          }
+          const currency =
+            typeof session.currency === "string"
+              ? session.currency.toLowerCase()
+              : "";
+          if (
+            currency !== "jpy" ||
+            session.amount_total !== DIRECT_TICKET_PRICE_JPY
+          ) {
+            console.warn(
+              JSON.stringify({
+                event: "stripe_direct_ticket_invalid_amount",
+                eventType: event.type,
+              }),
+            );
+            return { handled: true, duplicate: false, eventType: event.type };
+          }
+          const ticketId =
+            typeof session.metadata?.ticket_id === "string"
+              ? session.metadata.ticket_id.trim()
+              : "";
+          if (
+            ticketId.length > 0 &&
+            typeof store.markDirectTicketPaid === "function"
+          ) {
+            const paid = await store.markDirectTicketPaid({
+              ticketId,
+              stripeSessionId: session.id,
+              paidAtIso:
+                typeof event.created === "number" &&
+                Number.isFinite(event.created)
+                  ? new Date(event.created * 1000).toISOString()
+                  : new Date().toISOString(),
+            });
+            console.info(
+              JSON.stringify({
+                event: "stripe_direct_ticket_paid",
+                amountJpy: session.amount_total,
+                updated: paid,
+              }),
+            );
+            if (paid && onOpsAlert) {
+              try {
+                await onOpsAlert({
+                  kind: "stripe_direct_ticket_paid",
+                  status: "active",
+                  amountJpy: session.amount_total,
+                });
+              } catch {
+                // Best-effort ops alert must never break Stripe webhook acknowledgement.
+              }
+            }
+          }
+          return { handled: true, duplicate: false, eventType: event.type };
+        }
         if (
           session.mode === "payment" &&
           session.metadata?.payment_kind === "pass_30d"

@@ -10,7 +10,8 @@ export type OpsAlertKind =
   | "stripe_subscription_deleted"
   | "stripe_invoice_payment_failed"
   | "stripe_tip_completed"
-  | "stripe_pass_completed";
+  | "stripe_pass_completed"
+  | "stripe_direct_ticket_paid";
 
 export interface OpsAlertPayload {
   readonly kind: OpsAlertKind;
@@ -49,6 +50,11 @@ const ALERT_COPY: Readonly<
     label: "30日パス（買い切り）購入",
     summary:
       "Plus 30日パス（自動更新なし）の決済 Webhook を受信し、有効期限を D1（plus_passes）へ反映しました。",
+  },
+  stripe_direct_ticket_paid: {
+    label: "本人に直接相談（¥100）受付",
+    summary:
+      "直接相談チケット（1問1答・¥100）の決済 Webhook を受信しました。管理画面（https://rental.tatchan.app/admin）から内容を確認・返信してください。",
   },
 };
 
