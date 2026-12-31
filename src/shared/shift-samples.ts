@@ -1,4 +1,8 @@
 import {
+  type AutomationCategoryId,
+  findAutomationCategoryById,
+} from "./automation-categories.ts";
+import {
   DEFAULT_AUTOMATION_ENGINEER_REQUEST,
   buildRuleBasedAutomationBlueprint,
 } from "./automation-engineer.ts";
@@ -19,6 +23,43 @@ import {
 } from "./whyly-tutor.ts";
 
 const SAMPLE_TIMESTAMP = "2026-12-29T00:00:00.000Z";
+
+/**
+ * Builds a deterministic, zero-API-call sample deliverable for a specific automation category.
+ */
+export function buildSampleForCategory(
+  categoryId: AutomationCategoryId = "blueprint",
+): ChatDeliverable {
+  const category = findAutomationCategoryById(categoryId);
+  const request = {
+    ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+    domain: category?.defaultDomain ?? "dev_mcp",
+    intent: category?.id ?? "blueprint",
+    painPoint:
+      category?.samplePain ?? DEFAULT_AUTOMATION_ENGINEER_REQUEST.painPoint,
+  };
+  return {
+    roleId: "automation-engineer",
+    isSample: true,
+    request,
+    response: {
+      blueprint: buildRuleBasedAutomationBlueprint(request),
+      mode: "rule_based",
+      generatedAt: SAMPLE_TIMESTAMP,
+      appliedPrinciples: deriveAppliedPrinciplesForQuery(
+        "automation-engineer",
+        [
+          request.domain,
+          request.teamScale,
+          request.currentTool,
+          request.techComfort,
+          request.budgetPolicy,
+        ],
+        2,
+      ),
+    },
+  };
+}
 
 /**
  * Builds a deterministic, zero-API-call sample deliverable so newcomers can

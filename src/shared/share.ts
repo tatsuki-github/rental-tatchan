@@ -1,3 +1,7 @@
+import {
+  type AutomationCategoryId,
+  findAutomationCategoryById,
+} from "./automation-categories.ts";
 import { SHIFT_ROLES, type ShiftRoleId, findShiftRoleById } from "./shifts.ts";
 
 const CANONICAL_APP_ORIGIN = "https://rental.tatchan.app";
@@ -8,7 +12,7 @@ const ROLE_SHARE_PITCH: Readonly<Record<ShiftRoleId, string>> = {
   "whyly-tutor":
     "「家庭教師のたっちゃん」でつまずきの「なぜ」を段階的に整理しました。タップ中心で試せます。",
   "automation-engineer":
-    "「仕組み化担当のたっちゃん」でシンプルな自動化プランを整理しました。タップ中心で相談できます。",
+    "「仕組み化担当のたっちゃん」で設計メモを作りました。4問選ぶだけでその場でコピーして使えます。",
   "life-counselor":
     "「相談役のたっちゃん」で頭の中を整理する対話を試しました。答えを押し付けずに寄り添ってくれます。",
 };
@@ -28,13 +32,37 @@ function resolveSafeOrigin(origin: string | undefined): string {
   return CANONICAL_APP_ORIGIN;
 }
 
+export function buildCategoryShareUrl(
+  categoryId: AutomationCategoryId,
+  origin?: string,
+): string {
+  const safeOrigin = resolveSafeOrigin(origin);
+  const url = new URL("/", safeOrigin);
+  url.searchParams.set("category", categoryId);
+  return url.toString();
+}
+
+export function buildCategoryShareText(
+  categoryId: AutomationCategoryId,
+): string {
+  const meta = findAutomationCategoryById(categoryId);
+  const body =
+    meta?.shareText ??
+    "作る前のモヤモヤを4問で「使える設計メモ」に整理しました。";
+  return `${body} #レンタルたっちゃん`;
+}
+
 /**
- * Public-safe deep link to the shift; never embeds consultation inputs or private notes.
+ * Public-safe deep link to the shift or category; never embeds consultation inputs or private notes.
  */
 export function buildShiftShareUrl(
   roleId: ShiftRoleId,
   origin?: string,
+  categoryId?: AutomationCategoryId | null,
 ): string {
+  if (roleId === "automation-engineer" && categoryId) {
+    return buildCategoryShareUrl(categoryId, origin);
+  }
   const safeOrigin = resolveSafeOrigin(origin);
   const url = new URL("/", safeOrigin);
   url.searchParams.set("role", roleId);
@@ -44,7 +72,13 @@ export function buildShiftShareUrl(
 /**
  * Public-safe share copy intentionally excludes user answers, notes, and distress context.
  */
-export function buildShiftShareText(roleId: ShiftRoleId): string {
+export function buildShiftShareText(
+  roleId: ShiftRoleId,
+  categoryId?: AutomationCategoryId | null,
+): string {
+  if (roleId === "automation-engineer" && categoryId) {
+    return buildCategoryShareText(categoryId);
+  }
   const role = findShiftRoleById(SHIFT_ROLES, roleId);
   const fallback = role
     ? `「${role.title}」で壁打ちしました。タップ中心で試せます。`
@@ -52,10 +86,14 @@ export function buildShiftShareText(roleId: ShiftRoleId): string {
   return `${Object.hasOwn(ROLE_SHARE_PITCH, roleId) ? ROLE_SHARE_PITCH[roleId] : fallback} #レンタルたっちゃん`;
 }
 
-export function buildXShareUrl(roleId: ShiftRoleId, origin?: string): string {
-  const shareUrl = buildShiftShareUrl(roleId, origin);
+export function buildXShareUrl(
+  roleId: ShiftRoleId,
+  origin?: string,
+  categoryId?: AutomationCategoryId | null,
+): string {
+  const shareUrl = buildShiftShareUrl(roleId, origin, categoryId);
   const params = new URLSearchParams({
-    text: buildShiftShareText(roleId),
+    text: buildShiftShareText(roleId, categoryId),
     url: shareUrl,
   });
   return `https://x.com/intent/tweet?${params.toString()}`;
@@ -64,10 +102,11 @@ export function buildXShareUrl(roleId: ShiftRoleId, origin?: string): string {
 export function buildLineShareUrl(
   roleId: ShiftRoleId,
   origin?: string,
+  categoryId?: AutomationCategoryId | null,
 ): string {
-  const shareUrl = buildShiftShareUrl(roleId, origin);
+  const shareUrl = buildShiftShareUrl(roleId, origin, categoryId);
   const params = new URLSearchParams({
-    text: `${buildShiftShareText(roleId)}\n${shareUrl}`,
+    text: `${buildShiftShareText(roleId, categoryId)}\n${shareUrl}`,
   });
   return `https://line.me/R/share?${params.toString()}`;
 }

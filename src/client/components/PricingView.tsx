@@ -17,7 +17,6 @@ import {
   CheckIcon,
   CopyIcon,
   CreditCardIcon,
-  MailIcon,
 } from "./Icons.tsx";
 
 interface PricingViewProps {
@@ -406,27 +405,6 @@ export function PricingView({
             </div>
           </section>
         </div>
-
-        <section className="surface-card rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
-                AI ではなく、たっちゃん本人に直接依頼する
-              </h3>
-              <p className="mt-1 text-xs leading-relaxed text-slate-700 sm:text-sm">
-                練習メニュー添削・家庭教師相談・業務自動化スポット設計などは、まずメールでお気軽にご相談ください（送信時点では課金されません）。
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate("/request")}
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-emerald-300 bg-white px-4 py-2 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 sm:text-sm"
-            >
-              <MailIcon className="h-4 w-4" />
-              <span>直接依頼フォームへ</span>
-            </button>
-          </div>
-        </section>
 
         <section className="surface-card rounded-2xl border border-slate-200 bg-white p-5">
           <h3 className="text-sm font-bold text-slate-900">

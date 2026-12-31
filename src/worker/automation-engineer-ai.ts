@@ -3,6 +3,7 @@ import {
   AUTOMATION_COMFORT_LABELS,
   AUTOMATION_DOMAIN_LABELS,
   AUTOMATION_FREQUENCY_LABELS,
+  AUTOMATION_INTENT_LABELS,
   AUTOMATION_RISK_LABELS,
   AUTOMATION_SCALE_LABELS,
   AUTOMATION_TOOL_LABELS,
@@ -51,6 +52,9 @@ function buildAutomationUserPrompt(
   return [
     ...(contextSection ? [contextSection, ""] : []),
     "相談者の条件:",
+    ...(input.intent
+      ? [`- ほしい成果物タイプ: ${AUTOMATION_INTENT_LABELS[input.intent]}`]
+      : []),
     `- 課題ジャンル: ${AUTOMATION_DOMAIN_LABELS[input.domain]}`,
     `- チーム規模: ${AUTOMATION_SCALE_LABELS[input.teamScale]}`,
     `- 今のやり方: ${AUTOMATION_TOOL_LABELS[input.currentTool]}`,

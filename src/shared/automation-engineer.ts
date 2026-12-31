@@ -35,8 +35,27 @@ export type DataRiskLevel =
   | "internal_only"
   | "public_ok";
 
+export type AutomationIntent = "blueprint" | "prompt" | "workflow" | "idea";
+
+const VALID_AUTOMATION_INTENTS: readonly AutomationIntent[] = [
+  "blueprint",
+  "prompt",
+  "workflow",
+  "idea",
+];
+
+export const AUTOMATION_INTENT_LABELS: Readonly<
+  Record<AutomationIntent, string>
+> = {
+  blueprint: "設計図を作る",
+  prompt: "プロンプトを作る",
+  workflow: "ラクする手順を調べる",
+  idea: "アイデアを整理する",
+};
+
 export interface AutomationEngineerRequest {
   readonly domain: AutomationDomain;
+  readonly intent?: AutomationIntent;
   readonly teamScale: TeamScale;
   readonly currentTool: CurrentTool;
   readonly painPoint: string;
@@ -299,6 +318,15 @@ export function validateAutomationEngineerRequest(
     }
   }
 
+  let intent: AutomationIntent | undefined;
+  if (raw.intent !== undefined) {
+    if (!isOneOf(raw.intent, VALID_AUTOMATION_INTENTS)) {
+      errors.push("カテゴリを正しく選択してください。");
+    } else {
+      intent = raw.intent;
+    }
+  }
+
   let note = "";
   if (raw.note !== undefined) {
     if (typeof raw.note !== "string") {
@@ -321,6 +349,7 @@ export function validateAutomationEngineerRequest(
     ok: true,
     data: {
       domain: raw.domain as AutomationDomain,
+      ...(intent !== undefined ? { intent } : {}),
       teamScale: raw.teamScale as TeamScale,
       currentTool: raw.currentTool as CurrentTool,
       painPoint,
@@ -883,10 +912,171 @@ function buildDomainBlueprintTemplate(
   }
 }
 
+function buildIntentTemplateOverride(
+  input: AutomationEngineerRequest,
+): DomainBlueprintTemplate | null {
+  const pain = resolvePainSnippet(input.painPoint);
+  const scaleTag = getScaleLabel(input.teamScale);
+  const budgetTag = getBudgetNote(input.budgetPolicy);
+
+  switch (input.intent) {
+    case "blueprint":
+      return {
+        headline: () =>
+          `「${pain}」は最小1機能に絞り、固定費を抑えた土台から設計する（${scaleTag}・${budgetTag}）`,
+        stack: () => [
+          {
+            tool:
+              input.techComfort === "no_code"
+                ? "Googleフォーム / Notion / スプレッドシート"
+                : "静的HTML / Vite + Cloudflare Pages（無料枠）",
+            role: "まずは公開・運用できる一番軽い土台",
+          },
+          {
+            tool: "1ページ構成メモ（目的・入力・出力・やらないこと）",
+            role: "作りながら機能が増えすぎるのを防ぐ設計図",
+          },
+          {
+            tool: "AIに貼って細部を詰めるレビュー用プロンプト",
+            role: "作る前に抜け漏れや無駄な複雑さをチェックする補助",
+          },
+        ],
+        roadmap: () => [
+          {
+            phase: "Step 1",
+            title: "「今回は作らないこと」を3つ決める",
+            action: `「${pain}」の要素を書き出し、ログイン・決済・管理画面など最初は不要なものを削って1機能に絞ります。`,
+            estimate: "約15分",
+          },
+          {
+            phase: "Step 2",
+            title: "画面とデータの流れを3行にする",
+            action:
+              "「誰が見る/入れる → 何が起きる → 何が残る」の3行メモに落とし、必要な道具を2つ以内に決めます。",
+            estimate: "約30分",
+          },
+          {
+            phase: "Step 3",
+            title: "AIや紙で最小版を試してズレを直す",
+            action:
+              "最初から完璧に作り込まず、ダミー内容で1回通してみて分かりにくい箇所だけ削ります。",
+            estimate: "約20分",
+          },
+        ],
+        keepManual: () =>
+          "個人情報・決済・法的表示・公開可否の最終判断はAI任せにせず、必ず人が確認します。",
+        firstStep: () =>
+          "今日15分で、「①誰向け ②1つだけのゴール ③今回は作らないこと3つ」を箇条書きにしてみましょう。",
+        starterPrompt: () =>
+          `作りたいもの: ${pain}\n対象: ${AUTOMATION_SCALE_LABELS[input.teamScale]} / 技術スタイル: ${AUTOMATION_COMFORT_LABELS[input.techComfort]} / 予算: ${AUTOMATION_BUDGET_LABELS[input.budgetPolicy]}\n\n直接コードを書く前に、(1) 最小1機能（MVP）の範囲、(2) 今回は作らないこと3つ、(3) 最小の画面/データ流れ（3行）、(4) 無料枠で使える道具候補を設計メモとして整理してください。`,
+      };
+
+    case "prompt":
+      return {
+        headline: () =>
+          `「${pain}」が毎回ブレないよう、役割・制約・出力型を固定した完成プロンプトにする（${budgetTag}）`,
+        stack: () => [
+          {
+            tool: "固定テンプレート（目的 / 前提 / 禁止事項 / 出力形式）",
+            role: "毎回ゼロから説明し直す手間と出力ブレをなくす枠組み",
+          },
+          {
+            tool: "スニペット保存（メモ帳・辞書登録・Notion等）",
+            role: "1タップで呼び出して使えるようにする置き場所",
+          },
+          {
+            tool: "出力後30秒チェック（事実・数字・口調・個人情報）",
+            role: "AIのもっともらしい誤りをそのまま出さない最後の関門",
+          },
+        ],
+        roadmap: () => [
+          {
+            phase: "Step 1",
+            title: "下の完成プロンプトをそのまま1回試す",
+            action: `「${pain}」に合わせて、下の【入力】欄に実際のメモを貼って出力を見ます。`,
+            estimate: "約5分",
+          },
+          {
+            phase: "Step 2",
+            title: "ズレた点だけ「禁止事項」に1行足す",
+            action:
+              "長すぎる・硬すぎる・勝手な推測が混ざるなど、気になった点を1行だけ制約として追記します。",
+            estimate: "約10分",
+          },
+          {
+            phase: "Step 3",
+            title: "よく使う形でピン留めして使い回す",
+            action:
+              "納得できる出力が出た版を1か所に保存し、次回からは【入力】だけを差し替えて使います。",
+            estimate: "約5分",
+          },
+        ],
+        keepManual: () =>
+          "固有名詞・日付・数字・出典の事実確認、および個人情報・機密データが含まれていないかのチェックは必ず人が行います。",
+        firstStep: () =>
+          "今日5分で、下の「そのまま試せる依頼メモ」をコピーして、直近の箇条書きを1件入れて試してみましょう。",
+        starterPrompt: () =>
+          `# 役割\nあなたは、専門用語を使わず要点を簡潔にまとめる実務アシスタントです。\n\n# 目的\n${pain}\n\n# 制約\n- 推測で事実・数字・固有名詞を補わない（不明な点は「要確認」と書く）\n- 結論を先に書き、箇条書きで短く整理する\n- 押し付けない落ち着いた丁寧語にする\n\n# 出力形式\n1. 要点・たたき台（そのまま使える文面）\n2. 抜け漏れ・確認すべき項目（3点以内）\n\n# 入力\n[ここに元のメモや条件を貼る]`,
+      };
+
+    case "idea":
+      return {
+        headline: () =>
+          `「${pain}」は抱え込まず、『まず削るもの／今日15分で試す1つ』に絞る（${scaleTag}）`,
+        stack: () => [
+          {
+            tool: "優先順位マトリクス（手間が減る × すぐ試せる）",
+            role: "アイデアを感覚ではなく2軸でシンプルに仕分ける基準",
+          },
+          {
+            tool: "15分プロトタイプメモ（紙1枚 / ドキュメント1枚）",
+            role: "作り始める前に需要や自分の手応えを確かめる最小実験",
+          },
+          {
+            tool: "やらないことリスト（いったん保留フォルダ）",
+            role: "良いアイデアを捨てずに今は横に置いて集中を守る置き場",
+          },
+        ],
+        roadmap: () => [
+          {
+            phase: "Step 1",
+            title: "頭の中の案を全部書き出し、3つだけ選ぶ",
+            action: `「${pain}」に関わる案を箇条書きにし、「今いちばん早く結果が分かる3つ」だけ残します。`,
+            estimate: "約10分",
+          },
+          {
+            phase: "Step 2",
+            title: "1つだけに絞り「試す基準」を1行決める",
+            action:
+              "「これが出たらOK」「合わなければ次へ」という軽い判断ラインを1行で決めます。",
+            estimate: "約10分",
+          },
+          {
+            phase: "Step 3",
+            title: "15分だけ触って、続けるか削るか決める",
+            action:
+              "完成を目指さず15分だけ試作・メモ化し、手応えがあったものだけを次の設計図へ進めます。",
+            estimate: "約15分",
+          },
+        ],
+        keepManual: () =>
+          "「自分がワクワクして続けられるか」「本当に今やる必要があるか」の価値判断はAIに決めさせず自分で選びます。",
+        firstStep: () =>
+          "今日15分で、いま気になっている案を3つだけ書き出し、「一番ラクに今日試せる1つ」に丸をつけてみましょう。",
+        starterPrompt: () =>
+          `状況: ${pain}\n規模: ${AUTOMATION_SCALE_LABELS[input.teamScale]} / 予算: ${AUTOMATION_BUDGET_LABELS[input.budgetPolicy]}\n\n以下のアイデアを、(1) 今すぐ15分で試すべき1つ、(2) いったん保留にするもの、(3) 試すときに確認すべき1つの問い、の3点に絞って整理してください。\n---\n[ここに気になっている案を箇条書き]`,
+      };
+
+    default:
+      return null;
+  }
+}
+
 export function buildRuleBasedAutomationBlueprint(
   input: AutomationEngineerRequest,
 ): AutomationBlueprint {
-  const template = buildDomainBlueprintTemplate(input);
+  const template =
+    buildIntentTemplateOverride(input) ?? buildDomainBlueprintTemplate(input);
   const recommendedStack = template.stack(input);
 
   const domainPitfall = (() => {

@@ -50,7 +50,6 @@ interface PlanDeliverableCardProps {
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
   readonly onExportCalendar?: () => void;
-  readonly onRequestDirect?: () => void;
   readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
   readonly isSample?: boolean;
@@ -63,7 +62,6 @@ export function PlanDeliverableCard({
   onCopy,
   onPrint,
   onExportCalendar,
-  onRequestDirect,
   onTrackShare,
   onOpenPricing,
   isSample = false,
@@ -77,7 +75,6 @@ export function PlanDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
-      onRequestDirect={onRequestDirect}
       onTrackShare={onTrackShare}
       isSample={isSample}
       quotaExceeded={response.quotaExceeded}

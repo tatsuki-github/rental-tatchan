@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import type { AutomationCategoryId } from "../../shared/automation-categories.ts";
 import type { AiUsageSummary } from "../../shared/billing.ts";
 import type { AppliedPrinciple } from "../../shared/knowledge-context.ts";
 import {
@@ -15,7 +16,6 @@ import {
   CheckIcon,
   CompassIcon,
   CopyIcon,
-  MailIcon,
   PrinterIcon,
   ShareIcon,
   ShiftRoleIcon,
@@ -31,6 +31,7 @@ const PRINCIPLE_KIND_LABELS: Readonly<
 
 interface DeliverableCardShellProps {
   readonly roleId: ShiftRoleId;
+  readonly categoryId?: AutomationCategoryId | null;
   readonly title: string;
   readonly mode: CoachGenerationMode;
   readonly headline: ReactNode;
@@ -39,7 +40,6 @@ interface DeliverableCardShellProps {
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
-  readonly onRequestDirect?: () => void;
   readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly showShare?: boolean;
   readonly isSample?: boolean;
@@ -53,6 +53,7 @@ interface DeliverableCardShellProps {
 
 export function DeliverableCardShell({
   roleId,
+  categoryId = null,
   title,
   mode,
   headline,
@@ -61,7 +62,6 @@ export function DeliverableCardShell({
   copyFailed = false,
   onCopy,
   onPrint,
-  onRequestDirect,
   onTrackShare,
   showShare,
   isSample = false,
@@ -85,10 +85,10 @@ export function DeliverableCardShell({
 
   const shareOrigin =
     typeof window !== "undefined" ? window.location.origin : undefined;
-  const shareUrl = buildShiftShareUrl(roleId, shareOrigin);
-  const shareText = buildShiftShareText(roleId);
-  const xShareUrl = buildXShareUrl(roleId, shareOrigin);
-  const lineShareUrl = buildLineShareUrl(roleId, shareOrigin);
+  const shareUrl = buildShiftShareUrl(roleId, shareOrigin, categoryId);
+  const shareText = buildShiftShareText(roleId, categoryId);
+  const xShareUrl = buildXShareUrl(roleId, shareOrigin, categoryId);
+  const lineShareUrl = buildLineShareUrl(roleId, shareOrigin, categoryId);
   const canNativeShare =
     typeof navigator !== "undefined" && typeof navigator.share === "function";
 
@@ -203,11 +203,7 @@ export function DeliverableCardShell({
 
         <div className="mt-2.5 break-words">{headline}</div>
 
-        {(onCopy ||
-          onPrint ||
-          onRequestDirect ||
-          shareVisible ||
-          extraActions) && (
+        {(onCopy || onPrint || shareVisible || extraActions) && (
           <div className="mt-3 flex min-w-0 max-w-full flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-2.5 print:hidden">
             {onCopy && (
               <button
@@ -270,18 +266,6 @@ export function DeliverableCardShell({
               >
                 <ShareIcon className="h-3.5 w-3.5 shrink-0" />
                 <span>共有</span>
-              </button>
-            )}
-
-            {onRequestDirect && (
-              <button
-                type="button"
-                onClick={onRequestDirect}
-                aria-label={`${title}の内容で本人に直接相談する（1回 ¥100）`}
-                className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline}`}
-              >
-                <MailIcon className="h-3.5 w-3.5 shrink-0" />
-                <span>本人に相談（¥100）</span>
               </button>
             )}
 

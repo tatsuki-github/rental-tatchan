@@ -10,7 +10,6 @@ interface TutorDeliverableCardProps {
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
-  readonly onRequestDirect?: () => void;
   readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
   readonly isSample?: boolean;
@@ -22,7 +21,6 @@ export function TutorDeliverableCard({
   copyFailed,
   onCopy,
   onPrint,
-  onRequestDirect,
   onTrackShare,
   onOpenPricing,
   isSample = false,
@@ -39,7 +37,6 @@ export function TutorDeliverableCard({
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
-      onRequestDirect={onRequestDirect}
       onTrackShare={onTrackShare}
       isSample={isSample}
       quotaExceeded={response.quotaExceeded}

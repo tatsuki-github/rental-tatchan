@@ -1,3 +1,7 @@
+import {
+  type AutomationCategoryId,
+  findAutomationCategoryById,
+} from "./automation-categories.ts";
 import { SHIFT_ROLES, type ShiftRoleId } from "./shifts.ts";
 
 export interface ShiftOgpMeta {
@@ -41,10 +45,10 @@ const SHIFT_OGP_DETAILS: Readonly<
   "automation-engineer": {
     title: "仕組み化担当のたっちゃん | レンタルたっちゃん",
     description:
-      "課題ジャンル・規模・予算方針を選ぶだけで、シンプルな道具選び・3ステップの進め方・今日15分の最初の一歩を設計。",
+      "設計図・プロンプト・ラクする手順・アイデア整理の4つから選ぶだけ。無料・最短4問でその場で使える設計メモを作成。",
     imagePath: "/og-automation-engineer.png",
     imageAlt:
-      "仕組み化担当のたっちゃん — シンプルな道具選びと3ステップの進め方を選択式チャットで設計",
+      "仕組み化担当のたっちゃん — 作る前のモヤモヤを4問で『使える設計メモ』に整理",
   },
   "life-counselor": {
     title: "相談役のたっちゃん | レンタルたっちゃん",
@@ -55,6 +59,37 @@ const SHIFT_OGP_DETAILS: Readonly<
       "相談役のたっちゃん — 答えを押し付けず、頭の中を静かに整理する対話ノートを選択式チャットで作成",
   },
 };
+
+function resolveSafeOgpOrigin(origin: string): string {
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.origin;
+    }
+  } catch {
+    // Fallback to canonical origin.
+  }
+  return CANONICAL_ORIGIN;
+}
+
+export function getCategoryOgpMeta(
+  categoryId: AutomationCategoryId,
+  origin: string = CANONICAL_ORIGIN,
+): ShiftOgpMeta {
+  const safeOrigin = resolveSafeOgpOrigin(origin);
+  const category = findAutomationCategoryById(categoryId);
+  if (!category) {
+    return getShiftOgpMeta("automation-engineer", safeOrigin);
+  }
+  return {
+    roleId: "automation-engineer",
+    title: `${category.ogTitle} | レンタルたっちゃん`,
+    description: category.ogDescription,
+    url: `${safeOrigin}/?category=${category.id}`,
+    imageUrl: `${safeOrigin}/og-automation-engineer.png`,
+    imageAlt: `${category.title} — ${category.ogDescription}`,
+  };
+}
 
 export function resolveShiftRoleIdFromParam(
   rawRole: string | null | undefined,

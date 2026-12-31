@@ -243,17 +243,9 @@ export function TipView({
               onClick={() => onNavigate("/pricing")}
               className="font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-950"
             >
-              月額 Plus プラン（¥480）
+              料金プラン（¥480）
             </button>
-            、たっちゃん本人への相談・ご依頼は{" "}
-            <button
-              type="button"
-              onClick={() => onNavigate("/request")}
-              className="font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-950"
-            >
-              本人に直接依頼する
-            </button>
-            からどうぞ。
+            をご覧ください。
           </p>
         </section>
 

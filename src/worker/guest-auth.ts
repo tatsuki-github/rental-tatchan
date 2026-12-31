@@ -189,35 +189,10 @@ export async function hashSyncCode(normalizedCode: string): Promise<string> {
   return sha256Hex(`rt-sync-v1:${normalizedCode}`);
 }
 
-export async function hashTicketCode(normalizedCode: string): Promise<string> {
-  return sha256Hex(`rt-ticket-v1:${normalizedCode}`);
-}
-
 export async function hashIdempotencyKey(key: string): Promise<string> {
   return sha256Hex(`rt-idemp-v1:${key.toLowerCase()}`);
 }
 
 export async function hashRateLimitIdentifier(raw: string): Promise<string> {
   return sha256Hex(`rt-rl-v1:${raw}`);
-}
-
-/**
- * Constant-time string comparison via fixed-length SHA-256 digests (avoids length leakage).
- */
-export async function timingSafeEqualStrings(
-  a: string,
-  b: string,
-): Promise<boolean> {
-  const enc = new TextEncoder();
-  const [digestA, digestB] = await Promise.all([
-    crypto.subtle.digest("SHA-256", enc.encode(a)),
-    crypto.subtle.digest("SHA-256", enc.encode(b)),
-  ]);
-  const bytesA = new Uint8Array(digestA);
-  const bytesB = new Uint8Array(digestB);
-  let diff = 0;
-  for (let i = 0; i < bytesA.length; i += 1) {
-    diff |= (bytesA[i] ?? 0) ^ (bytesB[i] ?? 0);
-  }
-  return diff === 0;
 }

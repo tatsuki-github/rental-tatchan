@@ -9,6 +9,11 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
+  type AutomationCategoryId,
+  buildUrlWithCategory,
+  resolveAutomationCategoryIdFromParam,
+} from "../shared/automation-categories.ts";
+import {
   type AutomationEngineerResponse,
   isAutomationBlueprint,
 } from "../shared/automation-engineer.ts";
@@ -18,12 +23,6 @@ import {
   isAiUsageSummary,
   isSubscriptionSummaryDto,
 } from "../shared/billing.ts";
-import type { DirectRequestPrefill } from "../shared/direct-request.ts";
-import {
-  type DirectTicketPrefill,
-  MAX_TICKET_SUMMARY_LENGTH,
-  roleIdToTicketTopic,
-} from "../shared/direct-ticket.ts";
 import {
   type AppliedPrinciple,
   isAppliedPrincipleArray,
@@ -48,7 +47,6 @@ import {
   type ShiftGenerateEffect,
   applyQuickReply,
   buildRedoWithReasonTransition,
-  buildUrlWithRole,
   canGoBackOneStep,
   closeCustomInput,
   completeGeneration,
@@ -67,6 +65,7 @@ import {
   restoreSavedDeliverable,
   setIntakeDepth,
   showSampleDeliverable,
+  startAutomationCategory,
   submitCustomInput,
 } from "../shared/shift-chat.ts";
 import {
@@ -74,7 +73,7 @@ import {
   isNonEmptyString,
   isRecord,
 } from "../shared/shift-common.ts";
-import { buildSampleDeliverable } from "../shared/shift-samples.ts";
+import { buildSampleForCategory } from "../shared/shift-samples.ts";
 import {
   SHIFT_ROLES,
   type ShiftRole,
@@ -94,32 +93,13 @@ import {
 import { downloadRunningPlanIcs } from "./calendar-download.ts";
 import { ChatMessageList } from "./components/ChatMessageList.tsx";
 import type { FeedbackUiState } from "./components/FeedbackBar.tsx";
-import {
-  BookOpenIcon,
-  HistoryIcon,
-  RotateCcwIcon,
-} from "./components/Icons.tsx";
+import { HistoryIcon, RotateCcwIcon } from "./components/Icons.tsx";
 import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
 import { TatchanAvatar } from "./components/TatchanAvatar.tsx";
 
-const AdminTicketsView = lazy(() =>
-  import("./components/AdminTicketsView.tsx").then((m) => ({
-    default: m.AdminTicketsView,
-  })),
-);
 const CheckoutSuccessView = lazy(() =>
   import("./components/CheckoutSuccessView.tsx").then((m) => ({
     default: m.CheckoutSuccessView,
-  })),
-);
-const DirectChatView = lazy(() =>
-  import("./components/DirectChatView.tsx").then((m) => ({
-    default: m.DirectChatView,
-  })),
-);
-const DirectRequestView = lazy(() =>
-  import("./components/DirectRequestView.tsx").then((m) => ({
-    default: m.DirectRequestView,
   })),
 );
 const HistoryDrawer = lazy(() =>
@@ -135,11 +115,6 @@ const LegalPageView = lazy(() =>
 const PricingView = lazy(() =>
   import("./components/PricingView.tsx").then((m) => ({
     default: m.PricingView,
-  })),
-);
-const TatchanGuideModal = lazy(() =>
-  import("./components/TatchanGuideModal.tsx").then((m) => ({
-    default: m.TatchanGuideModal,
   })),
 );
 const TipSuccessView = lazy(() =>
@@ -370,15 +345,15 @@ interface AppProps {
   readonly onTrackEvent?: (event: ClientTelemetryEvent) => void;
 }
 
-function syncRoleQueryParam(roleId: ShiftRoleId | null): void {
+function syncCategoryQueryParam(categoryId: AutomationCategoryId | null): void {
   if (typeof window === "undefined") {
     return;
   }
-  const nextUrl = buildUrlWithRole(
+  const nextUrl = buildUrlWithCategory(
     window.location.pathname,
     window.location.search,
     window.location.hash,
-    roleId,
+    categoryId,
   );
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (nextUrl !== currentUrl) {
@@ -399,21 +374,31 @@ export function App({
       typeof window !== "undefined"
         ? resolveAppRouteFromPathname(window.location.pathname)
         : "/";
-    const initialRoleId =
-      typeof window !== "undefined" && initialRoute === "/"
-        ? resolveInitialRoleFromSearch(window.location.search, roles)
-        : null;
-    return createInitialChatState(roles, initialRoleId);
+    if (typeof window !== "undefined" && initialRoute === "/") {
+      const categoryId = resolveAutomationCategoryIdFromParam(
+        new URLSearchParams(window.location.search).get("category"),
+      );
+      if (categoryId) {
+        return startAutomationCategory(
+          createInitialChatState(roles),
+          categoryId,
+        );
+      }
+      const initialRoleId = resolveInitialRoleFromSearch(
+        window.location.search,
+        roles,
+      );
+      if (initialRoleId === "automation-engineer") {
+        return createInitialChatState(roles, initialRoleId);
+      }
+    }
+    return createInitialChatState(roles);
   });
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() =>
     typeof window !== "undefined"
       ? resolveAppRouteFromPathname(window.location.pathname)
       : "/",
   );
-  const [requestPrefill, setRequestPrefill] =
-    useState<DirectRequestPrefill | null>(null);
-  const [directTicketPrefill, setDirectTicketPrefill] =
-    useState<DirectTicketPrefill | null>(null);
   const [tipRoleId, setTipRoleId] = useState<ShiftRoleId | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionSummaryDto>(
     DEFAULT_SUBSCRIPTION_SUMMARY,
@@ -435,7 +420,6 @@ export function App({
     null,
   );
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [printingMessageId, setPrintingMessageId] = useState<string | null>(
     null,
   );
@@ -446,10 +430,6 @@ export function App({
   historyStateRef.current = historyState;
   const historyButtonRef = useRef<HTMLButtonElement | null>(null);
   const wasHistoryOpenRef = useRef(false);
-  const guideButtonRef = useRef<HTMLButtonElement | null>(null);
-  const guideReturnFocusRef = useRef<HTMLElement | null>(null);
-  const wasGuideOpenRef = useRef(false);
-  const suppressGuideFocusReturnRef = useRef(false);
   const closedPrintDetailsRef = useRef<HTMLDetailsElement[]>([]);
   const feedbackRef = useRef(feedbackByMessageId);
   feedbackRef.current = feedbackByMessageId;
@@ -458,8 +438,6 @@ export function App({
   const inFlightRef = useRef(false);
   const copyTokenRef = useRef(0);
   const isMountedRef = useRef(true);
-  const requestPrefillRef = useRef(requestPrefill);
-  requestPrefillRef.current = requestPrefill;
   const tipRoleIdRef = useRef(tipRoleId);
   tipRoleIdRef.current = tipRoleId;
   const lastTrackedRouteRef = useRef<AppRoute | null>(null);
@@ -507,44 +485,7 @@ export function App({
     wasHistoryOpenRef.current = isHistoryOpen;
   }, [isHistoryOpen]);
 
-  useEffect(() => {
-    if (wasGuideOpenRef.current && !isGuideOpen) {
-      if (suppressGuideFocusReturnRef.current) {
-        suppressGuideFocusReturnRef.current = false;
-      } else {
-        const target = guideReturnFocusRef.current?.isConnected
-          ? guideReturnFocusRef.current
-          : guideButtonRef.current;
-        target?.focus();
-      }
-      guideReturnFocusRef.current = null;
-    }
-    wasGuideOpenRef.current = isGuideOpen;
-  }, [isGuideOpen]);
-
-  const handleOpenGuide = (trigger?: HTMLElement | null) => {
-    suppressGuideFocusReturnRef.current = false;
-    guideReturnFocusRef.current =
-      trigger ??
-      (document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : guideButtonRef.current);
-    setIsGuideOpen(true);
-  };
-
-  const handleCloseGuide = () => {
-    setIsGuideOpen(false);
-  };
-
   const navigateTo = useCallback((route: AppRoute) => {
-    suppressGuideFocusReturnRef.current = true;
-    setIsGuideOpen(false);
-    if (route !== "/request") {
-      setRequestPrefill(null);
-    }
-    if (route !== "/direct") {
-      setDirectTicketPrefill(null);
-    }
     if (route !== "/tip") {
       setTipRoleId(null);
     }
@@ -553,8 +494,13 @@ export function App({
       const nextUrl =
         route === "/" &&
         stateRef.current.step !== "select_role" &&
-        stateRef.current.selectedRoleId !== null
-          ? buildUrlWithRole("/", "", "", stateRef.current.selectedRoleId)
+        stateRef.current.selectedCategoryId
+          ? buildUrlWithCategory(
+              "/",
+              "",
+              "",
+              stateRef.current.selectedCategoryId,
+            )
           : route;
       const currentUrl = `${window.location.pathname}${window.location.search}`;
       if (nextUrl !== currentUrl) {
@@ -601,13 +547,6 @@ export function App({
         event: "pricing_viewed",
         sessionId: getSessionId(),
       });
-    } else if (currentRoute === "/request") {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "request_page_viewed",
-        sessionId: getSessionId(),
-        roleId: requestPrefillRef.current?.roleId ?? null,
-      });
     } else if (currentRoute === "/tip") {
       onTrackEvent({
         schemaVersion: 1,
@@ -648,18 +587,6 @@ export function App({
     [getSessionId, onTrackEvent],
   );
 
-  const handleTrackRequestSubmitted = useCallback(
-    (roleId: ShiftRoleId | null) => {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "request_submitted",
-        sessionId: getSessionId(),
-        roleId,
-      });
-    },
-    [getSessionId, onTrackEvent],
-  );
-
   const handleTrackTipCheckout = useCallback(
     (amountJpy: number) => {
       onTrackEvent({
@@ -694,16 +621,8 @@ export function App({
       return;
     }
     const handlePopState = () => {
-      suppressGuideFocusReturnRef.current = true;
-      setIsGuideOpen(false);
       setIsHistoryOpen(false);
       const nextRoute = resolveAppRouteFromPathname(window.location.pathname);
-      if (nextRoute !== "/request") {
-        setRequestPrefill(null);
-      }
-      if (nextRoute !== "/direct") {
-        setDirectTicketPrefill(null);
-      }
       setCurrentRoute(nextRoute);
     };
     window.addEventListener("popstate", handlePopState);
@@ -714,24 +633,12 @@ export function App({
     if (currentRoute !== "/") {
       return;
     }
-    syncRoleQueryParam(
-      chatState.step === "select_role" ? null : chatState.selectedRoleId,
+    syncCategoryQueryParam(
+      chatState.step === "select_role"
+        ? null
+        : (chatState.selectedCategoryId ?? null),
     );
-  }, [currentRoute, chatState.step, chatState.selectedRoleId]);
-
-  const handleRequestDirectFromDeliverable = (
-    message: DeliverableChatMessage,
-  ) => {
-    const summaryText = Array.from(formatDeliverableAsText(message.deliverable))
-      .slice(0, MAX_TICKET_SUMMARY_LENGTH)
-      .join("");
-    setDirectTicketPrefill({
-      roleId: message.deliverable.roleId,
-      topic: roleIdToTicketTopic(message.deliverable.roleId),
-      summary: summaryText,
-    });
-    navigateTo("/direct");
-  };
+  }, [currentRoute, chatState.step, chatState.selectedCategoryId]);
 
   const handleExportCalendar = (message: DeliverableChatMessage) => {
     if (message.deliverable.roleId !== "running-coach") {
@@ -832,12 +739,18 @@ export function App({
   const intakeProgress = getIntakeProgress(
     chatState.step,
     chatState.intakeDepth,
+    chatState.selectedCategoryId,
   );
   const intakeQuestionCounts = getIntakeQuestionCounts(
     chatState.selectedRoleId,
+    chatState.selectedCategoryId,
   );
   const summaryChips = getIntakeSummaryChips(chatState);
-  const canGoBack = canGoBackOneStep(chatState.step, chatState.intakeDepth);
+  const canGoBack = canGoBackOneStep(
+    chatState.step,
+    chatState.intakeDepth,
+    chatState.selectedCategoryId,
+  );
   const customInputConfig = getCustomInputConfig(chatState.step);
   const latestDeliverable = getLatestDeliverable(chatState.messages);
   const latestDeliverableId = latestDeliverable?.id ?? null;
@@ -1071,7 +984,7 @@ export function App({
     if (transition.effect.kind === "generate") {
       void requestDeliverable(transition.effect.payload);
     } else if (transition.effect.kind === "preview_sample") {
-      handlePreviewSample(transition.effect.roleId);
+      handlePreviewSample("blueprint");
     } else if (transition.effect.kind === "copy_deliverable") {
       void handleCopyDeliverable();
     }
@@ -1085,12 +998,34 @@ export function App({
     });
   };
 
-  const handlePreviewSample = (roleId: ShiftRoleId = "running-coach") => {
+  const handleSelectCategory = (categoryId: AutomationCategoryId) => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     inFlightRef.current = false;
     copyTokenRef.current += 1;
-    const sample = buildSampleDeliverable(roleId);
+    const next = startAutomationCategory(stateRef.current, categoryId);
+    stateRef.current = next;
+    setChatState(next);
+    setCustomInput("");
+    setCustomError(null);
+    setCopiedMessageId(null);
+    setCopyFailedTarget(null);
+    onTrackEvent({
+      schemaVersion: 1,
+      event: "role_selected",
+      sessionId: getSessionId(),
+      roleId: "automation-engineer",
+    });
+  };
+
+  const handlePreviewSample = (
+    categoryId: AutomationCategoryId = "blueprint",
+  ) => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    inFlightRef.current = false;
+    copyTokenRef.current += 1;
+    const sample = buildSampleForCategory(categoryId);
     const next = showSampleDeliverable(stateRef.current, sample);
     stateRef.current = next;
     setChatState(next);
@@ -1102,7 +1037,7 @@ export function App({
       schemaVersion: 1,
       event: "sample_previewed",
       sessionId: getSessionId(),
-      roleId,
+      roleId: "automation-engineer",
     });
   };
 
@@ -1381,18 +1316,6 @@ export function App({
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
-              ref={guideButtonRef}
-              type="button"
-              onClick={(event) => handleOpenGuide(event.currentTarget)}
-              aria-haspopup="dialog"
-              aria-expanded={isGuideOpen}
-              aria-label="たっちゃんのトリセツ"
-              className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:gap-1.5 sm:px-3.5`}
-            >
-              <BookOpenIcon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">トリセツ</span>
-            </button>
-            <button
               ref={historyButtonRef}
               type="button"
               onClick={() => setIsHistoryOpen(true)}
@@ -1436,14 +1359,13 @@ export function App({
             }
             printingMessageId={printingMessageId}
             onSelectRole={handleSelectRoleFromWelcome}
-            onPreviewSample={() => handlePreviewSample("running-coach")}
-            onOpenGuide={handleOpenGuide}
+            onSelectCategory={handleSelectCategory}
+            onPreviewSample={() => handlePreviewSample("blueprint")}
             onCopyDeliverable={(message) => {
               void handleCopyDeliverable(message, "card");
             }}
             onPrintDeliverable={handlePrintDeliverable}
             onExportCalendar={handleExportCalendar}
-            onRequestDirect={handleRequestDirectFromDeliverable}
             onTrackShare={handleTrackShare}
             onOpenPricing={() => navigateTo("/pricing")}
             onOpenTip={handleOpenTipFromDeliverable}
@@ -1519,21 +1441,6 @@ export function App({
             />
           ) : currentRoute === "/tip/success" ? (
             <TipSuccessView onNavigate={navigateTo} />
-          ) : currentRoute === "/direct" ? (
-            <DirectChatView
-              prefill={directTicketPrefill}
-              onClearPrefill={() => setDirectTicketPrefill(null)}
-              onNavigate={navigateTo}
-            />
-          ) : currentRoute === "/admin" ? (
-            <AdminTicketsView onNavigate={navigateTo} />
-          ) : currentRoute === "/request" ? (
-            <DirectRequestView
-              prefill={requestPrefill}
-              onClearPrefill={() => setRequestPrefill(null)}
-              onRequestSubmitted={handleTrackRequestSubmitted}
-              onNavigate={navigateTo}
-            />
           ) : (
             <LegalPageView route={currentRoute} onNavigate={navigateTo} />
           )}
@@ -1584,17 +1491,6 @@ export function App({
             }}
             onRemoveEntry={handleRemoveHistoryEntry}
             onClearAll={handleClearHistory}
-          />
-        </Suspense>
-      )}
-
-      {isGuideOpen && (
-        <Suspense fallback={null}>
-          <TatchanGuideModal
-            isOpen={isGuideOpen}
-            roles={roles}
-            onClose={handleCloseGuide}
-            onNavigate={navigateTo}
           />
         </Suspense>
       )}

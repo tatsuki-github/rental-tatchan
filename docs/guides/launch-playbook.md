@@ -1,47 +1,47 @@
-# 最初の10人に届ける 1役割・1URL 発信キット
+# 発信プレイブック（仕組み化 4 カテゴリ版）
 
-「レンタルたっちゃん」全体を紹介するより、**1つの役割・1つの課題**に絞って専用 URL をシェアする方が圧倒的に初回利用・リピート・直接依頼につながります。
+**キャッチコピー**: 「作る前のモヤモヤを、4問で『使える設計メモ』に。」  
+**サイト**: `https://rental.tatchan.app`
 
-## 役割別・直リンクと投稿文テンプレート
+---
 
-### 1. 陸上コーチ（`?role=running-coach`）
-- URL: `https://rental.tatchan.app/?role=running-coach`
-- 投稿案（X / ランナー仲間向け）:
+## カテゴリ別 URL（SNS 投稿でそのまま使える動的 OGP 付き）
 
-> 10kmやハーフの「目標タイム・週回数・疲れ具合」をタップで選ぶだけで、目安ペースと「1回休むなら何を残すか」まで入った週間メニューが出るツールを作りました。
->
-> いったん6問のさくっと版から試せます（登録なし・無料）。
-> https://rental.tatchan.app/?role=running-coach
+| カテゴリ | URL | 刺さる相手 |
+|:---|:---|:---|
+| 設計図を作る | `https://rental.tatchan.app/?category=blueprint` | サイトやアプリを作りたいけど、何から絞ればいいか分からない人 |
+| プロンプトを作る | `https://rental.tatchan.app/?category=prompt` | AI への依頼が毎回ブレて、コピペで使える型がほしい人 |
+| ラクする手順を調べる | `https://rental.tatchan.app/?category=workflow` | 転記・集計・連絡の手作業を減らしたい現場担当者・個人 |
+| アイデアを整理する | `https://rental.tatchan.app/?category=idea` | やりたいことが多すぎて、今日 15 分の 1 歩を決めたい人 |
 
-### 2. 家庭教師（`?role=whyly-tutor`）
-- URL: `https://rental.tatchan.app/?role=whyly-tutor`
-- 投稿案（中学生・保護者向け）:
+---
 
-> 答えをすぐ出すんじゃなくて「そもそも何を聞かれてる問題か」から一緒にほどく中学生向けの学習ガイドを作りました。
->
-> 4問タップするだけでも整理できます（登録なし・無料・履歴も残しません）。
-> https://rental.tatchan.app/?role=whyly-tutor
+## X / note 投稿テンプレート
 
-### 3. 仕組み化担当（`?role=automation-engineer`）
-- URL: `https://rental.tatchan.app/?role=automation-engineer`
-- 投稿案（地域運営・事務作業・開発者向け）:
+### 1. 設計図を作る（`?category=blueprint`）
+> サイトやアプリを作る前に、機能を盛りすぎて止まるのが一番もったいない。  
+> 4問選ぶだけで「最小1機能（MVP）・今は作らないこと・無料枠の道具候補」が設計メモで出るツールを作りました。  
+> 無料・登録不要です👇  
+> https://rental.tatchan.app/?category=blueprint
 
-> 紙や手作業の集計・連絡を「いきなり有料ツールを入れずに、まずどこだけ削るか」で整理できる壁打ちツールを作りました。
->
-> 5問タップするだけで最小の進め方メモが出ます（登録なし・無料）。
-> https://rental.tatchan.app/?role=automation-engineer
+### 2. プロンプトを作る（`?category=prompt`）
+> AIへの指示が毎回ブレる人は「役割・禁止事項・出力形式」を固定すると一気にラクになります。  
+> 4問選ぶだけで、コピペしてすぐ試せる指示文＋確認チェックを出します👇  
+> https://rental.tatchan.app/?category=prompt
 
-### 4. 相談役（`?role=life-counselor`）
-- URL: `https://rental.tatchan.app/?role=life-counselor`
-- 投稿案:
+### 3. ラクする手順を調べる（`?category=workflow`）
+> ツールを増やすより、今のやり方から1か所だけ転記を削る方が長続きします。  
+> LINE転記・シート集計・イベント運営など、手作業を減らす「最短3ステップと手で残す所」を4問で整理します👇  
+> https://rental.tatchan.app/?category=workflow
 
-> 答えを押し付けずに、モヤモヤや選択肢を頭の中で並べるためだけの整理ノートを作りました。
->
-> 今日は決めきれなくても、いったん並べるだけでOKです（登録なし・無料・履歴は残しません）。
-> https://rental.tatchan.app/?role=life-counselor
+### 4. アイデアを整理する（`?category=idea`）
+> やりたいことはあるのに、何から始めるか迷って1週間たってしまうとき用。  
+> 4問で「まず削るもの／今日15分で試す1つ」に絞るメモを作れます👇  
+> https://rental.tatchan.app/?category=idea
 
-## 最初の10人で見る指標（`pnpm telemetry:report`）
-1. **役割別の完了率 & `step_back` が多い質問** → 離脱している質問をさらに絞る。
-2. **`sample_previewed` & `intake_depth_changed`** → さくっと版と詳細版の使われ方を確認。
-3. **`feedback_submitted` の不満理由 TOP3** → プロンプトとルールベース回答をピンポイント改善。
-4. **`pricing_viewed` → `checkout_clicked`（月額 / 30日パス） / `tip_page_viewed` / `request_submitted`** → どの導線が最初に反応するかを見て磨く。
+---
+
+## 公開後の確認指標（シンプル 3 つ）
+1. トップ表示 → カテゴリ選択率（どの 1 枠が一番押されるか）
+2. 選択 → 設計メモ完了率（4 問で最後まで到達しているか）
+3. 完了 → コピー / 共有クリック率（そのまま使われているか）

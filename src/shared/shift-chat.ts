@@ -1,4 +1,8 @@
 import {
+  type AutomationCategoryId,
+  findAutomationCategoryById,
+} from "./automation-categories.ts";
+import {
   AUTOMATION_BUDGET_LABELS,
   AUTOMATION_COMFORT_LABELS,
   AUTOMATION_DOMAIN_LABELS,
@@ -474,6 +478,7 @@ export type QuickReplyOption =
 export interface ChatState {
   readonly step: ChatStep;
   readonly selectedRoleId: ShiftRoleId | null;
+  readonly selectedCategoryId?: AutomationCategoryId | null;
   readonly intakeDepth: IntakeDepth;
   readonly runningDraft: RunningCoachRequest;
   readonly tutorDraft: WhylyTutorRequest;
@@ -870,6 +875,24 @@ const QUICK_AUTO_STEPS: readonly ChatStep[] = [
   "ask_auto_note",
 ];
 
+const CATEGORY_AUTO_STEPS: readonly ChatStep[] = [
+  "ask_auto_pain",
+  "ask_auto_scale",
+  "ask_auto_tool",
+  "ask_auto_comfort",
+  "ask_auto_budget",
+  "ask_auto_frequency",
+  "ask_auto_risk",
+  "ask_auto_note",
+];
+
+const CATEGORY_QUICK_AUTO_STEPS: readonly ChatStep[] = [
+  "ask_auto_pain",
+  "ask_auto_tool",
+  "ask_auto_budget",
+  "ask_auto_note",
+];
+
 const QUICK_LIFE_STEPS: readonly ChatStep[] = [
   "ask_life_topic",
   "ask_life_load",
@@ -902,7 +925,11 @@ const QUICK_STEPS_BY_ROLE: Readonly<Record<ShiftRoleId, readonly ChatStep[]>> =
 function getStepGroupForDepth(
   step: ChatStep,
   depth: IntakeDepth,
+  categoryId?: AutomationCategoryId | null,
 ): readonly ChatStep[] | null {
+  if (categoryId && CATEGORY_AUTO_STEPS.includes(step)) {
+    return depth === "quick" ? CATEGORY_QUICK_AUTO_STEPS : CATEGORY_AUTO_STEPS;
+  }
   const preferredGroups = depth === "quick" ? QUICK_STEP_GROUPS : STEP_GROUPS;
   for (const group of preferredGroups) {
     if (group.includes(step)) {
@@ -922,8 +949,9 @@ function getStepGroupForDepth(
 function getNextStepInFlow(
   currentStep: ChatStep,
   depth: IntakeDepth,
+  categoryId?: AutomationCategoryId | null,
 ): ChatStep | null {
-  const group = getStepGroupForDepth(currentStep, depth);
+  const group = getStepGroupForDepth(currentStep, depth, categoryId);
   if (!group) {
     return null;
   }
@@ -936,9 +964,16 @@ function getNextStepInFlow(
 
 export function getIntakeQuestionCounts(
   roleId: ShiftRoleId | null,
+  categoryId?: AutomationCategoryId | null,
 ): IntakeQuestionCounts | null {
   if (roleId === null) {
     return null;
+  }
+  if (roleId === "automation-engineer" && categoryId) {
+    return {
+      quick: CATEGORY_QUICK_AUTO_STEPS.length,
+      detailed: CATEGORY_AUTO_STEPS.length,
+    };
   }
   const quickGroup = QUICK_STEPS_BY_ROLE[roleId];
   const detailedGroup = FULL_STEPS_BY_ROLE[roleId];
@@ -1185,8 +1220,9 @@ function getCopyLabel(
 function getPreviousIntakeStep(
   step: ChatStep,
   depth: IntakeDepth = "detailed",
+  categoryId?: AutomationCategoryId | null,
 ): ChatStep | null {
-  const group = getStepGroupForDepth(step, depth);
+  const group = getStepGroupForDepth(step, depth, categoryId);
   if (!group) {
     return null;
   }
@@ -1243,8 +1279,13 @@ function getStepPromptText(step: ChatStep, state: ChatState): string {
       return "どのくらいの規模で使う想定ですかね？";
     case "ask_auto_tool":
       return "今は主にどんなやり方で回してますか？";
-    case "ask_auto_pain":
-      return "一番ラクにしたい困りごとはどれに近いですか？（なければ自由入力でも大丈夫です）";
+    case "ask_auto_pain": {
+      const cat = findAutomationCategoryById(state?.selectedCategoryId);
+      return (
+        cat?.painQuestionLabel ??
+        "一番ラクにしたい困りごとはどれに近いですか？（なければ自由入力でも大丈夫です）"
+      );
+    }
     case "ask_auto_comfort":
       return "作るときの進め方としては、どれが一番近いですかね？";
     case "ask_auto_budget":
@@ -1372,11 +1413,48 @@ export function buildLevelPresets(
   ];
 }
 
+export function startAutomationCategory(
+  state: ChatState,
+  categoryId: AutomationCategoryId,
+): ChatState {
+  const category = findAutomationCategoryById(categoryId);
+  if (!category) {
+    return state;
+  }
+  const appended = appendMessages(state, [
+    { sender: "user", kind: "text", text: category.title },
+    {
+      sender: "coach",
+      kind: "text",
+      text: `${category.summary} ${category.painQuestionLabel}`,
+    },
+  ]);
+  return {
+    ...state,
+    step: "ask_auto_pain",
+    selectedRoleId: "automation-engineer",
+    selectedCategoryId: category.id,
+    intakeDepth: "quick",
+    automationDraft: {
+      ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
+      domain: category.defaultDomain,
+      intent: category.id,
+    },
+    messages: appended.messages,
+    nextMessageSeq: appended.nextSeq,
+    pendingEffect: null,
+    pendingIntroText: null,
+    lastError: [],
+    isCustomInputOpen: false,
+  };
+}
+
 export function getIntakeProgress(
   step: ChatStep,
   depth: IntakeDepth = "detailed",
+  categoryId?: AutomationCategoryId | null,
 ): IntakeProgress | null {
-  const group = getStepGroupForDepth(step, depth);
+  const group = getStepGroupForDepth(step, depth, categoryId);
   if (!group) {
     return null;
   }
@@ -1390,8 +1468,9 @@ export function getIntakeProgress(
 export function canGoBackOneStep(
   step: ChatStep,
   depth: IntakeDepth = "detailed",
+  categoryId?: AutomationCategoryId | null,
 ): boolean {
-  return getPreviousIntakeStep(step, depth) !== null;
+  return getPreviousIntakeStep(step, depth, categoryId) !== null;
 }
 
 export function setIntakeDepth(
@@ -1404,8 +1483,14 @@ export function setIntakeDepth(
   if (depth === "detailed" || state.selectedRoleId === null) {
     return { ...state, intakeDepth: depth };
   }
-  const fullGroup = FULL_STEPS_BY_ROLE[state.selectedRoleId];
-  const quickGroup = QUICK_STEPS_BY_ROLE[state.selectedRoleId];
+  const fullGroup =
+    state.selectedRoleId === "automation-engineer" && state.selectedCategoryId
+      ? CATEGORY_AUTO_STEPS
+      : FULL_STEPS_BY_ROLE[state.selectedRoleId];
+  const quickGroup =
+    state.selectedRoleId === "automation-engineer" && state.selectedCategoryId
+      ? CATEGORY_QUICK_AUTO_STEPS
+      : QUICK_STEPS_BY_ROLE[state.selectedRoleId];
   const currentFullIndex = fullGroup.indexOf(state.step);
   if (currentFullIndex === -1 || quickGroup.includes(state.step)) {
     return { ...state, intakeDepth: depth };
@@ -1680,7 +1765,11 @@ function getSummaryChipLabelForStep(
 export function getIntakeSummaryChips(
   state: ChatState,
 ): readonly IntakeSummaryChip[] {
-  const group = getStepGroupForDepth(state.step, state.intakeDepth);
+  const group = getStepGroupForDepth(
+    state.step,
+    state.intakeDepth,
+    state.selectedCategoryId,
+  );
   if (!group) {
     return [];
   }
@@ -2350,9 +2439,13 @@ export function getQuickReplies(
         label: choice.label,
         value: choice.value,
       }));
-    case "ask_auto_pain":
+    case "ask_auto_pain": {
+      const cat = findAutomationCategoryById(state.selectedCategoryId);
+      const presets = cat
+        ? cat.painPresets
+        : buildAutomationPainPresets(state.automationDraft.domain);
       return [
-        ...buildAutomationPainPresets(state.automationDraft.domain).map(
+        ...presets.map(
           (choice): QuickReplyOption => ({
             kind: "set_auto_pain",
             label: choice.label,
@@ -2361,6 +2454,7 @@ export function getQuickReplies(
         ),
         { kind: "open_custom_input", label: "自分で入力する" },
       ];
+    }
     case "ask_auto_comfort":
       return AUTO_COMFORT_CHOICES.map((choice) => ({
         kind: "set_auto_comfort",
@@ -2569,7 +2663,11 @@ export function jumpToIntakeStep(
   state: ChatState,
   targetStep: ChatStep,
 ): ChatState {
-  const group = getStepGroupForDepth(state.step, state.intakeDepth);
+  const group = getStepGroupForDepth(
+    state.step,
+    state.intakeDepth,
+    state.selectedCategoryId,
+  );
   if (!group) {
     return state;
   }
@@ -2595,7 +2693,11 @@ export function jumpToIntakeStep(
 }
 
 export function goBackOneStep(state: ChatState): ChatState {
-  const previousStep = getPreviousIntakeStep(state.step, state.intakeDepth);
+  const previousStep = getPreviousIntakeStep(
+    state.step,
+    state.intakeDepth,
+    state.selectedCategoryId,
+  );
   if (previousStep === null) {
     return state;
   }
@@ -3161,29 +3263,41 @@ export function applyQuickReply(
           )
         : { state, effect: { kind: "none" } };
 
-    case "set_auto_tool":
-      return state.step === "ask_auto_tool"
-        ? advanceTextStep(
-            state,
-            option.label,
-            "一番ラクにしたい困りごとはどれに近いですか？（なければ自由入力でも大丈夫です）",
-            "ask_auto_pain",
-            {
-              automationDraft: {
-                ...state.automationDraft,
-                currentTool: option.value,
-              },
-            },
-          )
-        : { state, effect: { kind: "none" } };
+    case "set_auto_tool": {
+      if (state.step !== "ask_auto_tool") {
+        return { state, effect: { kind: "none" } };
+      }
+      const nextStep = state.selectedCategoryId
+        ? (getNextStepInFlow(
+            "ask_auto_tool",
+            state.intakeDepth,
+            state.selectedCategoryId,
+          ) ?? "ask_auto_budget")
+        : "ask_auto_pain";
+      return advanceTextStep(
+        state,
+        option.label,
+        getStepPromptText(nextStep, state),
+        nextStep,
+        {
+          automationDraft: {
+            ...state.automationDraft,
+            currentTool: option.value,
+          },
+        },
+      );
+    }
 
     case "set_auto_pain": {
       if (state.step !== "ask_auto_pain") {
         return { state, effect: { kind: "none" } };
       }
       const nextStep =
-        getNextStepInFlow("ask_auto_pain", state.intakeDepth) ??
-        "ask_auto_comfort";
+        getNextStepInFlow(
+          "ask_auto_pain",
+          state.intakeDepth,
+          state.selectedCategoryId,
+        ) ?? "ask_auto_comfort";
       return advanceTextStep(
         state,
         option.label,
@@ -3219,8 +3333,11 @@ export function applyQuickReply(
         return { state, effect: { kind: "none" } };
       }
       const nextStep =
-        getNextStepInFlow("ask_auto_budget", state.intakeDepth) ??
-        "ask_auto_frequency";
+        getNextStepInFlow(
+          "ask_auto_budget",
+          state.intakeDepth,
+          state.selectedCategoryId,
+        ) ?? "ask_auto_frequency";
       return advanceTextStep(
         state,
         option.label,
@@ -3492,6 +3609,7 @@ export function applyQuickReply(
           ...state,
           step: "select_role",
           selectedRoleId: null,
+          selectedCategoryId: null,
           messages: appended.messages,
           nextMessageSeq: appended.nextSeq,
           pendingEffect: null,
@@ -3601,8 +3719,11 @@ export function submitCustomInput(
       };
     case "ask_auto_pain": {
       const nextStep =
-        getNextStepInFlow("ask_auto_pain", state.intakeDepth) ??
-        "ask_auto_comfort";
+        getNextStepInFlow(
+          "ask_auto_pain",
+          state.intakeDepth,
+          state.selectedCategoryId,
+        ) ?? "ask_auto_comfort";
       return {
         ok: true,
         transition: advanceTextStep(

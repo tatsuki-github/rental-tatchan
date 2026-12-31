@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { AutomationCategoryId } from "../../shared/automation-categories.ts";
 import { isHighDistressContext } from "../../shared/life-counselor.ts";
 import type {
   ChatDeliverable,
@@ -35,12 +36,11 @@ interface ChatMessageListProps {
   readonly copyFailedMessageId?: string | null;
   readonly printingMessageId?: string | null;
   readonly onSelectRole?: (roleId: ShiftRoleId, title: string) => void;
+  readonly onSelectCategory?: (categoryId: AutomationCategoryId) => void;
   readonly onPreviewSample?: () => void;
-  readonly onOpenGuide?: (trigger: HTMLButtonElement) => void;
   readonly onCopyDeliverable?: (message: DeliverableChatMessage) => void;
   readonly onPrintDeliverable?: (message: DeliverableChatMessage) => void;
   readonly onExportCalendar?: (message: DeliverableChatMessage) => void;
-  readonly onRequestDirect?: (message: DeliverableChatMessage) => void;
   readonly onTrackShare?: (roleId: ShiftRoleId, channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
   readonly onOpenTip?: (roleId: ShiftRoleId) => void;
@@ -74,7 +74,6 @@ function renderDeliverable(
   onCopy?: () => void,
   onPrint?: () => void,
   onExportCalendar?: () => void,
-  onRequestDirect?: () => void,
   onTrackShare?: (channel: ShareChannel) => void,
   onOpenPricing?: () => void,
 ) {
@@ -89,7 +88,6 @@ function renderDeliverable(
           onCopy={onCopy}
           onPrint={onPrint}
           onExportCalendar={onExportCalendar}
-          onRequestDirect={onRequestDirect}
           onTrackShare={onTrackShare}
           onOpenPricing={onOpenPricing}
         />
@@ -103,7 +101,6 @@ function renderDeliverable(
           copyFailed={copyFailed}
           onCopy={onCopy}
           onPrint={onPrint}
-          onRequestDirect={onRequestDirect}
           onTrackShare={onTrackShare}
           onOpenPricing={onOpenPricing}
         />
@@ -112,12 +109,12 @@ function renderDeliverable(
       return (
         <AutomationDeliverableCard
           response={deliverable.response}
+          categoryId={deliverable.request?.intent ?? null}
           isSample={deliverable.isSample === true}
           isCopied={isCopied}
           copyFailed={copyFailed}
           onCopy={onCopy}
           onPrint={onPrint}
-          onRequestDirect={onRequestDirect}
           onTrackShare={onTrackShare}
           onOpenPricing={onOpenPricing}
         />
@@ -132,7 +129,6 @@ function renderDeliverable(
           copyFailed={copyFailed}
           onCopy={onCopy}
           onPrint={onPrint}
-          onRequestDirect={onRequestDirect}
           onTrackShare={onTrackShare}
           onOpenPricing={onOpenPricing}
         />
@@ -154,12 +150,11 @@ export function ChatMessageList({
   copyFailedMessageId = null,
   printingMessageId = null,
   onSelectRole,
+  onSelectCategory,
   onPreviewSample,
-  onOpenGuide,
   onCopyDeliverable,
   onPrintDeliverable,
   onExportCalendar,
-  onRequestDirect,
   onTrackShare,
   onOpenPricing,
   onOpenTip,
@@ -424,13 +419,6 @@ export function ChatMessageList({
                       message.deliverable.roleId === "running-coach"
                       ? () => onExportCalendar(message)
                       : undefined,
-                    onRequestDirect &&
-                      !(
-                        message.deliverable.roleId === "life-counselor" &&
-                        isHighDistressContext(message.deliverable.request)
-                      )
-                      ? () => onRequestDirect(message)
-                      : undefined,
                     onTrackShare
                       ? (channel) =>
                           onTrackShare(message.deliverable.roleId, channel)
@@ -481,15 +469,20 @@ export function ChatMessageList({
                     )}
                   {isLastDeliverable &&
                     !isGenerating &&
-                    onSelectRole &&
+                    onSelectCategory &&
                     !(
                       message.deliverable.roleId === "life-counselor" &&
                       isHighDistressContext(message.deliverable.request)
                     ) && (
                       <CrossShiftSuggestion
                         currentRoleId={message.deliverable.roleId}
+                        currentCategoryId={
+                          message.deliverable.roleId === "automation-engineer"
+                            ? (message.deliverable.request?.intent ?? null)
+                            : null
+                        }
                         roles={roles}
-                        onSelectRole={onSelectRole}
+                        onSelectCategory={onSelectCategory}
                       />
                     )}
                 </div>
@@ -506,11 +499,8 @@ export function ChatMessageList({
               <WelcomeShiftGrid
                 roles={roles}
                 onSelectRole={onSelectRole}
+                onSelectCategory={onSelectCategory}
                 onPreviewSample={onPreviewSample}
-                onOpenGuide={onOpenGuide}
-                onOpenDirectChat={
-                  onNavigate ? () => onNavigate("/direct") : undefined
-                }
               />
               {onNavigate && (
                 <AppFooter currentRoute="/" onNavigate={onNavigate} />

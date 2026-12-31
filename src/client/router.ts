@@ -4,27 +4,19 @@ export type AppRoute =
   | "/pricing/success"
   | "/tip"
   | "/tip/success"
-  | "/direct"
-  | "/admin"
-  | "/request"
   | "/tokutei"
   | "/terms"
-  | "/privacy"
-  | "/contact";
+  | "/privacy";
 
 const ROUTE_TITLES: Readonly<Record<AppRoute, string>> = {
-  "/": "レンタルたっちゃん",
+  "/": "レンタルたっちゃん — 仕組み化メモ",
   "/pricing": "料金プラン | レンタルたっちゃん",
   "/pricing/success": "お申し込み確認中 | レンタルたっちゃん",
   "/tip": "応援する（投げ銭） | レンタルたっちゃん",
   "/tip/success": "応援ありがとうございます | レンタルたっちゃん",
-  "/direct": "本人に直接相談（1回 ¥100） | レンタルたっちゃん",
-  "/admin": "管理画面 | レンタルたっちゃん",
-  "/request": "本人に直接依頼する | レンタルたっちゃん",
   "/tokutei": "特定商取引法に基づく表記 | レンタルたっちゃん",
   "/terms": "利用規約 | レンタルたっちゃん",
   "/privacy": "プライバシーポリシー | レンタルたっちゃん",
-  "/contact": "お問い合わせ | レンタルたっちゃん",
 };
 
 const KNOWN_ROUTES: ReadonlySet<string> = new Set<AppRoute>([
@@ -33,13 +25,9 @@ const KNOWN_ROUTES: ReadonlySet<string> = new Set<AppRoute>([
   "/pricing/success",
   "/tip",
   "/tip/success",
-  "/direct",
-  "/admin",
-  "/request",
   "/tokutei",
   "/terms",
   "/privacy",
-  "/contact",
 ]);
 
 export function resolveAppRouteFromPathname(pathname: string): AppRoute {
@@ -64,12 +52,7 @@ export function syncRouteMetadata(route: AppRoute): void {
   }
   document.title = getRouteDocumentTitle(route);
   const existing = document.querySelector('meta[name="robots"]');
-  if (
-    route === "/pricing/success" ||
-    route === "/tip/success" ||
-    route === "/direct" ||
-    route === "/admin"
-  ) {
+  if (route === "/pricing/success" || route === "/tip/success") {
     if (existing) {
       if (!injectedRobotsMeta && savedRobotsContent === null) {
         savedRobotsContent = existing.getAttribute("content");

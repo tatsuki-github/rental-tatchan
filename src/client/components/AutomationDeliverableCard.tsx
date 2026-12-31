@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  AUTOMATION_CATEGORY_LABELS,
+  type AutomationCategoryId,
+} from "../../shared/automation-categories.ts";
 import type { AutomationEngineerResponse } from "../../shared/automation-engineer.ts";
 import type { ShareChannel } from "../../shared/telemetry.ts";
 import { getShiftTheme } from "../shift-theme.ts";
@@ -7,11 +11,11 @@ import { CheckIcon, CopyIcon } from "./Icons.tsx";
 
 interface AutomationDeliverableCardProps {
   readonly response: AutomationEngineerResponse;
+  readonly categoryId?: AutomationCategoryId | null;
   readonly isCopied?: boolean;
   readonly copyFailed?: boolean;
   readonly onCopy?: () => void;
   readonly onPrint?: () => void;
-  readonly onRequestDirect?: () => void;
   readonly onTrackShare?: (channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
   readonly isSample?: boolean;
@@ -19,11 +23,11 @@ interface AutomationDeliverableCardProps {
 
 export function AutomationDeliverableCard({
   response,
+  categoryId = null,
   isCopied,
   copyFailed,
   onCopy,
   onPrint,
-  onRequestDirect,
   onTrackShare,
   onOpenPricing,
   isSample = false,
@@ -68,13 +72,17 @@ export function AutomationDeliverableCard({
   return (
     <DeliverableCardShell
       roleId="automation-engineer"
-      title="仕組み化担当たっちゃんのシンプル設計メモ"
+      categoryId={categoryId}
+      title={
+        categoryId
+          ? `仕組み化メモ｜${AUTOMATION_CATEGORY_LABELS[categoryId]}`
+          : "仕組み化担当たっちゃんのシンプル設計メモ"
+      }
       mode={response.mode}
       isCopied={isCopied}
       copyFailed={copyFailed}
       onCopy={onCopy}
       onPrint={onPrint}
-      onRequestDirect={onRequestDirect}
       onTrackShare={onTrackShare}
       isSample={isSample}
       quotaExceeded={response.quotaExceeded}

@@ -1,147 +1,159 @@
 import {
-  type ShiftRole,
-  type ShiftRoleId,
-  getShiftQuickMeta,
-} from "../../shared/shifts.ts";
-import { getShiftTheme } from "../shift-theme.ts";
-import {
-  ArrowRightIcon,
-  BookOpenIcon,
-  MailIcon,
-  ShiftRoleIcon,
-} from "./Icons.tsx";
+  AUTOMATION_CATEGORIES,
+  type AutomationCategoryId,
+  type AutomationCategoryMeta,
+} from "../../shared/automation-categories.ts";
+import type { ShiftRole, ShiftRoleId } from "../../shared/shifts.ts";
+import { ArrowRightIcon, CompassIcon } from "./Icons.tsx";
 import { TatchanAvatar } from "./TatchanAvatar.tsx";
 
 interface WelcomeShiftGridProps {
-  readonly roles: readonly ShiftRole[];
-  readonly onSelectRole: (roleId: ShiftRoleId, title: string) => void;
-  readonly onOpenGuide?: (trigger: HTMLButtonElement) => void;
-  readonly onOpenDirectChat?: () => void;
+  readonly roles?: readonly ShiftRole[];
+  readonly onSelectRole?: (roleId: ShiftRoleId, title: string) => void;
+  readonly onSelectCategory?: (categoryId: AutomationCategoryId) => void;
   readonly onPreviewSample?: () => void;
 }
 
+const ACCENT_STYLES: Readonly<
+  Record<
+    AutomationCategoryMeta["accent"],
+    {
+      readonly topBar: string;
+      readonly hoverBorder: string;
+      readonly focusOutline: string;
+      readonly iconBg: string;
+      readonly iconText: string;
+      readonly dotBg: string;
+      readonly ctaText: string;
+    }
+  >
+> = {
+  indigo: {
+    topBar: "border-t-indigo-600",
+    hoverBorder: "hover:border-indigo-300",
+    focusOutline: "has-[button:focus-visible]:outline-indigo-700",
+    iconBg: "bg-indigo-50",
+    iconText: "text-indigo-700",
+    dotBg: "bg-indigo-600",
+    ctaText: "text-indigo-800",
+  },
+  emerald: {
+    topBar: "border-t-emerald-600",
+    hoverBorder: "hover:border-emerald-300",
+    focusOutline: "has-[button:focus-visible]:outline-emerald-700",
+    iconBg: "bg-emerald-50",
+    iconText: "text-emerald-700",
+    dotBg: "bg-emerald-600",
+    ctaText: "text-emerald-800",
+  },
+  sky: {
+    topBar: "border-t-sky-600",
+    hoverBorder: "hover:border-sky-300",
+    focusOutline: "has-[button:focus-visible]:outline-sky-700",
+    iconBg: "bg-sky-50",
+    iconText: "text-sky-700",
+    dotBg: "bg-sky-600",
+    ctaText: "text-sky-800",
+  },
+  amber: {
+    topBar: "border-t-amber-500",
+    hoverBorder: "hover:border-amber-300",
+    focusOutline: "has-[button:focus-visible]:outline-amber-700",
+    iconBg: "bg-amber-50",
+    iconText: "text-amber-700",
+    dotBg: "bg-amber-600",
+    ctaText: "text-amber-900",
+  },
+};
+
 export function WelcomeShiftGrid({
-  roles,
+  onSelectCategory,
   onSelectRole,
-  onOpenGuide,
-  onOpenDirectChat,
   onPreviewSample,
 }: WelcomeShiftGridProps) {
-  if (roles.length === 0) {
-    return null;
-  }
+  const handleSelect = (category: AutomationCategoryMeta) => {
+    if (onSelectCategory) {
+      onSelectCategory(category.id);
+    } else if (onSelectRole) {
+      onSelectRole("automation-engineer", category.title);
+    }
+  };
 
   return (
     <section
-      aria-label="選べるたっちゃん一覧"
+      aria-label="仕組み化の4カテゴリ一覧"
       className="message-enter space-y-4 sm:space-y-5"
     >
       <div className="flex items-start gap-3.5 px-0.5 sm:items-center sm:gap-4">
-        <TatchanAvatar roleId={null} size="lg" />
+        <TatchanAvatar roleId="automation-engineer" size="lg" />
         <div className="min-w-0 space-y-1.5">
-          <p className="text-xs font-semibold tracking-wide text-emerald-800">
-            {roles.length}つのシフトから選べます
+          <p className="text-xs font-semibold tracking-wide text-indigo-800">
+            作る前のモヤモヤを、使える設計メモに
           </p>
           <h2 className="heading-tight text-lg font-bold leading-snug text-slate-900 sm:text-xl">
-            必要なときだけ、たっちゃんを少し借りてみませんか。
+            いま手元にほしいもの、どれですか。
           </h2>
           <p className="max-w-[65ch] text-sm leading-relaxed text-slate-600">
-            役割を選ぶと、タップ中心で整理できます。長い入力はほとんど要りません。
+            4つから選ぶだけ。無料・登録不要・最短4問で、その場でコピーして使えます。
           </p>
-          {(onOpenGuide || onPreviewSample) && (
+          {onPreviewSample && (
             <div className="flex flex-wrap gap-2">
-              {onPreviewSample && (
-                <button
-                  type="button"
-                  onClick={() => onPreviewSample()}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                >
-                  <span>サンプルを1つ見る</span>
-                  <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                </button>
-              )}
-              {onOpenGuide && (
-                <button
-                  type="button"
-                  onClick={(event) => onOpenGuide(event.currentTarget)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-                >
-                  <BookOpenIcon className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                  <span>たっちゃんのトリセツを見る</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => onPreviewSample()}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-900 transition-colors hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+              >
+                <span>サンプルを1つ見る</span>
+                <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 text-indigo-700" />
+              </button>
             </div>
           )}
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3.5">
-        {roles.map((role) => {
-          const isAvailable = role.status === "available";
-          const theme = getShiftTheme(role.id);
-          const badgeLabel = isAvailable ? "出勤可能" : "準備中";
-          const quickMeta = getShiftQuickMeta(role.id);
+        {AUTOMATION_CATEGORIES.map((category) => {
+          const style = ACCENT_STYLES[category.accent];
 
           return (
             <article
-              key={role.id}
-              className={`surface-card surface-card-hover group relative flex h-full flex-col rounded-2xl border border-slate-200/90 border-t-2 bg-white p-4 last:odd:sm:col-span-2 has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-offset-2 motion-safe:active:scale-[0.99] ${
-                isAvailable
-                  ? `${theme.topBar} ${theme.hoverTopBar} ${theme.accentHoverBorder} ${theme.cardFocusOutline}`
-                  : "border-t-amber-500 hover:border-amber-300 hover:border-t-amber-500 has-[button:focus-visible]:outline-amber-700"
-              }`}
+              key={category.id}
+              className={`surface-card surface-card-hover group relative flex h-full flex-col rounded-2xl border border-slate-200/90 border-t-2 bg-white p-4 has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-offset-2 motion-safe:active:scale-[0.99] ${style.topBar} ${style.hoverBorder} ${style.focusOutline}`}
             >
               <div className="flex w-full items-start justify-between gap-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span
-                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                      isAvailable
-                        ? `${theme.iconBg} ${theme.iconText}`
-                        : "bg-amber-50 text-amber-800"
-                    }`}
+                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${style.iconBg} ${style.iconText}`}
                   >
-                    <ShiftRoleIcon roleId={role.id} className="h-5 w-5" />
+                    <CompassIcon className="h-5 w-5" />
                   </span>
                   <div className="min-w-0">
                     <span className="block truncate text-xs font-medium text-slate-600">
-                      {role.department}
+                      {category.department}
                     </span>
                     <h3 className="mt-0.5 break-words text-sm font-bold text-slate-900 sm:text-base">
                       <button
                         type="button"
-                        onClick={() => onSelectRole(role.id, role.title)}
+                        onClick={() => handleSelect(category)}
                         className="min-h-6 text-left outline-none after:absolute after:inset-0 after:rounded-2xl"
                       >
-                        {role.title}
-                        <span className="sr-only">（{badgeLabel}）</span>
+                        {category.title}
                       </button>
                     </h3>
                   </div>
                 </div>
-                <span
-                  aria-hidden="true"
-                  className={`shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${
-                    isAvailable
-                      ? `${theme.accentBadgeBorder} ${theme.iconBg} ${theme.accentBadgeText}`
-                      : "border-amber-200 bg-amber-50 text-amber-900"
-                  }`}
-                >
-                  {badgeLabel}
-                </span>
               </div>
 
               <p className="mt-3 line-clamp-2 break-words text-xs leading-relaxed text-slate-600 sm:text-sm">
-                {role.summary}
+                {category.summary}
               </p>
 
               <ul className="mt-3 space-y-1 text-xs text-slate-700">
-                {role.highlights.slice(0, 2).map((item) => (
+                {category.highlights.map((item) => (
                   <li key={item} className="flex items-start gap-2">
                     <span
                       aria-hidden="true"
-                      className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                        isAvailable ? theme.avatarBg : "bg-amber-600"
-                      }`}
+                      className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${style.dotBg}`}
                     />
                     <span className="min-w-0 break-words leading-snug">
                       {item}
@@ -152,53 +164,19 @@ export function WelcomeShiftGrid({
 
               <div className="mt-auto flex w-full items-center justify-between gap-2 pt-3.5 text-xs font-semibold">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span
-                    className={
-                      isAvailable ? theme.accentText : "text-amber-900"
-                    }
-                  >
-                    {isAvailable ? "この役割で相談する" : "予定内容を見る"}
+                  <span className={style.ctaText}>これを作る</span>
+                  <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600">
+                    {category.durationLabel}
                   </span>
-                  {isAvailable && (
-                    <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600">
-                      {quickMeta.durationLabel}・最短
-                      {quickMeta.quickQuestionCount}問〜
-                    </span>
-                  )}
                 </div>
                 <ArrowRightIcon
-                  className={`h-4 w-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none ${
-                    isAvailable ? theme.iconText : "text-amber-800"
-                  }`}
+                  className={`h-4 w-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none ${style.iconText}`}
                 />
               </div>
             </article>
           );
         })}
       </div>
-
-      {onOpenDirectChat && (
-        <button
-          type="button"
-          onClick={onOpenDirectChat}
-          className="surface-card surface-card-hover flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-left transition-colors hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-        >
-          <span className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-xs">
-              <MailIcon className="h-4 w-4" />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-bold text-slate-900">
-                たっちゃん本人に直接相談（1回 ¥100）
-              </span>
-              <span className="block text-xs text-slate-600">
-                メール不要・1問1答でアプリ内に返信が届きます
-              </span>
-            </span>
-          </span>
-          <ArrowRightIcon className="h-4 w-4 shrink-0 text-emerald-700" />
-        </button>
-      )}
     </section>
   );
 }
