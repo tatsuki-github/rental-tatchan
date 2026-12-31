@@ -417,7 +417,7 @@ export function DeliverableCardShell({
                 onClick={onOpenPricing}
                 className="min-h-11 shrink-0 rounded-full border border-slate-300 bg-white px-3.5 py-1 font-semibold text-slate-800 hover:bg-slate-100"
               >
-                料金プラン
+                Plus を見る（¥480/月）
               </button>
             )}
         </div>

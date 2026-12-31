@@ -1013,6 +1013,19 @@ describe("shift-chat unified state machine", () => {
     expect(replies.some((r) => r.kind === "followup_deliverable")).toBe(false);
     expect(replies.some((r) => r.kind === "restart_role")).toBe(true);
     expect(replies.some((r) => r.kind === "back_to_roles")).toBe(true);
+    const sampleSwitches = replies.filter((r) => r.kind === "preview_sample");
+    expect(sampleSwitches).toHaveLength(3);
+    expect(sampleSwitches.some((r) => r.roleId === "running-coach")).toBe(
+      false,
+    );
+    const firstSwitch = sampleSwitches[0];
+    if (firstSwitch) {
+      const switched = applyQuickReply(previewed, firstSwitch, SHIFT_ROLES);
+      expect(switched.effect).toEqual({
+        kind: "preview_sample",
+        roleId: firstSwitch.roleId,
+      });
+    }
 
     const restartBtn = replies.find((r) => r.kind === "restart_role");
     expect(restartBtn?.label).toBe("この役割で自分用に相談する");

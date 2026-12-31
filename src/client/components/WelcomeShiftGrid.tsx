@@ -53,7 +53,7 @@ export function WelcomeShiftGrid({
               {onPreviewSample && (
                 <button
                   type="button"
-                  onClick={onPreviewSample}
+                  onClick={() => onPreviewSample()}
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
                 >
                   <span>サンプルを1つ見る</span>
@@ -171,7 +171,8 @@ export function WelcomeShiftGrid({
                   </span>
                   {isAvailable && (
                     <span className="whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600">
-                      {quickMeta.durationLabel}・{quickMeta.questionCount}問
+                      {quickMeta.durationLabel}・最短
+                      {quickMeta.quickQuestionCount}問〜
                     </span>
                   )}
                 </div>

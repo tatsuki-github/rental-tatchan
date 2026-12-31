@@ -26,7 +26,7 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
     status: "available",
     summary:
       "追い込みすぎず、長く楽しく伸ばす方針で練習メニューやレース調整を一緒に組み立てます。",
-    pricingHint: "お試し相談チケット（準備中）",
+    pricingHint: "無料（1日3回までAI作成） / Plus 月額 ¥480（税込）",
     highlights: [
       "目標タイムと疲労度に合わせた週間メニュー設計",
       "中学生・市民ランナー向けの無理のない継続アドバイス",
@@ -40,7 +40,7 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
     status: "available",
     summary:
       "中学生向けに、答えをすぐ教えず「なぜそうなるのか」の原理と思考のズレを段階的にほどいて腹落ちさせます。",
-    pricingHint: "単元パック（買い切り予定）",
+    pricingHint: "無料（1日3回までAI作成） / Plus 月額 ¥480（税込）",
     highlights: [
       "つまずきの原因をピンポイントで言語化",
       "中学生向けの対話型ステップ解説",
@@ -54,7 +54,7 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
     status: "available",
     summary:
       "紙や手作業の地域運営・日々の作業を、AIや手軽なツール・小さなWebアプリでラクにする方法を一緒に考えます。",
-    pricingHint: "1回スポット壁打ち（予定）",
+    pricingHint: "無料（1日3回までAI作成） / Plus 月額 ¥480（税込）",
     highlights: [
       "AIツールを使って手作業を減らすシンプルな方法の提案",
       "毎月の費用を抑えた小さなWebツールづくりの相談",
@@ -68,7 +68,7 @@ export const SHIFT_ROLES: readonly ShiftRole[] = [
     status: "available",
     summary:
       "答えを押し付けず、気持ちを温かく受け止めながら「大事にしたい軸・選択肢・小さな一歩」を一緒に整理します。",
-    pricingHint: "1回整理セッション（準備中）",
+    pricingHint: "無料（1日3回までAI作成） / Plus 月額 ¥480（税込）",
     highlights: [
       "仕事・人間関係・将来不安のモヤモヤ整理",
       "白黒つけすぎず、無理なく選べる案を比べて整理",
@@ -118,13 +118,30 @@ export function countShiftsByStatus(
 export interface ShiftQuickMeta {
   readonly durationLabel: string;
   readonly questionCount: number;
+  readonly quickQuestionCount: number;
 }
 
 export const SHIFT_QUICK_META: Readonly<Record<ShiftRoleId, ShiftQuickMeta>> = {
-  "running-coach": { durationLabel: "無料・約2分", questionCount: 15 },
-  "whyly-tutor": { durationLabel: "無料・約1分", questionCount: 7 },
-  "automation-engineer": { durationLabel: "無料・約1〜2分", questionCount: 9 },
-  "life-counselor": { durationLabel: "無料・約1分", questionCount: 7 },
+  "running-coach": {
+    durationLabel: "無料・約1〜2分",
+    questionCount: 15,
+    quickQuestionCount: 6,
+  },
+  "whyly-tutor": {
+    durationLabel: "無料・約1分",
+    questionCount: 7,
+    quickQuestionCount: 4,
+  },
+  "automation-engineer": {
+    durationLabel: "無料・約1〜2分",
+    questionCount: 9,
+    quickQuestionCount: 5,
+  },
+  "life-counselor": {
+    durationLabel: "無料・約1分",
+    questionCount: 7,
+    quickQuestionCount: 4,
+  },
 };
 
 export function getShiftQuickMeta(roleId: ShiftRoleId): ShiftQuickMeta {

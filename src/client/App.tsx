@@ -1,5 +1,7 @@
 import {
   type FormEvent,
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useRef,
@@ -90,20 +92,45 @@ import {
 } from "../shared/whyly-tutor.ts";
 import { downloadRunningPlanIcs } from "./calendar-download.ts";
 import { ChatMessageList } from "./components/ChatMessageList.tsx";
-import { CheckoutSuccessView } from "./components/CheckoutSuccessView.tsx";
-import { DirectRequestView } from "./components/DirectRequestView.tsx";
 import type { FeedbackUiState } from "./components/FeedbackBar.tsx";
-import { HistoryDrawer } from "./components/HistoryDrawer.tsx";
 import {
   BookOpenIcon,
   HistoryIcon,
   RotateCcwIcon,
 } from "./components/Icons.tsx";
-import { LegalPageView } from "./components/LegalPageView.tsx";
-import { PricingView } from "./components/PricingView.tsx";
 import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
 import { TatchanAvatar } from "./components/TatchanAvatar.tsx";
-import { TatchanGuideModal } from "./components/TatchanGuideModal.tsx";
+
+const CheckoutSuccessView = lazy(() =>
+  import("./components/CheckoutSuccessView.tsx").then((m) => ({
+    default: m.CheckoutSuccessView,
+  })),
+);
+const DirectRequestView = lazy(() =>
+  import("./components/DirectRequestView.tsx").then((m) => ({
+    default: m.DirectRequestView,
+  })),
+);
+const HistoryDrawer = lazy(() =>
+  import("./components/HistoryDrawer.tsx").then((m) => ({
+    default: m.HistoryDrawer,
+  })),
+);
+const LegalPageView = lazy(() =>
+  import("./components/LegalPageView.tsx").then((m) => ({
+    default: m.LegalPageView,
+  })),
+);
+const PricingView = lazy(() =>
+  import("./components/PricingView.tsx").then((m) => ({
+    default: m.PricingView,
+  })),
+);
+const TatchanGuideModal = lazy(() =>
+  import("./components/TatchanGuideModal.tsx").then((m) => ({
+    default: m.TatchanGuideModal,
+  })),
+);
 import {
   type SavedHistoryEntry,
   appendHistoryEntry,
@@ -972,6 +999,8 @@ export function App({
 
     if (transition.effect.kind === "generate") {
       void requestDeliverable(transition.effect.payload);
+    } else if (transition.effect.kind === "preview_sample") {
+      handlePreviewSample(transition.effect.roleId);
     } else if (transition.effect.kind === "copy_deliverable") {
       void handleCopyDeliverable();
     }
@@ -985,12 +1014,12 @@ export function App({
     });
   };
 
-  const handlePreviewSample = () => {
+  const handlePreviewSample = (roleId: ShiftRoleId = "running-coach") => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     inFlightRef.current = false;
     copyTokenRef.current += 1;
-    const sample = buildSampleDeliverable("running-coach");
+    const sample = buildSampleDeliverable(roleId);
     const next = showSampleDeliverable(stateRef.current, sample);
     stateRef.current = next;
     setChatState(next);
@@ -998,6 +1027,12 @@ export function App({
     setCustomError(null);
     setCopiedMessageId(null);
     setCopyFailedTarget(null);
+    onTrackEvent({
+      schemaVersion: 1,
+      event: "sample_previewed",
+      sessionId: getSessionId(),
+      roleId,
+    });
   };
 
   const handleJumpToStep = (targetStep: ChatStep) => {
@@ -1034,6 +1069,15 @@ export function App({
     setChatState(next);
     setCustomInput("");
     setCustomError(null);
+    if (prev.selectedRoleId !== null) {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "intake_depth_changed",
+        sessionId: getSessionId(),
+        roleId: prev.selectedRoleId,
+        depth,
+      });
+    }
   };
 
   const handleGoBack = () => {
@@ -1321,7 +1365,7 @@ export function App({
             }
             printingMessageId={printingMessageId}
             onSelectRole={handleSelectRoleFromWelcome}
-            onPreviewSample={handlePreviewSample}
+            onPreviewSample={() => handlePreviewSample("running-coach")}
             onOpenGuide={handleOpenGuide}
             onCopyDeliverable={(message) => {
               void handleCopyDeliverable(message, "card");
@@ -1375,79 +1419,97 @@ export function App({
             onCloseCustomInput={handleCloseCustomInput}
           />
         </>
-      ) : currentRoute === "/pricing" ? (
-        <PricingView
-          subscription={subscription}
-          onRefreshSubscription={refreshSubscription}
-          onTrackAction={handleTrackPricingAction}
-          onNavigate={navigateTo}
-        />
-      ) : currentRoute === "/pricing/success" ? (
-        <CheckoutSuccessView
-          onSubscriptionUpdated={setSubscription}
-          onNavigate={navigateTo}
-        />
-      ) : currentRoute === "/request" ? (
-        <DirectRequestView
-          prefill={requestPrefill}
-          onClearPrefill={() => setRequestPrefill(null)}
-          onRequestSubmitted={handleTrackRequestSubmitted}
-          onNavigate={navigateTo}
-        />
       ) : (
-        <LegalPageView route={currentRoute} onNavigate={navigateTo} />
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center p-6 text-sm font-medium text-slate-600">
+              読み込み中...
+            </div>
+          }
+        >
+          {currentRoute === "/pricing" ? (
+            <PricingView
+              subscription={subscription}
+              onRefreshSubscription={refreshSubscription}
+              onTrackAction={handleTrackPricingAction}
+              onNavigate={navigateTo}
+            />
+          ) : currentRoute === "/pricing/success" ? (
+            <CheckoutSuccessView
+              onSubscriptionUpdated={setSubscription}
+              onNavigate={navigateTo}
+            />
+          ) : currentRoute === "/request" ? (
+            <DirectRequestView
+              prefill={requestPrefill}
+              onClearPrefill={() => setRequestPrefill(null)}
+              onRequestSubmitted={handleTrackRequestSubmitted}
+              onNavigate={navigateTo}
+            />
+          ) : (
+            <LegalPageView route={currentRoute} onNavigate={navigateTo} />
+          )}
+        </Suspense>
       )}
 
-      <HistoryDrawer
-        isOpen={isHistoryOpen}
-        enabled={historyState.enabled}
-        entries={historyState.entries}
-        roles={roles}
-        storageError={historyStorageError}
-        onClose={handleCloseHistory}
-        onToggleEnabled={handleToggleHistoryEnabled}
-        onOpenEntry={(entry) => {
-          handleOpenHistoryEntry(entry);
-          navigateTo("/");
-        }}
-        onStartFreshRole={(roleId) => {
-          const role = findShiftRoleById(roles, roleId);
-          setIsHistoryOpen(false);
-          if (!role) {
-            navigateTo("/");
-            return;
-          }
-          abortControllerRef.current?.abort();
-          abortControllerRef.current = null;
-          inFlightRef.current = false;
-          copyTokenRef.current += 1;
-          const fresh = createInitialChatState(roles, role.id);
-          stateRef.current = fresh;
-          navigateTo("/");
-          setChatState(fresh);
-          setCustomInput("");
-          setCustomError(null);
-          setCopiedMessageId(null);
-          setCopyFailedTarget(null);
-          feedbackRef.current = {};
-          setFeedbackByMessageId({});
-          onTrackEvent({
-            schemaVersion: 1,
-            event: "role_selected",
-            sessionId: getSessionId(),
-            roleId: role.id,
-          });
-        }}
-        onRemoveEntry={handleRemoveHistoryEntry}
-        onClearAll={handleClearHistory}
-      />
+      {isHistoryOpen && (
+        <Suspense fallback={null}>
+          <HistoryDrawer
+            isOpen={isHistoryOpen}
+            enabled={historyState.enabled}
+            entries={historyState.entries}
+            roles={roles}
+            storageError={historyStorageError}
+            onClose={handleCloseHistory}
+            onToggleEnabled={handleToggleHistoryEnabled}
+            onOpenEntry={(entry) => {
+              handleOpenHistoryEntry(entry);
+              navigateTo("/");
+            }}
+            onStartFreshRole={(roleId) => {
+              const role = findShiftRoleById(roles, roleId);
+              setIsHistoryOpen(false);
+              if (!role) {
+                navigateTo("/");
+                return;
+              }
+              abortControllerRef.current?.abort();
+              abortControllerRef.current = null;
+              inFlightRef.current = false;
+              copyTokenRef.current += 1;
+              const fresh = createInitialChatState(roles, role.id);
+              stateRef.current = fresh;
+              navigateTo("/");
+              setChatState(fresh);
+              setCustomInput("");
+              setCustomError(null);
+              setCopiedMessageId(null);
+              setCopyFailedTarget(null);
+              feedbackRef.current = {};
+              setFeedbackByMessageId({});
+              onTrackEvent({
+                schemaVersion: 1,
+                event: "role_selected",
+                sessionId: getSessionId(),
+                roleId: role.id,
+              });
+            }}
+            onRemoveEntry={handleRemoveHistoryEntry}
+            onClearAll={handleClearHistory}
+          />
+        </Suspense>
+      )}
 
-      <TatchanGuideModal
-        isOpen={isGuideOpen}
-        roles={roles}
-        onClose={handleCloseGuide}
-        onNavigate={navigateTo}
-      />
+      {isGuideOpen && (
+        <Suspense fallback={null}>
+          <TatchanGuideModal
+            isOpen={isGuideOpen}
+            roles={roles}
+            onClose={handleCloseGuide}
+            onNavigate={navigateTo}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

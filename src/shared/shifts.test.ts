@@ -73,4 +73,12 @@ describe("shifts domain functions", () => {
     );
     expect(findShiftRoleById(SHIFT_ROLES, null)).toBeUndefined();
   });
+
+  it("uses live billing copy without legacy coming-soon labels in pricingHint", () => {
+    for (const role of SHIFT_ROLES) {
+      expect(role.pricingHint).not.toContain("準備中");
+      expect(role.pricingHint).not.toContain("予定");
+      expect(role.pricingHint).toContain("¥480");
+    }
+  });
 });

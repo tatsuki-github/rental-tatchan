@@ -154,6 +154,13 @@ export const VALID_SHARE_CHANNELS: readonly ShareChannel[] = [
   "line",
 ];
 
+export type TrackedIntakeDepth = "quick" | "detailed";
+
+export const VALID_INTAKE_DEPTHS: readonly TrackedIntakeDepth[] = [
+  "quick",
+  "detailed",
+];
+
 export const CLIENT_TELEMETRY_EVENT_NAMES: ReadonlySet<string> = new Set([
   "role_selected",
   "step_back",
@@ -172,6 +179,8 @@ export const CLIENT_TELEMETRY_EVENT_NAMES: ReadonlySet<string> = new Set([
   "request_page_viewed",
   "request_submitted",
   "share_clicked",
+  "sample_previewed",
+  "intake_depth_changed",
 ]);
 
 export const VALID_SHIFT_REJECT_REASONS: readonly string[] = [
@@ -284,6 +293,19 @@ export type ClientTelemetryEvent =
       readonly sessionId: string;
       readonly roleId: ShiftRoleId;
       readonly channel: ShareChannel;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event: "sample_previewed";
+      readonly sessionId: string;
+      readonly roleId: ShiftRoleId;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event: "intake_depth_changed";
+      readonly sessionId: string;
+      readonly roleId: ShiftRoleId;
+      readonly depth: TrackedIntakeDepth;
     };
 
 export function isOpaqueSessionId(value: unknown): value is string {
@@ -534,6 +556,41 @@ export function validateClientTelemetryEvent(
           sessionId,
           roleId: raw.roleId,
           channel: raw.channel,
+        },
+      };
+
+    case "sample_previewed":
+      if (!isOneOf(raw.roleId, VALID_ROLE_IDS)) {
+        return { ok: false, errors: ["Invalid roleId."] };
+      }
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+          roleId: raw.roleId,
+        },
+      };
+
+    case "intake_depth_changed":
+      if (
+        !isOneOf(raw.roleId, VALID_ROLE_IDS) ||
+        !isOneOf(raw.depth, VALID_INTAKE_DEPTHS)
+      ) {
+        return {
+          ok: false,
+          errors: ["Invalid intake_depth_changed fields."],
+        };
+      }
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+          roleId: raw.roleId,
+          depth: raw.depth,
         },
       };
 

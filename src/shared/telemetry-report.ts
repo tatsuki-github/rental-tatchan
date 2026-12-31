@@ -8,8 +8,10 @@ import {
   CLIENT_TELEMETRY_EVENT_NAMES,
   type FeedbackReason,
   type ShareChannel,
+  type TrackedIntakeDepth,
   VALID_FEEDBACK_REASONS,
   VALID_GEMINI_FALLBACK_REASONS,
+  VALID_INTAKE_DEPTHS,
   VALID_ROLE_IDS,
   VALID_SHARE_CHANNELS,
   VALID_SHIFT_REJECT_REASONS,
@@ -37,6 +39,7 @@ export interface TelemetryLogRecord {
   readonly totalTokens?: number;
   readonly quotaExceeded?: boolean;
   readonly channel?: ShareChannel;
+  readonly depth?: TrackedIntakeDepth;
 }
 
 export interface ReasonCount {
@@ -88,6 +91,9 @@ export interface FunnelMetrics {
   readonly directRequestSent: number;
   readonly shareClicks: number;
   readonly shareByChannel: readonly ReasonCount[];
+  readonly samplePreviews: number;
+  readonly intakeDepthQuickSwitches: number;
+  readonly intakeDepthDetailedSwitches: number;
 }
 
 export interface ImprovementReport {
@@ -177,6 +183,10 @@ function normalizeClientEvent(value: unknown): TelemetryLogRecord | null {
       return { event: data.event, roleId: data.roleId };
     case "share_clicked":
       return { event: data.event, roleId: data.roleId, channel: data.channel };
+    case "sample_previewed":
+      return { event: data.event, roleId: data.roleId };
+    case "intake_depth_changed":
+      return { event: data.event, roleId: data.roleId, depth: data.depth };
   }
 }
 
@@ -211,6 +221,11 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
       isOneOf(value.channel, VALID_SHARE_CHANNELS)
         ? value.channel
         : undefined;
+    const depth =
+      value.event === "intake_depth_changed" &&
+      isOneOf(value.depth, VALID_INTAKE_DEPTHS)
+        ? value.depth
+        : undefined;
 
     return {
       event: value.event,
@@ -221,6 +236,7 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
       ...(step !== undefined ? { step } : {}),
       ...(reason !== undefined ? { reason } : {}),
       ...(channel !== undefined ? { channel } : {}),
+      ...(depth !== undefined ? { depth } : {}),
       ...(value.rating === "helpful" || value.rating === "needs_work"
         ? { rating: value.rating }
         : {}),
@@ -553,6 +569,9 @@ export function buildImprovementReport(
   let requestSubmitted = 0;
   let directRequestSent = 0;
   let shareClicks = 0;
+  let samplePreviews = 0;
+  let intakeDepthQuickSwitches = 0;
+  let intakeDepthDetailedSwitches = 0;
   let totalPromptTokens = 0;
   let totalOutputTokens = 0;
   let totalTokens = 0;
@@ -735,6 +754,16 @@ export function buildImprovementReport(
           );
         }
         break;
+      case "sample_previewed":
+        samplePreviews += 1;
+        break;
+      case "intake_depth_changed":
+        if (record.depth === "quick") {
+          intakeDepthQuickSwitches += 1;
+        } else if (record.depth === "detailed") {
+          intakeDepthDetailedSwitches += 1;
+        }
+        break;
       case "worker_unhandled_error":
         unhandledErrorCount += 1;
         break;
@@ -816,6 +845,9 @@ export function buildImprovementReport(
     directRequestSent,
     shareClicks,
     shareByChannel: sortCounts(shareChannelMap),
+    samplePreviews,
+    intakeDepthQuickSwitches,
+    intakeDepthDetailedSwitches,
   };
   const recommendations = buildRecommendations(
     byRole,
@@ -925,6 +957,7 @@ export function formatImprovementReportMarkdown(
     `- 日次 AI 枠到達（ルールベース縮退）: ${f.quotaExceededCount}`,
     `- 直接依頼画面表示 → 送信操作 → メール送信完了: ${f.requestPageViewed} → ${f.requestSubmitted} → ${f.directRequestSent}`,
     `- 共有クリック: ${f.shareClicks} (${shareSummary})`,
+    `- サンプル閲覧: ${f.samplePreviews} / さくっと版切替: ${f.intakeDepthQuickSwitches} / 詳細版切替: ${f.intakeDepthDetailedSwitches}`,
   );
 
   lines.push("", "## ステップ別フリクション", "");

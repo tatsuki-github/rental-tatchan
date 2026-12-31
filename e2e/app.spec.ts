@@ -94,7 +94,7 @@ test.describe("rental-tatchan E2E", () => {
 
     await page.getByText("ヒントを見る", { exact: true }).click();
     await page.getByText("答えと解説を見る", { exact: true }).click();
-    await page.getByRole("button", { name: "もう少し" }).click();
+    await page.getByRole("button", { name: "もう少し", exact: true }).click();
     await assertViewportContained(page);
 
     await page
@@ -460,6 +460,21 @@ test.describe("rental-tatchan E2E", () => {
     ).toBeVisible();
     await assertViewportContained(page);
 
+    // Switch across the other 3 roles' samples with zero API calls.
+    await page
+      .getByRole("button", { name: "家庭教師のサンプルを見る" })
+      .click();
+    await expect(
+      page.getByText("家庭教師たっちゃんのステップ解説シート"),
+    ).toBeVisible();
+    await assertViewportContained(page);
+    await page
+      .getByRole("button", { name: "陸上コーチのサンプルを見る" })
+      .click();
+    await expect(
+      page.getByText("たっちゃんからの週間メニュー納品書"),
+    ).toHaveCount(2);
+
     await page
       .getByRole("button", { name: "この役割で自分用に相談する" })
       .click();
@@ -474,6 +489,45 @@ test.describe("rental-tatchan E2E", () => {
       .getByRole("button", { name: "10km（タップして選び直す）" })
       .click();
     await expect(page.getByText("質問 2 / 15")).toBeVisible();
+    await assertViewportContained(page);
+  });
+
+  test("completes quick-mode 6-step running-coach flow with priorityRule and 1-tap redo by feedback reason", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await page.getByRole("button", { name: /陸上コーチのたっちゃん/ }).click();
+    await expect(page.getByText("質問 1 / 15")).toBeVisible();
+    await expect(
+      page.getByText(/手早く試したいときは「さくっと版（6問）」/),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "さくっと版（6問）" }).click();
+    await expect(page.getByText("質問 1 / 6")).toBeVisible();
+    await page.getByRole("button", { name: "市民ランナー" }).click();
+    await page.getByRole("button", { name: "10km" }).click();
+    await page
+      .getByRole("button", { name: "10km 42〜48分（キロ4分15秒〜4分50秒）" })
+      .click();
+    await page.getByRole("button", { name: "週4回" }).click();
+    await page.getByRole("button", { name: "余裕あり" }).click();
+    await page.getByRole("button", { name: "特になし（おまかせ）" }).click();
+
+    await expect(
+      page.getByText("たっちゃんからの週間メニュー納品書"),
+    ).toBeVisible();
+    await expect(page.getByText(/【優先順位】/)).toBeVisible();
+    await assertViewportContained(page);
+
+    await page.getByRole("button", { name: "もう少し", exact: true }).click();
+    await page.getByRole("button", { name: "少しむずかしい" }).click();
+    await page
+      .getByRole("button", { name: "この理由を反映して作り直す" })
+      .click();
+    await expect(
+      page.getByText("たっちゃんからの週間メニュー納品書"),
+    ).toBeVisible();
     await assertViewportContained(page);
   });
 });

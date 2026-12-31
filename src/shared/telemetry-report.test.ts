@@ -517,6 +517,9 @@ describe("telemetry-report aggregator", () => {
         { reason: "copy_link", count: 1 },
         { reason: "x", count: 1 },
       ],
+      samplePreviews: 0,
+      intakeDepthQuickSwitches: 0,
+      intakeDepthDetailedSwitches: 0,
     });
 
     const md = formatImprovementReportMarkdown(report);

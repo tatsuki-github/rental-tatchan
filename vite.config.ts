@@ -9,4 +9,24 @@ export default defineConfig(({ command }) => ({
   define: {
     __RENTAL_TATCHAN_VITE_DEV__: JSON.stringify(command === "serve"),
   },
+  environments: {
+    client: {
+      build: {
+        rollupOptions: {
+          output: {
+            manualChunks(id) {
+              if (
+                id.includes("/node_modules/react/") ||
+                id.includes("/node_modules/react-dom/") ||
+                id.includes("/node_modules/scheduler/")
+              ) {
+                return "react-vendor";
+              }
+              return undefined;
+            },
+          },
+        },
+      },
+    },
+  },
 }));

@@ -463,6 +463,11 @@ export type QuickReplyOption =
       readonly followupId: string;
       readonly label: string;
     }
+  | {
+      readonly kind: "preview_sample";
+      readonly roleId: ShiftRoleId;
+      readonly label: string;
+    }
   | { readonly kind: "restart_role"; readonly label: string }
   | { readonly kind: "back_to_roles"; readonly label: string };
 
@@ -485,6 +490,7 @@ export interface ChatState {
 export type ChatEffect =
   | { readonly kind: "none" }
   | { readonly kind: "generate"; readonly payload: ShiftGenerateEffect }
+  | { readonly kind: "preview_sample"; readonly roleId: ShiftRoleId }
   | { readonly kind: "copy_deliverable" };
 
 export interface QuickReplyTransition {
@@ -934,9 +940,14 @@ export function getIntakeQuestionCounts(
   if (roleId === null) {
     return null;
   }
+  const quickGroup = QUICK_STEPS_BY_ROLE[roleId];
+  const detailedGroup = FULL_STEPS_BY_ROLE[roleId];
+  if (!quickGroup || !detailedGroup) {
+    return null;
+  }
   return {
-    quick: QUICK_STEPS_BY_ROLE[roleId].length,
-    detailed: FULL_STEPS_BY_ROLE[roleId].length,
+    quick: quickGroup.length,
+    detailed: detailedGroup.length,
   };
 }
 
@@ -2472,6 +2483,21 @@ export function getQuickReplies(
             ? "この役割で自分用に相談する"
             : getRestartLabel(state.selectedRoleId),
         },
+        ...(isSample
+          ? roles
+              .filter(
+                (role) =>
+                  role.status === "available" &&
+                  role.id !== state.selectedRoleId,
+              )
+              .map(
+                (role): QuickReplyOption => ({
+                  kind: "preview_sample",
+                  roleId: role.id,
+                  label: `${role.title.replace("のたっちゃん", "")}のサンプルを見る`,
+                }),
+              )
+          : []),
         { kind: "back_to_roles", label: "別のたっちゃんを選ぶ" },
       ];
     }
@@ -3395,6 +3421,15 @@ export function applyQuickReply(
         plan.coachIntro,
       );
     }
+
+    case "preview_sample":
+      if (state.step !== "delivered" && state.step !== "select_role") {
+        return { state, effect: { kind: "none" } };
+      }
+      return {
+        state,
+        effect: { kind: "preview_sample", roleId: option.roleId },
+      };
 
     case "restart_role": {
       if (

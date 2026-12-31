@@ -90,6 +90,8 @@ function getOptionKey(option: QuickReplyOption): string {
       return option.kind;
     case "followup_deliverable":
       return `followup_deliverable-${option.followupId}`;
+    case "preview_sample":
+      return `preview_sample-${option.roleId}`;
     default: {
       const exhaustiveCheck: never = option;
       return exhaustiveCheck;
@@ -410,6 +412,16 @@ export function QuickReplyDock({
                     )}
                   </div>
                 </div>
+
+                {intakeProgress.current === 1 &&
+                  intakeDepth === "detailed" &&
+                  intakeQuestionCounts !== null &&
+                  onChangeIntakeDepth !== undefined && (
+                    <p className="text-[11px] text-slate-600">
+                      手早く試したいときは「さくっと版（
+                      {intakeQuestionCounts.quick}問）」に切り替えられます。
+                    </p>
+                  )}
 
                 {summaryChips.length > 0 && (
                   <ul

@@ -1107,7 +1107,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     const historyTrigger = screen.getByRole("button", { name: /履歴/ });
     fireEvent.click(historyTrigger);
 
-    const toggle = screen.getByRole("switch", {
+    const toggle = await screen.findByRole("switch", {
       name: "新しい回答を端末に保存",
     });
     expect(toggle).toHaveAttribute("aria-checked", "false");
@@ -1261,9 +1261,11 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     render(<App onTrackEvent={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /履歴/ }));
     fireEvent.click(
-      screen.getByRole("switch", { name: "新しい回答を端末に保存" }),
+      await screen.findByRole("switch", { name: "新しい回答を端末に保存" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "履歴パネルを閉じる" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "履歴パネルを閉じる" }),
+    );
 
     // life-counselor must NOT be saved.
     fireEvent.click(screen.getByRole("button", { name: /相談役のたっちゃん/ }));
@@ -1511,7 +1513,9 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
       name: /たっちゃんのトリセツを見る/,
     });
     fireEvent.click(welcomeGuideBtn);
-    const dialog = screen.getByRole("dialog", { name: "たっちゃんのトリセツ" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "たっちゃんのトリセツ",
+    });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveTextContent("mem-v13");
     expect(dialog).toHaveTextContent("保存しません");
@@ -1632,7 +1636,7 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     );
   });
 
-  it("tracks pricing_viewed and request_page_viewed lazily without firing on / mount and clears prefill on exit", () => {
+  it("tracks pricing_viewed and request_page_viewed lazily without firing on / mount and clears prefill on exit", async () => {
     const tracked: ClientTelemetryEvent[] = [];
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ configured: false, planTier: "free" }), {
@@ -1648,7 +1652,9 @@ describe("App (all four shifts in choice-driven chat UI)", () => {
     fireEvent.click(screen.getByRole("link", { name: "料金プラン" }));
     expect(tracked.filter((e) => e.event === "pricing_viewed")).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "直接依頼フォームへ" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "直接依頼フォームへ" }),
+    );
     expect(tracked.filter((e) => e.event === "request_page_viewed")).toEqual([
       expect.objectContaining({
         event: "request_page_viewed",
