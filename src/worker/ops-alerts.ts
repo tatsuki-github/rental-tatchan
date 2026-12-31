@@ -8,11 +8,14 @@ import { type SendEmailBindingLike, escapeHtml } from "./contact-mailer.ts";
 export type OpsAlertKind =
   | "stripe_checkout_synced"
   | "stripe_subscription_deleted"
-  | "stripe_invoice_payment_failed";
+  | "stripe_invoice_payment_failed"
+  | "stripe_tip_completed";
 
 export interface OpsAlertPayload {
   readonly kind: OpsAlertKind;
   readonly status: SubscriptionStatus | "unknown";
+  readonly amountJpy?: number;
+  readonly cheerTag?: string;
   readonly occurredAtIso?: string;
 }
 
@@ -35,6 +38,11 @@ const ALERT_COPY: Readonly<
     label: "支払い失敗（要確認）",
     summary:
       "請求の支払い失敗（invoice.payment_failed）Webhook を受信しました。Stripe ダッシュボードで状況をご確認ください。",
+  },
+  stripe_tip_completed: {
+    label: "応援チップ（投げ銭）受信",
+    summary:
+      "単発の応援チップ決済 Webhook を受信し、匿名の記録を D1（tip_events）へ保存しました。",
   },
 };
 
@@ -83,8 +91,20 @@ export function buildOpsAlertEmailContent(alert: OpsAlertPayload): {
   const occurredAt = sanitizeHeaderValue(
     alert.occurredAtIso ?? new Date().toISOString(),
   );
+  const safeAmount =
+    typeof alert.amountJpy === "number" &&
+    Number.isInteger(alert.amountJpy) &&
+    alert.amountJpy > 0
+      ? `¥${alert.amountJpy.toLocaleString("ja-JP")}`
+      : null;
+  const safeCheerTag =
+    typeof alert.cheerTag === "string" && /^[a-z_]{1,32}$/.test(alert.cheerTag)
+      ? alert.cheerTag
+      : null;
   const subject = sanitizeHeaderValue(
-    `【レンタルたっちゃん運用通知】${copy.label} (${safeStatus})`,
+    safeAmount
+      ? `【レンタルたっちゃん運用通知】${copy.label} (${safeAmount})`
+      : `【レンタルたっちゃん運用通知】${copy.label} (${safeStatus})`,
   );
 
   const text = [
@@ -92,6 +112,8 @@ export function buildOpsAlertEmailContent(alert: OpsAlertPayload): {
     "",
     `イベント: ${alert.kind}`,
     `ステータス: ${safeStatus}`,
+    ...(safeAmount ? [`金額: ${safeAmount}`] : []),
+    ...(safeCheerTag ? [`ひとこと区分: ${safeCheerTag}`] : []),
     `時刻 (UTC): ${occurredAt}`,
     "",
     "※ この通知には顧客の氏名・メールアドレス・決済情報・IDは含まれていません。",
@@ -105,6 +127,16 @@ export function buildOpsAlertEmailContent(alert: OpsAlertPayload): {
     '<table style="border-collapse:collapse;margin:12px 0;">',
     `<tr><th style="text-align:left;padding:6px 10px;border:1px solid #e2e8f0;background:#f8fafc;">イベント</th><td style="padding:6px 10px;border:1px solid #e2e8f0;">${escapeHtml(alert.kind)}</td></tr>`,
     `<tr><th style="text-align:left;padding:6px 10px;border:1px solid #e2e8f0;background:#f8fafc;">ステータス</th><td style="padding:6px 10px;border:1px solid #e2e8f0;">${escapeHtml(safeStatus)}</td></tr>`,
+    ...(safeAmount
+      ? [
+          `<tr><th style="text-align:left;padding:6px 10px;border:1px solid #e2e8f0;background:#f8fafc;">金額</th><td style="padding:6px 10px;border:1px solid #e2e8f0;">${escapeHtml(safeAmount)}</td></tr>`,
+        ]
+      : []),
+    ...(safeCheerTag
+      ? [
+          `<tr><th style="text-align:left;padding:6px 10px;border:1px solid #e2e8f0;background:#f8fafc;">ひとこと区分</th><td style="padding:6px 10px;border:1px solid #e2e8f0;">${escapeHtml(safeCheerTag)}</td></tr>`,
+        ]
+      : []),
     `<tr><th style="text-align:left;padding:6px 10px;border:1px solid #e2e8f0;background:#f8fafc;">時刻 (UTC)</th><td style="padding:6px 10px;border:1px solid #e2e8f0;">${escapeHtml(occurredAt)}</td></tr>`,
     "</table>",
     '<p style="font-size:12px;color:#475569;">※ この通知には顧客の氏名・メールアドレス・決済情報・IDは含まれていません。</p>',

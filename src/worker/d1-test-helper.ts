@@ -65,6 +65,16 @@ interface DirectRequestRow {
   readonly created_at: string;
 }
 
+interface TipEventRow {
+  readonly stripe_session_id: string;
+  readonly guest_id: string | null;
+  readonly amount_jpy: number;
+  readonly role_id: string | null;
+  readonly cheer_tag: string;
+  readonly status: "completed";
+  readonly created_at: string;
+}
+
 interface StateSnapshot {
   guests: Map<string, GuestRow>;
   deviceTokens: Map<string, DeviceTokenRow>;
@@ -74,6 +84,7 @@ interface StateSnapshot {
   webhookEvents: Map<string, WebhookEventRow>;
   usageCounters: Map<string, UsageCounterRow>;
   directRequests: Map<string, DirectRequestRow>;
+  tipEvents: Map<string, TipEventRow>;
 }
 
 const ACTIONABLE_STATUSES = new Set([
@@ -118,6 +129,7 @@ function cloneState(state: StateSnapshot): StateSnapshot {
     webhookEvents: cloneMap(state.webhookEvents),
     usageCounters: cloneMap(state.usageCounters),
     directRequests: cloneMap(state.directRequests),
+    tipEvents: cloneMap(state.tipEvents),
   };
 }
 
@@ -135,6 +147,7 @@ export function createSqliteD1Adapter(): D1DatabaseLike {
     webhookEvents: new Map(),
     usageCounters: new Map(),
     directRequests: new Map(),
+    tipEvents: new Map(),
   };
 
   const executeFirst = <T>(
@@ -275,6 +288,14 @@ export function createSqliteD1Adapter(): D1DatabaseLike {
         }
       }
       return null;
+    }
+
+    if (
+      sql ===
+      "SELECT stripe_session_id, guest_id, amount_jpy, role_id, cheer_tag, status, created_at FROM tip_events WHERE stripe_session_id = ?1"
+    ) {
+      const row = state.tipEvents.get(String(values[0]));
+      return row ? ({ ...row } as T) : null;
     }
 
     throw new Error(`Unsupported D1 test double first() SQL: ${sql}`);
@@ -576,6 +597,26 @@ export function createSqliteD1Adapter(): D1DatabaseLike {
         }
       }
       return { meta: { changes } };
+    }
+
+    if (
+      sql ===
+      "INSERT OR IGNORE INTO tip_events ( stripe_session_id, guest_id, amount_jpy, role_id, cheer_tag, status, created_at ) VALUES (?1, ?2, ?3, ?4, ?5, 'completed', ?6)"
+    ) {
+      const sessionId = String(values[0]);
+      if (state.tipEvents.has(sessionId)) {
+        return { meta: { changes: 0 } };
+      }
+      state.tipEvents.set(sessionId, {
+        stripe_session_id: sessionId,
+        guest_id: values[1] === null ? null : String(values[1]),
+        amount_jpy: Number(values[2]),
+        role_id: values[3] === null ? null : String(values[3]),
+        cheer_tag: String(values[4]),
+        status: "completed",
+        created_at: String(values[5]),
+      });
+      return { meta: { changes: 1 } };
     }
 
     if (sql === "DELETE FROM direct_requests WHERE created_at < ?1") {

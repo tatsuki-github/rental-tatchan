@@ -6,6 +6,11 @@ import {
 } from "../shared/billing.ts";
 import type { DirectRequestKind } from "../shared/direct-request.ts";
 import type { ShiftRoleId } from "../shared/shifts.ts";
+import {
+  type TipAmountJpy,
+  type TipCheerTag,
+  isValidTipAmountJpy,
+} from "../shared/tipping.ts";
 
 export interface D1RunMetaLike {
   readonly changes?: number;
@@ -513,6 +518,80 @@ export async function deletePendingDirectRequest(
     .prepare("DELETE FROM direct_requests WHERE id = ?1 AND status = 'pending'")
     .bind(id)
     .run();
+}
+
+export interface StoredTipEvent {
+  readonly stripeSessionId: string;
+  readonly guestId: string | null;
+  readonly amountJpy: TipAmountJpy;
+  readonly roleId: ShiftRoleId | null;
+  readonly cheerTag: TipCheerTag;
+  readonly status: "completed";
+  readonly createdAt: string;
+}
+
+export async function recordCompletedTipEvent(
+  db: D1DatabaseLike,
+  params: {
+    readonly stripeSessionId: string;
+    readonly guestId: string | null;
+    readonly amountJpy: TipAmountJpy;
+    readonly roleId: ShiftRoleId | null;
+    readonly cheerTag: TipCheerTag;
+    readonly createdAt?: string;
+  },
+): Promise<boolean> {
+  const createdAt = params.createdAt ?? new Date().toISOString();
+  const res = await db
+    .prepare(
+      `INSERT OR IGNORE INTO tip_events (
+         stripe_session_id, guest_id, amount_jpy, role_id, cheer_tag, status, created_at
+       ) VALUES (?1, ?2, ?3, ?4, ?5, 'completed', ?6)`,
+    )
+    .bind(
+      params.stripeSessionId,
+      params.guestId,
+      params.amountJpy,
+      params.roleId,
+      params.cheerTag,
+      createdAt,
+    )
+    .run();
+  return (res.meta?.changes ?? 0) === 1;
+}
+
+export async function findTipEventBySessionId(
+  db: D1DatabaseLike,
+  stripeSessionId: string,
+): Promise<StoredTipEvent | null> {
+  const row = await db
+    .prepare(
+      `SELECT stripe_session_id, guest_id, amount_jpy, role_id, cheer_tag, status, created_at
+       FROM tip_events
+       WHERE stripe_session_id = ?1`,
+    )
+    .bind(stripeSessionId)
+    .first<{
+      stripe_session_id: string;
+      guest_id: string | null;
+      amount_jpy: number;
+      role_id: ShiftRoleId | null;
+      cheer_tag: TipCheerTag;
+      status: "completed";
+      created_at: string;
+    }>();
+  if (!row || !isValidTipAmountJpy(row.amount_jpy)) {
+    return null;
+  }
+  return {
+    stripeSessionId: row.stripe_session_id,
+    guestId: row.guest_id,
+    amountJpy: row.amount_jpy,
+    roleId: row.role_id,
+    cheerTag: row.cheer_tag,
+    status: row.status,
+    createdAt: row.created_at,
+  };
 }
 
 export interface OperationalCleanupResult {

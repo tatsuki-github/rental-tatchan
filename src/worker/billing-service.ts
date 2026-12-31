@@ -6,12 +6,25 @@ import {
   normalizeStripeSubscriptionStatus,
   sanitizeReturnPath,
 } from "../shared/billing.ts";
+import { isOneOf } from "../shared/shift-common.ts";
+import type { ShiftRoleId } from "../shared/shifts.ts";
+import { VALID_ROLE_IDS } from "../shared/telemetry.ts";
+import {
+  TIP_CHECKOUT_SUBMIT_MESSAGE,
+  TIP_CHECKOUT_TOS_MESSAGE,
+  TIP_PRODUCT_NAME,
+  type TipAmountJpy,
+  type TipCheerTag,
+  VALID_TIP_CHEER_TAGS,
+  isValidTipAmountJpy,
+} from "../shared/tipping.ts";
 import {
   type D1DatabaseLike,
   claimStripeWebhookEvent,
   getGuestIdByStripeCustomerId,
   getStripeCustomerIdByGuestId,
   hasActionableSubscription,
+  recordCompletedTipEvent,
   releaseStripeWebhookEvent,
   saveStripeCustomer,
   upsertSubscriptionAndSyncPlanTier,
@@ -38,6 +51,15 @@ export interface BillingStripeGateway {
     readonly customerId: string;
     readonly guestId: string;
     readonly priceId: string;
+    readonly successUrl: string;
+    readonly cancelUrl: string;
+  }): Promise<string | null>;
+  createTipCheckoutSession?(params: {
+    readonly customerId?: string | null;
+    readonly guestId: string | null;
+    readonly amountJpy: TipAmountJpy;
+    readonly cheerTag: TipCheerTag;
+    readonly roleId: ShiftRoleId | null;
     readonly successUrl: string;
     readonly cancelUrl: string;
   }): Promise<string | null>;
@@ -69,6 +91,14 @@ export interface BillingStore {
     readonly cancelAtPeriodEnd: boolean;
     readonly tosAcceptedAt?: string | null;
   }): Promise<PlanTier>;
+  recordCompletedTipEvent?(params: {
+    readonly stripeSessionId: string;
+    readonly guestId: string | null;
+    readonly amountJpy: TipAmountJpy;
+    readonly roleId: ShiftRoleId | null;
+    readonly cheerTag: TipCheerTag;
+    readonly createdAt?: string;
+  }): Promise<boolean>;
 }
 
 export class BillingError extends Error {
@@ -157,6 +187,52 @@ export function createStripeGateway(stripe: Stripe): BillingStripeGateway {
       });
       return session.url;
     },
+    async createTipCheckoutSession(params): Promise<string | null> {
+      const session = await stripe.checkout.sessions.create({
+        ...(params.customerId ? { customer: params.customerId } : {}),
+        ...(params.guestId ? { client_reference_id: params.guestId } : {}),
+        mode: "payment",
+        submit_type: "pay",
+        managed_payments: { enabled: false },
+        line_items: [
+          {
+            price_data: {
+              currency: "jpy",
+              unit_amount: params.amountJpy,
+              product_data: {
+                name: TIP_PRODUCT_NAME,
+              },
+            },
+            quantity: 1,
+          },
+        ],
+        success_url: params.successUrl,
+        cancel_url: params.cancelUrl,
+        locale: "ja",
+        allow_promotion_codes: false,
+        billing_address_collection: "auto",
+        consent_collection: {
+          terms_of_service: "required",
+        },
+        custom_text: {
+          submit: {
+            message: TIP_CHECKOUT_SUBMIT_MESSAGE,
+          },
+          terms_of_service_acceptance: {
+            message: TIP_CHECKOUT_TOS_MESSAGE,
+          },
+        },
+        metadata: {
+          source: "rental-tatchan",
+          payment_kind: "tip",
+          amount_jpy: String(params.amountJpy),
+          cheer_tag: params.cheerTag,
+          ...(params.roleId ? { role_id: params.roleId } : {}),
+          ...(params.guestId ? { guest_id: params.guestId } : {}),
+        },
+      });
+      return session.url;
+    },
     async createPortalSession(params): Promise<string> {
       const portal = await stripe.billingPortal.sessions.create({
         customer: params.customerId,
@@ -188,7 +264,50 @@ export function createD1BillingStore(db: D1DatabaseLike): BillingStore {
     releaseWebhookEvent: (eventId) => releaseStripeWebhookEvent(db, eventId),
     upsertSubscriptionAndSyncPlanTier: (params) =>
       upsertSubscriptionAndSyncPlanTier(db, params),
+    recordCompletedTipEvent: (params) => recordCompletedTipEvent(db, params),
   };
+}
+
+export async function startTipCheckoutSession(params: {
+  readonly store: BillingStore;
+  readonly gateway: BillingStripeGateway;
+  readonly guestId: string | null;
+  readonly amountJpy: TipAmountJpy;
+  readonly cheerTag: TipCheerTag;
+  readonly roleId: ShiftRoleId | null;
+  readonly appOrigin: string;
+  readonly returnPath?: unknown;
+}): Promise<string> {
+  if (typeof params.gateway.createTipCheckoutSession !== "function") {
+    throw new BillingError({
+      status: 502,
+      code: "EXTERNAL_ERROR",
+      userMessage: "応援決済の準備に失敗しました。時間をおいてお試しください。",
+    });
+  }
+
+  const customerId = params.guestId
+    ? await params.store.getStripeCustomerIdByGuestId(params.guestId)
+    : null;
+  const safeReturnPath = sanitizeReturnPath(params.returnPath, "/tip");
+  const checkoutUrl = await params.gateway.createTipCheckoutSession({
+    customerId,
+    guestId: params.guestId,
+    amountJpy: params.amountJpy,
+    cheerTag: params.cheerTag,
+    roleId: params.roleId,
+    successUrl: `${params.appOrigin}/tip/success?session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: `${params.appOrigin}${safeReturnPath}`,
+  });
+
+  if (!checkoutUrl) {
+    throw new BillingError({
+      status: 502,
+      code: "EXTERNAL_ERROR",
+      userMessage: "応援決済の準備に失敗しました。時間をおいてお試しください。",
+    });
+  }
+  return checkoutUrl;
 }
 
 export async function startCheckoutSession(params: {
@@ -336,6 +455,84 @@ export async function handleStripeWebhookEvent(params: {
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
+        if (
+          session.mode === "payment" &&
+          session.metadata?.payment_kind === "tip"
+        ) {
+          if (session.payment_status !== "paid") {
+            return { handled: true, duplicate: false, eventType: event.type };
+          }
+          const currency =
+            typeof session.currency === "string"
+              ? session.currency.toLowerCase()
+              : "";
+          if (
+            currency !== "jpy" ||
+            !isValidTipAmountJpy(session.amount_total)
+          ) {
+            console.warn(
+              JSON.stringify({
+                event: "stripe_tip_invalid_amount",
+                eventType: event.type,
+              }),
+            );
+            return { handled: true, duplicate: false, eventType: event.type };
+          }
+          const amountJpy = session.amount_total;
+          const cheerTag: TipCheerTag = isOneOf(
+            session.metadata?.cheer_tag,
+            VALID_TIP_CHEER_TAGS,
+          )
+            ? session.metadata.cheer_tag
+            : "none";
+          const roleId: ShiftRoleId | null = isOneOf(
+            session.metadata?.role_id,
+            VALID_ROLE_IDS,
+          )
+            ? session.metadata.role_id
+            : null;
+          const guestId =
+            session.client_reference_id?.trim() ||
+            (typeof session.metadata?.guest_id === "string" &&
+            session.metadata.guest_id.trim().length > 0
+              ? session.metadata.guest_id.trim()
+              : null);
+          if (typeof store.recordCompletedTipEvent === "function") {
+            await store.recordCompletedTipEvent({
+              stripeSessionId: session.id,
+              guestId,
+              amountJpy,
+              roleId,
+              cheerTag,
+              createdAt:
+                typeof event.created === "number" &&
+                Number.isFinite(event.created)
+                  ? new Date(event.created * 1000).toISOString()
+                  : new Date().toISOString(),
+            });
+          }
+          console.info(
+            JSON.stringify({
+              event: "stripe_tip_completed",
+              amountJpy,
+              roleId,
+              cheerTag,
+            }),
+          );
+          if (onOpsAlert) {
+            try {
+              await onOpsAlert({
+                kind: "stripe_tip_completed",
+                status: "active",
+                amountJpy,
+                cheerTag,
+              });
+            } catch {
+              // Best-effort ops alert must never break Stripe webhook acknowledgement.
+            }
+          }
+          return { handled: true, duplicate: false, eventType: event.type };
+        }
         const subId =
           typeof session.subscription === "string"
             ? session.subscription

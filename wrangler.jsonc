@@ -90,10 +90,19 @@
         "limit": 10,
         "period": 60
       }
+    },
+    {
+      "name": "TIP_RATE_LIMITER",
+      "namespace_id": "49208",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
     }
   ],
   "vars": {
     "BILLING_CHECKOUT_ENABLED": "true",
+    "TIPPING_ENABLED": "true",
     "APP_ORIGIN": "https://rental.tatchan.app",
     "CONTACT_FROM_ADDRESS": "noreply@tatchan.app"
   },

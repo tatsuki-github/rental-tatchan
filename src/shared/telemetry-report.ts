@@ -40,6 +40,7 @@ export interface TelemetryLogRecord {
   readonly quotaExceeded?: boolean;
   readonly channel?: ShareChannel;
   readonly depth?: TrackedIntakeDepth;
+  readonly amountJpy?: number;
 }
 
 export interface ReasonCount {
@@ -94,6 +95,10 @@ export interface FunnelMetrics {
   readonly samplePreviews: number;
   readonly intakeDepthQuickSwitches: number;
   readonly intakeDepthDetailedSwitches: number;
+  readonly tipPageViewed: number;
+  readonly tipCheckoutClicked: number;
+  readonly tipCompletedCount: number;
+  readonly tipCompletedTotalJpy: number;
 }
 
 export interface ImprovementReport {
@@ -132,6 +137,7 @@ const SERVER_EVENTS: ReadonlySet<string> = new Set([
   "gemini_call_completed",
   "direct_request_sent",
   "stripe_checkout_synced",
+  "stripe_tip_completed",
   "worker_unhandled_error",
 ]);
 
@@ -187,6 +193,14 @@ function normalizeClientEvent(value: unknown): TelemetryLogRecord | null {
       return { event: data.event, roleId: data.roleId };
     case "intake_depth_changed":
       return { event: data.event, roleId: data.roleId, depth: data.depth };
+    case "tip_page_viewed":
+      return { event: data.event, roleId: data.roleId };
+    case "tip_checkout_clicked":
+      return {
+        event: data.event,
+        roleId: data.roleId,
+        amountJpy: data.amountJpy,
+      };
   }
 }
 
@@ -237,6 +251,12 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
       ...(reason !== undefined ? { reason } : {}),
       ...(channel !== undefined ? { channel } : {}),
       ...(depth !== undefined ? { depth } : {}),
+      ...(typeof value.amountJpy === "number" &&
+      Number.isInteger(value.amountJpy) &&
+      value.amountJpy > 0 &&
+      value.amountJpy <= 100_000
+        ? { amountJpy: value.amountJpy }
+        : {}),
       ...(value.rating === "helpful" || value.rating === "needs_work"
         ? { rating: value.rating }
         : {}),
@@ -320,6 +340,13 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
     Number.isSafeInteger(value.totalTokens) &&
     value.totalTokens >= 0
       ? { totalTokens: value.totalTokens }
+      : {}),
+    ...(value.event === "stripe_tip_completed" &&
+    typeof value.amountJpy === "number" &&
+    Number.isInteger(value.amountJpy) &&
+    value.amountJpy > 0 &&
+    value.amountJpy <= 100_000
+      ? { amountJpy: value.amountJpy }
       : {}),
   };
 }
@@ -572,6 +599,10 @@ export function buildImprovementReport(
   let samplePreviews = 0;
   let intakeDepthQuickSwitches = 0;
   let intakeDepthDetailedSwitches = 0;
+  let tipPageViewed = 0;
+  let tipCheckoutClicked = 0;
+  let tipCompletedCount = 0;
+  let tipCompletedTotalJpy = 0;
   let totalPromptTokens = 0;
   let totalOutputTokens = 0;
   let totalTokens = 0;
@@ -764,6 +795,22 @@ export function buildImprovementReport(
           intakeDepthDetailedSwitches += 1;
         }
         break;
+      case "tip_page_viewed":
+        tipPageViewed += 1;
+        break;
+      case "tip_checkout_clicked":
+        tipCheckoutClicked += 1;
+        break;
+      case "stripe_tip_completed":
+        tipCompletedCount += 1;
+        if (
+          record.amountJpy !== undefined &&
+          Number.isInteger(record.amountJpy) &&
+          record.amountJpy > 0
+        ) {
+          tipCompletedTotalJpy += record.amountJpy;
+        }
+        break;
       case "worker_unhandled_error":
         unhandledErrorCount += 1;
         break;
@@ -848,6 +895,10 @@ export function buildImprovementReport(
     samplePreviews,
     intakeDepthQuickSwitches,
     intakeDepthDetailedSwitches,
+    tipPageViewed,
+    tipCheckoutClicked,
+    tipCompletedCount,
+    tipCompletedTotalJpy,
   };
   const recommendations = buildRecommendations(
     byRole,
@@ -958,6 +1009,7 @@ export function formatImprovementReportMarkdown(
     `- 直接依頼画面表示 → 送信操作 → メール送信完了: ${f.requestPageViewed} → ${f.requestSubmitted} → ${f.directRequestSent}`,
     `- 共有クリック: ${f.shareClicks} (${shareSummary})`,
     `- サンプル閲覧: ${f.samplePreviews} / さくっと版切替: ${f.intakeDepthQuickSwitches} / 詳細版切替: ${f.intakeDepthDetailedSwitches}`,
+    `- 応援チップ（投げ銭）表示 → 決済押下 → 完了: ${f.tipPageViewed} → ${f.tipCheckoutClicked} → ${f.tipCompletedCount} (合計 ¥${f.tipCompletedTotalJpy.toLocaleString("ja-JP")})`,
   );
 
   lines.push("", "## ステップ別フリクション", "");

@@ -151,6 +151,10 @@ test.describe("rental-tatchan E2E", () => {
     await expect(
       page.getByRole("link", { name: "0570-064-556" }),
     ).toHaveAttribute("href", "tel:0570064556");
+    await page.getByRole("button", { name: "役に立った" }).click();
+    await expect(
+      page.getByRole("button", { name: "よければ1杯分で応援する" }),
+    ).toHaveCount(0);
     await assertViewportContained(page);
   });
 
@@ -535,5 +539,27 @@ test.describe("rental-tatchan E2E", () => {
       page.getByText("たっちゃんからの週間メニュー納品書"),
     ).toBeVisible();
     await assertViewportContained(page);
+  });
+
+  test("renders /tip and /tip/success cleanly at 390px with noindex", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/tip");
+    await expect(
+      page.getByRole("heading", { name: "たっちゃんを少し応援する" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /¥300/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /¥1,000/ })).toBeVisible();
+    const scrollW = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(scrollW).toBeLessThanOrEqual(390);
+
+    await page.goto("/tip/success");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      "noindex, nofollow",
+    );
   });
 });

@@ -38,4 +38,28 @@ describe("ops-alerts", () => {
     expect(warnSpy).toHaveBeenCalledTimes(2);
     warnSpy.mockRestore();
   });
+
+  it("formats zero-PII tip alerts safely with amount and cheerTag", () => {
+    const content = buildOpsAlertEmailContent({
+      kind: "stripe_tip_completed",
+      status: "active",
+      amountJpy: 1000,
+      cheerTag: "helpful_menu",
+      occurredAtIso: "2026-12-31T12:00:00.000Z",
+    });
+
+    expect(content.subject).toContain("応援チップ（投げ銭）受信");
+    expect(content.subject).toContain("¥1,000");
+    expect(content.text).toContain("helpful_menu");
+    expect(content.text).toContain("IDは含まれていません");
+
+    const unsafe = buildOpsAlertEmailContent({
+      kind: "stripe_tip_completed",
+      status: "active",
+      amountJpy: -100,
+      cheerTag: "<script>bad</script>",
+    });
+    expect(unsafe.html).not.toContain("<script>");
+    expect(unsafe.text).not.toContain("¥-100");
+  });
 });

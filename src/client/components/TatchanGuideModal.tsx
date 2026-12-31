@@ -298,6 +298,16 @@ export function TatchanGuideModal({
                 >
                   本人に直接依頼する
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigate("/tip");
+                  }}
+                  className="inline-flex min-h-11 items-center rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  応援する（投げ銭）
+                </button>
               </div>
             )}
           </section>

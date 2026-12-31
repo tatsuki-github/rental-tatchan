@@ -131,6 +131,16 @@ const TatchanGuideModal = lazy(() =>
     default: m.TatchanGuideModal,
   })),
 );
+const TipSuccessView = lazy(() =>
+  import("./components/TipSuccessView.tsx").then((m) => ({
+    default: m.TipSuccessView,
+  })),
+);
+const TipView = lazy(() =>
+  import("./components/TipView.tsx").then((m) => ({
+    default: m.TipView,
+  })),
+);
 import {
   type SavedHistoryEntry,
   appendHistoryEntry,
@@ -391,6 +401,7 @@ export function App({
   );
   const [requestPrefill, setRequestPrefill] =
     useState<DirectRequestPrefill | null>(null);
+  const [tipRoleId, setTipRoleId] = useState<ShiftRoleId | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionSummaryDto>(
     DEFAULT_SUBSCRIPTION_SUMMARY,
   );
@@ -436,6 +447,8 @@ export function App({
   const isMountedRef = useRef(true);
   const requestPrefillRef = useRef(requestPrefill);
   requestPrefillRef.current = requestPrefill;
+  const tipRoleIdRef = useRef(tipRoleId);
+  tipRoleIdRef.current = tipRoleId;
   const lastTrackedRouteRef = useRef<AppRoute | null>(null);
 
   const getSessionId = useCallback(() => {
@@ -516,6 +529,9 @@ export function App({
     if (route !== "/request") {
       setRequestPrefill(null);
     }
+    if (route !== "/tip") {
+      setTipRoleId(null);
+    }
     setCurrentRoute(route);
     if (typeof window !== "undefined") {
       const nextUrl =
@@ -576,6 +592,13 @@ export function App({
         sessionId: getSessionId(),
         roleId: requestPrefillRef.current?.roleId ?? null,
       });
+    } else if (currentRoute === "/tip") {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "tip_page_viewed",
+        sessionId: getSessionId(),
+        roleId: tipRoleIdRef.current,
+      });
     }
   }, [currentRoute, getSessionId, onTrackEvent]);
 
@@ -620,6 +643,31 @@ export function App({
     },
     [getSessionId, onTrackEvent],
   );
+
+  const handleTrackTipCheckout = useCallback(
+    (amountJpy: number) => {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "tip_checkout_clicked",
+        sessionId: getSessionId(),
+        roleId: tipRoleIdRef.current,
+        amountJpy,
+      });
+    },
+    [getSessionId, onTrackEvent],
+  );
+
+  const handleOpenTipFromDeliverable = useCallback((roleId: ShiftRoleId) => {
+    setTipRoleId(roleId);
+    setCurrentRoute("/tip");
+    if (typeof window !== "undefined") {
+      try {
+        window.history.pushState(window.history.state, "", "/tip");
+      } catch {
+        // Ignore sandboxed/opaque origin history errors safely.
+      }
+    }
+  }, []);
 
   useEffect(() => {
     syncRouteMetadata(currentRoute);
@@ -1379,6 +1427,7 @@ export function App({
             onRequestDirect={handleRequestDirectFromDeliverable}
             onTrackShare={handleTrackShare}
             onOpenPricing={() => navigateTo("/pricing")}
+            onOpenTip={handleOpenTipFromDeliverable}
             onNavigate={navigateTo}
             feedbackByMessageId={feedbackByMessageId}
             onRateHelpful={handleRateHelpful}
@@ -1443,6 +1492,14 @@ export function App({
               onSubscriptionUpdated={setSubscription}
               onNavigate={navigateTo}
             />
+          ) : currentRoute === "/tip" ? (
+            <TipView
+              roleId={tipRoleId}
+              onTrackCheckout={handleTrackTipCheckout}
+              onNavigate={navigateTo}
+            />
+          ) : currentRoute === "/tip/success" ? (
+            <TipSuccessView onNavigate={navigateTo} />
           ) : currentRoute === "/request" ? (
             <DirectRequestView
               prefill={requestPrefill}

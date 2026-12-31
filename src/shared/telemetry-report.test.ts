@@ -520,6 +520,10 @@ describe("telemetry-report aggregator", () => {
       samplePreviews: 0,
       intakeDepthQuickSwitches: 0,
       intakeDepthDetailedSwitches: 0,
+      tipPageViewed: 0,
+      tipCheckoutClicked: 0,
+      tipCompletedCount: 0,
+      tipCompletedTotalJpy: 0,
     });
 
     const md = formatImprovementReportMarkdown(report);

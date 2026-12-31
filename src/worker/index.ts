@@ -63,6 +63,11 @@ import {
   validateClientTelemetryEvent,
 } from "../shared/telemetry.ts";
 import {
+  isTippingFlagEnabled,
+  isValidStripeSessionId,
+  validateTipCheckoutRequest,
+} from "../shared/tipping.ts";
+import {
   type WhylyTutorPlan,
   type WhylyTutorResponse,
   buildRuleBasedWhylyTutorPlan,
@@ -92,6 +97,7 @@ import {
   deletePendingDirectRequest,
   findGuestIdBySyncCodeHash,
   findGuestIdByTokenHash,
+  findTipEventBySessionId,
   getDailyUsageCount,
   getGuestPlanTier,
   getStoredSubscriptionSummary,
@@ -110,6 +116,7 @@ import {
   handleStripeWebhookEvent,
   startCheckoutSession,
   startPortalSession,
+  startTipCheckoutSession,
 } from "./billing-service.ts";
 import {
   type SendEmailBindingLike,
@@ -166,6 +173,7 @@ export interface WorkerEnv {
   readonly CONTACT_RATE_LIMITER?: RateLimitBinding;
   readonly GLOBAL_CONTACT_RATE_LIMITER?: RateLimitBinding;
   readonly SYNC_RATE_LIMITER?: RateLimitBinding;
+  readonly TIP_RATE_LIMITER?: RateLimitBinding;
   readonly DB?: D1DatabaseLike;
   readonly CONTACT_EMAIL?: SendEmailBindingLike;
   readonly SESSION_SECRET?: string;
@@ -173,6 +181,7 @@ export interface WorkerEnv {
   readonly STRIPE_WEBHOOK_SECRET?: string;
   readonly STRIPE_PRICE_ID?: string;
   readonly BILLING_CHECKOUT_ENABLED?: string;
+  readonly TIPPING_ENABLED?: string;
   readonly APP_ORIGIN?: string;
   readonly CONTACT_FROM_ADDRESS?: string;
   readonly CONTACT_TO_ADDRESS?: string;
@@ -247,6 +256,7 @@ const contactRateLimiter = createSlidingRateLimiter(
   CONTACT_RATE_LIMIT_MAX_REQUESTS,
 );
 const syncRateLimiter = createSlidingRateLimiter(SYNC_RATE_LIMIT_MAX_REQUESTS);
+const tipRateLimiter = createSlidingRateLimiter(SYNC_RATE_LIMIT_MAX_REQUESTS);
 const aiCircuitBreaker = createCircuitBreaker({
   failureThreshold: 5,
   rateLimitThreshold: 2,
@@ -267,6 +277,7 @@ export function resetRateLimitStore(): void {
   eventRateLimiter.clear();
   contactRateLimiter.clear();
   syncRateLimiter.clear();
+  tipRateLimiter.clear();
   resetResilienceState();
 }
 
@@ -443,7 +454,7 @@ async function checkRateLimit(
   binding: RateLimitBinding | undefined,
   fallback: ReturnType<typeof createSlidingRateLimiter>,
   clientKey: string,
-  scope: "shift" | "event" | "contact" | "sync",
+  scope: "shift" | "event" | "contact" | "sync" | "tip",
 ): Promise<boolean> {
   if (binding) {
     try {
@@ -2120,6 +2131,194 @@ app.post("/api/stripe/portal", async (c) => {
       502,
     );
   }
+});
+
+app.get("/api/stripe/tip-config", (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const enabled = Boolean(
+    isTippingFlagEnabled(c.env?.TIPPING_ENABLED) &&
+      c.env?.DB &&
+      c.env?.STRIPE_SECRET_KEY?.trim() &&
+      c.env?.STRIPE_WEBHOOK_SECRET?.trim(),
+  );
+  return c.json({ enabled }, 200);
+});
+
+app.post("/api/stripe/tip-checkout", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
+  if (
+    !isTippingFlagEnabled(c.env?.TIPPING_ENABLED) ||
+    !c.env?.DB ||
+    !c.env?.STRIPE_SECRET_KEY?.trim() ||
+    !c.env?.STRIPE_WEBHOOK_SECRET?.trim()
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message:
+            "応援チップ（投げ銭）は現在準備中です。無料チャットはそのままお使いいただけます。",
+        },
+      },
+      503,
+    );
+  }
+
+  if (
+    !(await checkRateLimit(
+      c.env?.TIP_RATE_LIMITER,
+      tipRateLimiter,
+      getClientKey(c),
+      "tip",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "操作が集中しています。少し時間をおいてお試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(c, MAX_BILLING_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code:
+            bodyResult.reason === "payload_too_large"
+              ? "PAYLOAD_TOO_LARGE"
+              : "INVALID_JSON",
+          message: "リクエストの形式が正しくありません。",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = JSON.parse(bodyResult.text);
+  } catch {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "JSON形式が正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  const validated = validateTipCheckoutRequest(rawBody);
+  if (!validated.ok) {
+    return c.json(
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: validated.errors[0] ?? "入力内容を確認してください。",
+          details: validated.errors,
+        },
+      },
+      400,
+    );
+  }
+
+  const db = c.env.DB as D1DatabaseLike;
+  const secretKey = (c.env.STRIPE_SECRET_KEY as string).trim();
+
+  try {
+    const guest = isValidSessionSecret(c.env?.SESSION_SECRET)
+      ? await resolveOrCreateGuestSession(c)
+      : null;
+    const stripe = createStripeClient(secretKey);
+    const url = await startTipCheckoutSession({
+      store: createD1BillingStore(db),
+      gateway: createStripeGateway(stripe),
+      guestId: guest?.guestId ?? null,
+      amountJpy: validated.data.amountJpy,
+      cheerTag: validated.data.cheerTag,
+      roleId: validated.data.roleId,
+      appOrigin: resolveAllowedAppOrigin(c.env, c.req.url),
+      returnPath: validated.data.returnPath,
+    });
+    if (guest?.setCookieHeader) {
+      c.header("Set-Cookie", guest.setCookieHeader);
+    }
+    return c.json({ url }, 200);
+  } catch (err: unknown) {
+    if (err instanceof BillingError) {
+      return c.json(
+        { error: { code: err.code, message: err.userMessage } },
+        err.status,
+      );
+    }
+    console.error(
+      JSON.stringify({
+        event: "stripe_tip_checkout_failed",
+        errorName: err instanceof Error ? err.name : "UnknownError",
+      }),
+    );
+    return c.json(
+      {
+        error: {
+          code: "EXTERNAL_ERROR",
+          message: "応援決済の準備に失敗しました。時間をおいてお試しください。",
+        },
+      },
+      502,
+    );
+  }
+});
+
+app.get("/api/stripe/tip-status", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const sessionId = c.req.query("session_id")?.trim();
+  if (!isValidStripeSessionId(sessionId)) {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_SESSION_ID",
+          message: "確認用のセッションIDが正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  if (!c.env?.DB) {
+    return c.json({ status: "pending" as const }, 200);
+  }
+
+  const stored = await findTipEventBySessionId(c.env.DB, sessionId);
+  if (!stored) {
+    return c.json({ status: "pending" as const }, 200);
+  }
+
+  if (stored.guestId !== null) {
+    const callerGuestId = await resolveGuestIdReadOnly(c);
+    if (callerGuestId !== stored.guestId) {
+      return c.json({ status: "pending" as const }, 200);
+    }
+  }
+
+  return c.json(
+    {
+      status: "completed" as const,
+      amountJpy: stored.amountJpy,
+      cheerTag: stored.cheerTag,
+    },
+    200,
+  );
 });
 
 app.post("/api/stripe/webhook", async (c) => {

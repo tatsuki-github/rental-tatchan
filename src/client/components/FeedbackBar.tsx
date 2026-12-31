@@ -30,6 +30,7 @@ interface FeedbackBarProps {
   readonly onCancelReasons: () => void;
   readonly onSubmitReason: (reason?: FeedbackReason) => void;
   readonly onRegenerateWithReason?: (reason: FeedbackReason) => void;
+  readonly onOpenTip?: () => void;
 }
 
 export function FeedbackBar({
@@ -40,6 +41,7 @@ export function FeedbackBar({
   onCancelReasons,
   onSubmitReason,
   onRegenerateWithReason,
+  onOpenTip,
 }: FeedbackBarProps) {
   const firstReasonRef = useRef<HTMLButtonElement | null>(null);
   const submittedTextRef = useRef<HTMLParagraphElement | null>(null);
@@ -70,6 +72,7 @@ export function FeedbackBar({
       status.reason !== undefined &&
       onRegenerateWithReason !== undefined;
     const redoReason = status.reason;
+    const canTip = status.rating === "helpful" && onOpenTip !== undefined;
     return (
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-100/90 px-3.5 py-2.5 text-xs font-medium text-slate-700 sm:px-4 print:hidden">
         <div className="flex min-w-0 items-center gap-2">
@@ -78,6 +81,15 @@ export function FeedbackBar({
             ありがとうございます。いただいた声を改善に活かします。
           </p>
         </div>
+        {canTip && (
+          <button
+            type="button"
+            onClick={onOpenTip}
+            className={`inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-emerald-200 bg-white px-3 py-1 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-50 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${focusRingClass}`}
+          >
+            よければ1杯分で応援する
+          </button>
+        )}
         {canRedo && redoReason !== undefined && (
           <button
             type="button"

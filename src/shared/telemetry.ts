@@ -181,6 +181,8 @@ export const CLIENT_TELEMETRY_EVENT_NAMES: ReadonlySet<string> = new Set([
   "share_clicked",
   "sample_previewed",
   "intake_depth_changed",
+  "tip_page_viewed",
+  "tip_checkout_clicked",
 ]);
 
 export const VALID_SHIFT_REJECT_REASONS: readonly string[] = [
@@ -306,6 +308,19 @@ export type ClientTelemetryEvent =
       readonly sessionId: string;
       readonly roleId: ShiftRoleId;
       readonly depth: TrackedIntakeDepth;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event: "tip_page_viewed";
+      readonly sessionId: string;
+      readonly roleId: ShiftRoleId | null;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event: "tip_checkout_clicked";
+      readonly sessionId: string;
+      readonly roleId: ShiftRoleId | null;
+      readonly amountJpy: number;
     };
 
 export function isOpaqueSessionId(value: unknown): value is string {
@@ -593,6 +608,55 @@ export function validateClientTelemetryEvent(
           depth: raw.depth,
         },
       };
+
+    case "tip_page_viewed": {
+      const roleId =
+        raw.roleId === null
+          ? null
+          : isOneOf(raw.roleId, VALID_ROLE_IDS)
+            ? raw.roleId
+            : undefined;
+      if (roleId === undefined) {
+        return { ok: false, errors: ["Invalid roleId."] };
+      }
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+          roleId,
+        },
+      };
+    }
+
+    case "tip_checkout_clicked": {
+      const roleId =
+        raw.roleId === null
+          ? null
+          : isOneOf(raw.roleId, VALID_ROLE_IDS)
+            ? raw.roleId
+            : undefined;
+      if (
+        roleId === undefined ||
+        typeof raw.amountJpy !== "number" ||
+        !Number.isInteger(raw.amountJpy) ||
+        raw.amountJpy <= 0 ||
+        raw.amountJpy > 100_000
+      ) {
+        return { ok: false, errors: ["Invalid tip_checkout_clicked fields."] };
+      }
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+          roleId,
+          amountJpy: raw.amountJpy,
+        },
+      };
+    }
 
     default:
       return { ok: false, errors: ["Unknown telemetry event."] };

@@ -43,6 +43,7 @@ interface ChatMessageListProps {
   readonly onRequestDirect?: (message: DeliverableChatMessage) => void;
   readonly onTrackShare?: (roleId: ShiftRoleId, channel: ShareChannel) => void;
   readonly onOpenPricing?: () => void;
+  readonly onOpenTip?: (roleId: ShiftRoleId) => void;
   readonly onNavigate?: (route: AppRoute) => void;
   readonly feedbackByMessageId?: Readonly<Record<string, FeedbackUiState>>;
   readonly onRateHelpful?: (message: DeliverableChatMessage) => void;
@@ -161,6 +162,7 @@ export function ChatMessageList({
   onRequestDirect,
   onTrackShare,
   onOpenPricing,
+  onOpenTip,
   onNavigate,
   feedbackByMessageId,
   onRateHelpful,
@@ -460,6 +462,15 @@ export function ChatMessageList({
                           )
                             ? (reason) =>
                                 onRegenerateWithReason(message, reason)
+                            : undefined
+                        }
+                        onOpenTip={
+                          onOpenTip &&
+                          !(
+                            message.deliverable.roleId === "life-counselor" &&
+                            isHighDistressContext(message.deliverable.request)
+                          )
+                            ? () => onOpenTip(message.deliverable.roleId)
                             : undefined
                         }
                       />

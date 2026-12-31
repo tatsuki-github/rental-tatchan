@@ -10,6 +10,7 @@ const FOOTER_LINKS: readonly {
   readonly label: string;
 }[] = [
   { route: "/pricing", label: "料金プラン" },
+  { route: "/tip", label: "応援する" },
   { route: "/request", label: "本人に直接依頼" },
   { route: "/tokutei", label: "特定商取引法に基づく表記" },
   { route: "/terms", label: "利用規約" },
