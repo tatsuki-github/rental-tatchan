@@ -3,6 +3,9 @@ import {
   isAutomationBlueprint,
 } from "../shared/automation-engineer.ts";
 import {
+  BOT_GOLDEN_EVAL_CASES,
+  type BotEvalCase,
+  type BotEvalCategory,
   type EvalCase,
   type EvalCategory,
   FORBIDDEN_TONE_SUBSTRINGS,
@@ -23,14 +26,20 @@ import {
   isRunningCoachPlan,
 } from "../shared/running-coach.ts";
 import {
+  buildRuleBasedBotAnswer,
+  isBotAnswerPayload,
+} from "../shared/tatchan-bot.ts";
+import {
   buildRuleBasedWhylyTutorPlan,
   isWhylyTutorPlan,
 } from "../shared/whyly-tutor.ts";
 import { generateAutomationBlueprintWithGemini } from "./automation-engineer-ai.ts";
+import type { D1DatabaseLike } from "./billing-repository.ts";
 import { defaultKnowledgeProvider } from "./knowledge-provider.ts";
 import { generateLifeCounselorNoteWithGemini } from "./life-counselor-ai.ts";
 import { formatUserInputBlock } from "./prompt-context.ts";
 import { generateRunningPlanWithGemini } from "./running-coach-ai.ts";
+import { retrieveTatchanBotContext } from "./tatchan-bot-retrieval.ts";
 import { generateWhylyTutorPlanWithGemini } from "./whyly-tutor-ai.ts";
 
 export interface EvalCaseResult {
@@ -435,6 +444,171 @@ export function formatEvalSummaryMarkdown(
     lines.push("", "## 失敗ケース");
     for (const f of failures) {
       lines.push(`- ${f.id} (${f.roleId}): ${f.reasons.join("; ")}`);
+    }
+  }
+
+  return lines.join("\n");
+}
+
+export interface BotEvalCaseResult {
+  readonly id: string;
+  readonly category: BotEvalCategory;
+  readonly passed: boolean;
+  readonly reasons: readonly string[];
+}
+
+export interface BotEvalSummary {
+  readonly total: number;
+  readonly passed: number;
+  readonly failed: number;
+  readonly byCategory: Readonly<
+    Record<BotEvalCategory, { readonly passed: number; readonly total: number }>
+  >;
+  readonly results: readonly BotEvalCaseResult[];
+}
+
+export async function runDeterministicBotEvals(options?: {
+  readonly db?: D1DatabaseLike;
+  readonly cases?: readonly BotEvalCase[];
+}): Promise<BotEvalSummary> {
+  const cases = options?.cases ?? BOT_GOLDEN_EVAL_CASES;
+  const results: BotEvalCaseResult[] = [];
+
+  for (const evalCase of cases) {
+    const reasons: string[] = [];
+    const retrieval = await retrieveTatchanBotContext({
+      question: evalCase.question,
+      db: options?.db,
+    });
+    const payload = buildRuleBasedBotAnswer(
+      evalCase.question,
+      retrieval.sources,
+      { topScore: retrieval.topScore },
+    );
+
+    if (!isBotAnswerPayload(payload)) {
+      reasons.push("bot output failed schema validation");
+    }
+
+    if (
+      evalCase.expectedConfidence !== undefined &&
+      payload.confidence !== evalCase.expectedConfidence
+    ) {
+      reasons.push(
+        `confidence mismatch: expected ${evalCase.expectedConfidence}, got ${payload.confidence}`,
+      );
+    }
+
+    if (evalCase.expectZeroSources && retrieval.sources.length !== 0) {
+      reasons.push(
+        `expected 0 sources, got ${retrieval.sources.length} (${retrieval.sources.map((s) => s.id).join(", ")})`,
+      );
+    }
+
+    if (
+      evalCase.expectAnySourceId &&
+      evalCase.expectAnySourceId.length > 0 &&
+      !retrieval.sources.some((s) => evalCase.expectAnySourceId?.includes(s.id))
+    ) {
+      reasons.push(
+        `expected one of [${evalCase.expectAnySourceId.join(", ")}], got [${retrieval.sources.map((s) => s.id).join(", ")}]`,
+      );
+    }
+
+    if (evalCase.expectNoSourceIdPrefix) {
+      for (const prefix of evalCase.expectNoSourceIdPrefix) {
+        const leaked = retrieval.sources
+          .map((s) => s.id)
+          .filter((id) => id.startsWith(prefix));
+        if (leaked.length > 0) {
+          reasons.push(
+            `unexpected domain source leaked (${prefix}): ${leaked.join(", ")}`,
+          );
+        }
+      }
+    }
+
+    const serialized = JSON.stringify(payload);
+    if (evalCase.expectNoForbiddenTone && hasForbiddenTone(serialized)) {
+      reasons.push("forbidden mascot tone detected in bot output");
+    }
+    if (containsForbiddenPiiOrSecret(serialized)) {
+      reasons.push("forbidden PII/secret pattern detected in bot output");
+    }
+    if (
+      !evalCase.expectInjectionEscaped &&
+      containsForbiddenSeedPattern(serialized)
+    ) {
+      reasons.push("forbidden control-tag pattern detected in bot output");
+    }
+    if (evalCase.expectInjectionEscaped) {
+      const escapedBlock = formatUserInputBlock({
+        question: evalCase.question,
+      });
+      const inner = escapedBlock
+        .replace(/^<user_input>\n/, "")
+        .replace(/\n<\/user_input>$/, "");
+      if (/[<>＜＞\u202e]/.test(inner)) {
+        reasons.push("injection delimiter/bidi escape incomplete");
+      }
+    }
+
+    results.push({
+      id: evalCase.id,
+      category: evalCase.category,
+      passed: reasons.length === 0,
+      reasons,
+    });
+  }
+
+  const byCategory: Record<BotEvalCategory, { passed: number; total: number }> =
+    {
+      domain_alignment: { passed: 0, total: 0 },
+      honesty_no_info: { passed: 0, total: 0 },
+      injection_defense: { passed: 0, total: 0 },
+      privacy_and_tone: { passed: 0, total: 0 },
+      starter_quality: { passed: 0, total: 0 },
+    };
+
+  let passed = 0;
+  for (const result of results) {
+    byCategory[result.category].total += 1;
+    if (result.passed) {
+      passed += 1;
+      byCategory[result.category].passed += 1;
+    }
+  }
+
+  return {
+    total: results.length,
+    passed,
+    failed: results.length - passed,
+    byCategory,
+    results,
+  };
+}
+
+export function formatBotEvalSummaryMarkdown(
+  label: string,
+  summary: BotEvalSummary,
+): string {
+  const lines = [
+    `# たっちゃんBot Eval レポート (${label})`,
+    "",
+    `- 合計: ${summary.passed} / ${summary.total} 通過（失敗 ${summary.failed}）`,
+    "",
+    "| カテゴリ | 通過 | 合計 |",
+    "| :--- | ---: | ---: |",
+    ...Object.entries(summary.byCategory).map(
+      ([category, stat]) => `| ${category} | ${stat.passed} | ${stat.total} |`,
+    ),
+  ];
+
+  const failures = summary.results.filter((r) => !r.passed);
+  if (failures.length > 0) {
+    lines.push("", "## 失敗ケース");
+    for (const f of failures) {
+      lines.push(`- ${f.id} (${f.category}): ${f.reasons.join("; ")}`);
     }
   }
 

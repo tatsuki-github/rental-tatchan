@@ -1,13 +1,4 @@
 import { type Context, Hono } from "hono";
-import { resolveAutomationCategoryIdFromParam } from "../shared/automation-categories.ts";
-import {
-  type AutomationBlueprint,
-  type AutomationEngineerResponse,
-  buildAutomationPainPresets,
-  buildRuleBasedAutomationBlueprint,
-  isAutomationBlueprint,
-  validateAutomationEngineerRequest,
-} from "../shared/automation-engineer.ts";
 import {
   type AiUsageSummary,
   DEFAULT_SUBSCRIPTION_SUMMARY,
@@ -17,11 +8,6 @@ import {
   isBillingCheckoutFlagEnabled,
 } from "../shared/billing.ts";
 import {
-  MAX_DIRECT_REQUEST_BYTES,
-  shouldFlagDirectRequestDistress,
-  validateDirectRequest,
-} from "../shared/direct-request.ts";
-import {
   generateTicketCode,
   isDirectChatFlagEnabled,
   normalizeTicketCode,
@@ -29,51 +15,12 @@ import {
   validateDirectTicketReply,
 } from "../shared/direct-ticket.ts";
 import {
-  CHUNK_ID_RE,
-  type KnowledgeContextBundle,
-  type KnowledgeContextProvider,
-  MEMORY_ID_RE,
-} from "../shared/knowledge-context.ts";
-import {
-  type LifeCounselorNote,
-  type LifeCounselorResponse,
-  buildLifeWorryPresets,
-  buildRuleBasedLifeCounselorNote,
-  isHighDistressContext,
-  isLifeCounselorNote,
-  validateLifeCounselorRequest,
-} from "../shared/life-counselor.ts";
-import {
-  OWNER_MEMORY_CONTEXT_VERSION,
-  deriveAppliedPrinciplesForQuery,
-  selectAppliedPrinciples,
-} from "../shared/owner-memory.ts";
-import {
-  type RunningCoachPlan,
-  type RunningCoachResponse,
-  buildRuleBasedRunningPlan,
-  isRunningCoachPlan,
-  validateRunningCoachRequest,
-} from "../shared/running-coach.ts";
-import { buildLevelPresets } from "../shared/shift-chat.ts";
-import type {
-  CoachGenerationMode,
-  ValidationResult,
-} from "../shared/shift-common.ts";
-import {
-  getCategoryOgpMeta,
-  getShiftOgpMeta,
-  resolveShiftRoleIdFromParam,
-} from "../shared/shift-ogp.ts";
-import { SHIFT_ROLES, type ShiftRoleId } from "../shared/shifts.ts";
-import {
   buildNoInfoBotAnswer,
   buildRuleBasedBotAnswer,
   validateBotChatRequest,
 } from "../shared/tatchan-bot.ts";
 import {
   MAX_TELEMETRY_EVENT_BYTES,
-  isOpaqueSessionId,
   validateClientTelemetryEvent,
 } from "../shared/telemetry.ts";
 import {
@@ -82,33 +29,15 @@ import {
   validateTipCheckoutRequest,
 } from "../shared/tipping.ts";
 import {
-  type WhylyTutorPlan,
-  type WhylyTutorResponse,
-  buildRuleBasedWhylyTutorPlan,
-  buildTutorTopicPresets,
-  isWhylyTutorPlan,
-  validateWhylyTutorRequest,
-} from "../shared/whyly-tutor.ts";
-import {
-  type CacheStatus,
-  type DegradedReason,
-  computePresetCacheKey,
   createCircuitBreaker,
   createConcurrencyGate,
-  createPresetMemoryCache,
-  createSingleflight,
-  readPresetEdgeCache,
-  writePresetEdgeCache,
 } from "./ai-resilience.ts";
-import { generateAutomationBlueprintWithGemini } from "./automation-engineer-ai.ts";
 import {
   type D1DatabaseLike,
   attachDeviceTokenToGuest,
-  claimDirectRequest,
   cleanupExpiredOperationalRows,
   consumeDailyUsage,
   createGuestWithTokenHash,
-  deletePendingDirectRequest,
   findGuestIdBySyncCodeHash,
   findGuestIdByTokenHash,
   findTipEventBySessionId,
@@ -121,7 +50,6 @@ import {
   releaseDailyUsage,
   saveGuestSyncCodeHash,
   touchGuestLastActive,
-  updateDirectRequestStatus,
 } from "./billing-repository.ts";
 import {
   BillingError,
@@ -134,10 +62,7 @@ import {
   startPortalSession,
   startTipCheckoutSession,
 } from "./billing-service.ts";
-import {
-  type SendEmailBindingLike,
-  createCloudflareContactMailer,
-} from "./contact-mailer.ts";
+import type { SendEmailBindingLike } from "./contact-mailer.ts";
 import {
   attachStripeSessionToTicket,
   cleanupExpiredDirectTickets,
@@ -147,17 +72,13 @@ import {
   listTicketsForGuest,
   saveAdminReplyToTicket,
 } from "./direct-ticket-repository.ts";
-import {
-  type GeminiClientOptions,
-  resolveGeminiModelName,
-} from "./gemini-client.ts";
+import { resolveGeminiModelName } from "./gemini-client.ts";
 import {
   GUEST_COOKIE_NAME,
   buildGuestCookieHeader,
   generateGuestToken,
   generateSyncCode,
   hashGuestToken,
-  hashIdempotencyKey,
   hashRateLimitIdentifier,
   hashSyncCode,
   hashTicketCode,
@@ -168,21 +89,13 @@ import {
   timingSafeEqualStrings,
   verifySignedGuestToken,
 } from "./guest-auth.ts";
-import { createHybridRagKnowledgeProvider } from "./hybrid-rag-provider.ts";
-import {
-  createCompositeKnowledgeProvider,
-  defaultKnowledgeProvider,
-} from "./knowledge-provider.ts";
-import { generateLifeCounselorNoteWithGemini } from "./life-counselor-ai.ts";
 import { createOpsAlertSender } from "./ops-alerts.ts";
-import { generateRunningPlanWithGemini } from "./running-coach-ai.ts";
 import {
   createStripeClient,
   verifyStripeWebhookEvent,
 } from "./stripe-client.ts";
 import { generateBotAnswerWithGemini } from "./tatchan-bot-ai.ts";
 import { retrieveTatchanBotContext } from "./tatchan-bot-retrieval.ts";
-import { generateWhylyTutorPlanWithGemini } from "./whyly-tutor-ai.ts";
 
 export interface RateLimitBinding {
   readonly limit: (options: {
@@ -220,19 +133,14 @@ export interface WorkerEnv {
 
 const RATE_LIMIT_MAX_REQUESTS = 10;
 const EVENT_RATE_LIMIT_MAX_REQUESTS = 60;
-const CONTACT_RATE_LIMIT_MAX_REQUESTS = 3;
-const CONTACT_DAILY_MAX_REQUESTS = 3;
 const SYNC_RATE_LIMIT_MAX_REQUESTS = 10;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_RATE_LIMIT_BUCKETS = 1000;
-const MAX_REQUEST_BODY_BYTES = 16 * 1024;
 const MAX_BILLING_BODY_BYTES = 2 * 1024;
 const MAX_DIRECT_TICKET_BODY_BYTES = 8 * 1024;
 const MIN_ADMIN_SECRET_LENGTH = 32;
 const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
 const MAX_CONCURRENT_GEMINI_CALLS = 8;
-const STANDARD_PRESET_CACHE_TTL_SECONDS = 3600;
-const LIFE_PRESET_CACHE_TTL_SECONDS = 1800;
 
 function createSlidingRateLimiter(maxRequests: number) {
   const store = new Map<string, number[]>();
@@ -285,9 +193,6 @@ const shiftRateLimiter = createSlidingRateLimiter(RATE_LIMIT_MAX_REQUESTS);
 const eventRateLimiter = createSlidingRateLimiter(
   EVENT_RATE_LIMIT_MAX_REQUESTS,
 );
-const contactRateLimiter = createSlidingRateLimiter(
-  CONTACT_RATE_LIMIT_MAX_REQUESTS,
-);
 const syncRateLimiter = createSlidingRateLimiter(SYNC_RATE_LIMIT_MAX_REQUESTS);
 const tipRateLimiter = createSlidingRateLimiter(SYNC_RATE_LIMIT_MAX_REQUESTS);
 const directTicketRateLimiter = createSlidingRateLimiter(
@@ -299,26 +204,19 @@ const aiCircuitBreaker = createCircuitBreaker({
   cooldownMs: 30_000,
 });
 const aiConcurrencyGate = createConcurrencyGate(MAX_CONCURRENT_GEMINI_CALLS);
-const presetSingleflight = createSingleflight(256);
-const presetMemoryCache = createPresetMemoryCache(128);
 
 export function resetResilienceState(): void {
   aiCircuitBreaker.reset();
-  presetSingleflight.clear();
-  presetMemoryCache.clear();
 }
 
 export function resetRateLimitStore(): void {
   shiftRateLimiter.clear();
   eventRateLimiter.clear();
-  contactRateLimiter.clear();
   syncRateLimiter.clear();
   tipRateLimiter.clear();
   directTicketRateLimiter.clear();
   resetResilienceState();
 }
-
-const CONTEXT_VERSION_RE = /^[a-z0-9.+_-]{1,64}$/i;
 
 function applyApiSecurityHeaders(c: Context<{ Bindings: WorkerEnv }>): void {
   c.header("X-Content-Type-Options", "nosniff");
@@ -336,17 +234,6 @@ function applyApiSecurityHeaders(c: Context<{ Bindings: WorkerEnv }>): void {
   c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   if (!c.res.headers.has("Cache-Control")) {
     c.header("Cache-Control", "no-store");
-  }
-}
-
-function tryWaitUntil(
-  c: Context<{ Bindings: WorkerEnv }>,
-  promise: Promise<unknown>,
-): void {
-  try {
-    c.executionCtx.waitUntil(promise);
-  } catch {
-    void promise.catch(() => undefined);
   }
 }
 
@@ -600,47 +487,6 @@ function buildAiUsageBucketKey(
   return `ai:${dateKey}:${planTier === "plus" && guestId ? `g:${guestId}` : `ip:${ipHash}`}`;
 }
 
-function getOptionalSessionId(
-  c: Context<{ Bindings: WorkerEnv }>,
-): string | undefined {
-  const raw = c.req.header("x-session-id")?.trim();
-  return isOpaqueSessionId(raw) ? raw : undefined;
-}
-
-function logShiftRejected(roleId: ShiftRoleId, reason: string): void {
-  console.info(
-    JSON.stringify({
-      event: "shift_generation_rejected",
-      roleId,
-      reason,
-    }),
-  );
-}
-
-interface ShiftHandlerConfig<TReq, TResult, TRes> {
-  readonly roleId: ShiftRoleId;
-  readonly validate: (raw: unknown) => ValidationResult<TReq>;
-  readonly isValidResult: (value: unknown) => value is TResult;
-  readonly generateWithAi: (
-    input: TReq,
-    options: GeminiClientOptions,
-  ) => Promise<TResult | null>;
-  readonly buildFallback: (input: TReq) => TResult;
-  readonly buildResponse: (
-    result: TResult,
-    mode: CoachGenerationMode,
-    generatedAt: string,
-  ) => TRes;
-  readonly isHighDistress?: (input: TReq) => boolean;
-  readonly extractQueryTerms: (input: TReq) => readonly string[];
-  readonly extractFreeTextQuery?: (input: TReq) => string;
-  readonly getCacheSpec?: (input: TReq) => {
-    readonly normalizedInput: Readonly<Record<string, string | number>>;
-    readonly ttlSeconds: number;
-  } | null;
-  readonly knowledgeProvider?: KnowledgeContextProvider;
-}
-
 const CONTENT_LENGTH_RE = /^\d+$/;
 
 type ReadBodyResult =
@@ -692,447 +538,6 @@ async function readRequestTextWithLimit(
   }
 }
 
-function createShiftHandler<TReq, TResult, TRes>(
-  config: ShiftHandlerConfig<TReq, TResult, TRes>,
-) {
-  return async (c: Context<{ Bindings: WorkerEnv }>) => {
-    const preflightRejection = validatePostOriginAndContentType(c);
-    if (preflightRejection !== null) {
-      logShiftRejected(config.roleId, "forbidden_or_media_type");
-      return preflightRejection;
-    }
-
-    const contentLengthHeader = c.req.header("content-length")?.trim();
-    if (
-      contentLengthHeader !== undefined &&
-      CONTENT_LENGTH_RE.test(contentLengthHeader) &&
-      Number(contentLengthHeader) > MAX_REQUEST_BODY_BYTES
-    ) {
-      logShiftRejected(config.roleId, "payload_too_large");
-      return c.json(
-        {
-          error: {
-            code: "PAYLOAD_TOO_LARGE",
-            message: "リクエストサイズが大きすぎます。",
-          },
-        },
-        413,
-      );
-    }
-
-    if (
-      !(await checkRateLimit(
-        c.env?.SHIFT_RATE_LIMITER,
-        shiftRateLimiter,
-        getClientKey(c),
-        "shift",
-      ))
-    ) {
-      logShiftRejected(config.roleId, "rate_limited");
-      return c.json(
-        {
-          error: {
-            code: "RATE_LIMIT_EXCEEDED",
-            message:
-              "相談が集中しています。少し時間をおいてからもう一度お試しください。",
-          },
-        },
-        429,
-      );
-    }
-
-    let rawBody: unknown;
-    const bodyResult = await readRequestTextWithLimit(
-      c,
-      MAX_REQUEST_BODY_BYTES,
-    );
-    if (!bodyResult.ok) {
-      if (bodyResult.reason === "payload_too_large") {
-        logShiftRejected(config.roleId, "payload_too_large");
-        return c.json(
-          {
-            error: {
-              code: "PAYLOAD_TOO_LARGE",
-              message: "リクエストサイズが大きすぎます。",
-            },
-          },
-          413,
-        );
-      }
-      logShiftRejected(config.roleId, "invalid_json");
-      return c.json(
-        {
-          error: {
-            code: "INVALID_JSON",
-            message: "リクエストJSONの形式が正しくありません。",
-          },
-        },
-        400,
-      );
-    }
-
-    try {
-      rawBody = JSON.parse(bodyResult.text);
-    } catch {
-      logShiftRejected(config.roleId, "invalid_json");
-      return c.json(
-        {
-          error: {
-            code: "INVALID_JSON",
-            message: "リクエストJSONの形式が正しくありません。",
-          },
-        },
-        400,
-      );
-    }
-
-    const validation = config.validate(rawBody);
-    if (!validation.ok) {
-      logShiftRejected(config.roleId, "validation_error");
-      return c.json(
-        {
-          error: {
-            code: "VALIDATION_ERROR",
-            message: "入力内容を確認してください。",
-            details: validation.errors,
-          },
-        },
-        400,
-      );
-    }
-
-    const startedAt = Date.now();
-    const apiKey = c.env?.GEMINI_API_KEY?.trim();
-    const resolvedModel = resolveGeminiModelName(c.env?.GEMINI_MODEL);
-    const highDistress = config.isHighDistress?.(validation.data);
-    const baseQueryTerms = config.extractQueryTerms(validation.data);
-    const queryTerms = highDistress
-      ? [...baseQueryTerms, "exhausted", "safety"]
-      : baseQueryTerms;
-    let mode: CoachGenerationMode = "rule_based";
-    let aiResult: TResult | null = null;
-    let contextBundle: KnowledgeContextBundle | undefined;
-    let cacheStatus: CacheStatus = "bypass";
-    let degradedReason: DegradedReason | undefined;
-    let quotaExceeded = false;
-    let aiUsage: AiUsageSummary | undefined;
-
-    if (apiKey) {
-      // Only preset-only requests with empty free-text notes are eligible for shared caching/coalescing.
-      const cacheSpec = config.getCacheSpec?.(validation.data) ?? null;
-      const cacheKey =
-        cacheSpec !== null
-          ? await computePresetCacheKey({
-              roleId: config.roleId,
-              contextVersion: OWNER_MEMORY_CONTEXT_VERSION,
-              model: resolvedModel,
-              normalizedInput: cacheSpec.normalizedInput,
-            })
-          : null;
-
-      if (cacheKey !== null && cacheSpec !== null) {
-        const memHit = presetMemoryCache.get(
-          cacheKey,
-          config.isValidResult,
-          Date.now(),
-        );
-        if (memHit !== null) {
-          aiResult = memHit;
-          mode = "ai";
-          cacheStatus = "hit_memory";
-        } else {
-          const edgeHit = await readPresetEdgeCache(
-            cacheKey,
-            config.isValidResult,
-          );
-          if (edgeHit !== null) {
-            // Short L1 promotion TTL keeps combined L1+L2 staleness tightly bounded.
-            presetMemoryCache.set(
-              cacheKey,
-              edgeHit,
-              Math.min(300, cacheSpec.ttlSeconds),
-              Date.now(),
-            );
-            aiResult = edgeHit;
-            mode = "ai";
-            cacheStatus = "hit_edge";
-          } else {
-            cacheStatus = "miss";
-          }
-        }
-      }
-
-      let reservedQuotaBucketKey: string | null = null;
-      if (aiResult === null && c.env?.DB) {
-        try {
-          const guestId = await resolveGuestIdReadOnly(c);
-          const planTier = guestId
-            ? await getGuestPlanTier(c.env.DB, guestId)
-            : "free";
-          const dailyLimit = getDailyAiLimitForPlan(planTier);
-          const ipHash = await hashRateLimitIdentifier(getClientKey(c));
-          const bucketKey = buildAiUsageBucketKey(
-            getUtcDateKey(),
-            planTier,
-            guestId,
-            ipHash,
-          );
-          const usage = await consumeDailyUsage(
-            c.env.DB,
-            bucketKey,
-            dailyLimit,
-            getUtcNextDayIso(),
-          );
-          if (!usage.allowed) {
-            quotaExceeded = true;
-          } else {
-            reservedQuotaBucketKey = bucketKey;
-          }
-          aiUsage = {
-            used: usage.count,
-            limit: dailyLimit,
-            planTier,
-          };
-        } catch (err: unknown) {
-          console.warn(
-            JSON.stringify({
-              event: "usage_quota_degraded",
-              roleId: config.roleId,
-              errorName: err instanceof Error ? err.name : "UnknownError",
-            }),
-          );
-        }
-      }
-
-      if (aiResult === null && !quotaExceeded) {
-        const runUpstream = async (): Promise<{
-          readonly result: TResult | null;
-          readonly contextBundle?: KnowledgeContextBundle;
-          readonly degradedReason?: DegradedReason;
-          readonly l1RecheckHit?: boolean;
-        }> => {
-          // Double-checked locking: another request may have filled L1 while we awaited L2 edge cache.
-          if (cacheKey !== null) {
-            const recheck = presetMemoryCache.get(
-              cacheKey,
-              config.isValidResult,
-              Date.now(),
-            );
-            if (recheck !== null) {
-              return { result: recheck, l1RecheckHit: true };
-            }
-          }
-
-          const gate = aiCircuitBreaker.acquire(Date.now());
-          if (!gate.allowed) {
-            return { result: null, degradedReason: "circuit_open" };
-          }
-
-          let outcomeRecorded = false;
-          let concurrencyAcquired = false;
-          try {
-            if (
-              !(await allowGlobalBudget(
-                c.env?.GLOBAL_AI_RATE_LIMITER,
-                "global_ai",
-              ))
-            ) {
-              return { result: null, degradedReason: "ai_budget_exceeded" };
-            }
-            if (!aiConcurrencyGate.tryAcquire()) {
-              return { result: null, degradedReason: "concurrency_limited" };
-            }
-            concurrencyAcquired = true;
-
-            let localBundle: KnowledgeContextBundle | undefined;
-            const freeTextQuery =
-              cacheKey === null
-                ? (config.extractFreeTextQuery?.(validation.data).trim() ?? "")
-                : "";
-            const provider =
-              config.knowledgeProvider ??
-              (c.env?.DB && freeTextQuery.length > 0
-                ? createCompositeKnowledgeProvider([
-                    defaultKnowledgeProvider,
-                    createHybridRagKnowledgeProvider({ db: c.env.DB }),
-                  ])
-                : defaultKnowledgeProvider);
-            try {
-              localBundle = await provider.retrieve({
-                roleId: config.roleId,
-                queryTerms,
-                ...(freeTextQuery.length > 0
-                  ? { queryText: freeTextQuery }
-                  : {}),
-              });
-            } catch (err: unknown) {
-              console.warn(
-                JSON.stringify({
-                  event: "knowledge_provider_degraded",
-                  roleId: config.roleId,
-                  errorName: err instanceof Error ? err.name : "UnknownError",
-                }),
-              );
-            }
-
-            let observedOutcome:
-              | "success"
-              | "rate_limited"
-              | "transient_error"
-              | null = null;
-            const generated = await config.generateWithAi(validation.data, {
-              apiKey,
-              model: resolvedModel,
-              roleId: config.roleId,
-              contextBundle: localBundle,
-              onUpstreamOutcome: (outcome) => {
-                observedOutcome = outcome;
-              },
-            });
-
-            if (observedOutcome !== null) {
-              aiCircuitBreaker.recordOutcome(observedOutcome, Date.now());
-              outcomeRecorded = true;
-            } else if (generated !== null) {
-              aiCircuitBreaker.recordOutcome("success", Date.now());
-              outcomeRecorded = true;
-            }
-
-            // Never cache responses generated without owner memory context (prevents cache poisoning).
-            if (
-              generated !== null &&
-              localBundle !== undefined &&
-              cacheKey !== null &&
-              cacheSpec !== null
-            ) {
-              presetMemoryCache.set(
-                cacheKey,
-                generated,
-                cacheSpec.ttlSeconds,
-                Date.now(),
-              );
-              tryWaitUntil(
-                c,
-                writePresetEdgeCache(cacheKey, generated, cacheSpec.ttlSeconds),
-              );
-            }
-
-            return { result: generated, contextBundle: localBundle };
-          } finally {
-            if (concurrencyAcquired) {
-              aiConcurrencyGate.release();
-            }
-            if (gate.isProbe && !outcomeRecorded) {
-              aiCircuitBreaker.releaseProbe();
-            }
-          }
-        };
-
-        if (cacheKey !== null) {
-          const coalescedRun = await presetSingleflight.run(
-            cacheKey,
-            runUpstream,
-          );
-          aiResult = coalescedRun.value.result;
-          contextBundle = coalescedRun.value.contextBundle;
-          degradedReason = coalescedRun.value.degradedReason;
-          if (coalescedRun.value.l1RecheckHit) {
-            cacheStatus = "hit_memory";
-          } else if (
-            coalescedRun.coalesced &&
-            coalescedRun.value.result !== null
-          ) {
-            cacheStatus = "coalesced";
-          }
-        } else {
-          const directRun = await runUpstream();
-          aiResult = directRun.result;
-          contextBundle = directRun.contextBundle;
-          degradedReason = directRun.degradedReason;
-        }
-
-        if (aiResult !== null) {
-          mode = "ai";
-        }
-        // Refund the reserved AI credit if upstream failed, shed load, or served a cached/coalesced result.
-        if (
-          reservedQuotaBucketKey !== null &&
-          c.env?.DB &&
-          (aiResult === null ||
-            cacheStatus === "hit_memory" ||
-            cacheStatus === "coalesced")
-        ) {
-          let released = true;
-          await releaseDailyUsage(c.env.DB, reservedQuotaBucketKey).catch(
-            () => {
-              released = false;
-            },
-          );
-          if (released && aiUsage !== undefined) {
-            aiUsage = {
-              ...aiUsage,
-              used: Math.max(0, aiUsage.used - 1),
-            };
-          }
-        }
-      }
-    }
-
-    const finalResult = aiResult ?? config.buildFallback(validation.data);
-    const latencyMs = Math.max(0, Date.now() - startedAt);
-    const sessionId = getOptionalSessionId(c);
-
-    console.info(
-      JSON.stringify({
-        event: "shift_generation_completed",
-        roleId: config.roleId,
-        mode,
-        latencyMs,
-        ...(apiKey ? { cacheStatus } : {}),
-        ...(degradedReason !== undefined ? { degradedReason } : {}),
-        ...(sessionId !== undefined ? { sessionId } : {}),
-        ...(highDistress !== undefined ? { highDistress } : {}),
-        ...(quotaExceeded ? { quotaExceeded: true } : {}),
-        ...(contextBundle !== undefined
-          ? {
-              ...(typeof contextBundle.contextVersion === "string" &&
-              CONTEXT_VERSION_RE.test(contextBundle.contextVersion)
-                ? { contextVersion: contextBundle.contextVersion }
-                : {}),
-              contextApplied: mode === "ai",
-              retrievalStrategy: contextBundle.strategy,
-              retrievalLatencyMs: contextBundle.retrievalLatencyMs,
-              memoryIds: contextBundle.diagnostics.memoryIds.filter((id) =>
-                MEMORY_ID_RE.test(id),
-              ),
-              chunkIds: contextBundle.diagnostics.chunkIds.filter((id) =>
-                CHUNK_ID_RE.test(id),
-              ),
-              droppedForBudgetCount: contextBundle.droppedForBudgetCount,
-            }
-          : {}),
-      }),
-    );
-
-    const appliedPrinciples =
-      contextBundle !== undefined
-        ? selectAppliedPrinciples(contextBundle.ownerMemories, queryTerms, 2, {
-            roleId: config.roleId,
-          })
-        : deriveAppliedPrinciplesForQuery(config.roleId, queryTerms, 2);
-
-    return c.json(
-      {
-        ...config.buildResponse(finalResult, mode, new Date().toISOString()),
-        ...(appliedPrinciples.length > 0 ? { appliedPrinciples } : {}),
-        ...(quotaExceeded ? { quotaExceeded: true } : {}),
-        ...(aiUsage !== undefined ? { aiUsage } : {}),
-      },
-      200,
-    );
-  };
-}
-
 const app = new Hono<{ Bindings: WorkerEnv }>();
 
 app.use("*", async (c, next) => {
@@ -1156,26 +561,6 @@ app.use("/api/*", async (c, next) => {
   await next();
   applyApiSecurityHeaders(c);
 });
-
-interface HtmlElementLike {
-  setInnerContent(content: string): void;
-  setAttribute(name: string, value: string): void;
-}
-
-interface HtmlRewriterLike {
-  on(
-    selector: string,
-    handler: { readonly element: (el: HtmlElementLike) => void },
-  ): HtmlRewriterLike;
-  transform(response: Response): Response;
-}
-
-function getHtmlRewriterConstructor(): (new () => HtmlRewriterLike) | null {
-  const candidate = (
-    globalThis as { readonly HTMLRewriter?: new () => HtmlRewriterLike }
-  ).HTMLRewriter;
-  return typeof candidate === "function" ? candidate : null;
-}
 
 declare const __RENTAL_TATCHAN_VITE_DEV__: boolean | undefined;
 
@@ -1229,105 +614,8 @@ app.get("/", async (c) => {
   if (!assets) {
     return c.notFound();
   }
-  const categoryId = resolveAutomationCategoryIdFromParam(
-    c.req.query("category"),
-  );
-  const roleId = categoryId
-    ? null
-    : resolveShiftRoleIdFromParam(c.req.query("role"));
-  const hasDynamicOgp = categoryId !== null || roleId !== null;
-  const fetchReq = (() => {
-    if (!hasDynamicOgp) {
-      return c.req.raw;
-    }
-    const headers = new Headers(c.req.raw.headers);
-    headers.delete("if-none-match");
-    headers.delete("if-modified-since");
-    return new Request(c.req.raw.url, {
-      method: c.req.raw.method,
-      headers,
-    });
-  })();
-  const assetResponse = await assets.fetch(fetchReq);
-  const contentType = assetResponse.headers.get("content-type") ?? "";
-  const RewriterCtor = getHtmlRewriterConstructor();
-  if (!hasDynamicOgp || !RewriterCtor || !contentType.includes("text/html")) {
-    return withDocumentSecurityHeaders(assetResponse);
-  }
-
-  const appOrigin = resolveAllowedAppOrigin(c.env, c.req.url);
-  const ogp = categoryId
-    ? getCategoryOgpMeta(categoryId, appOrigin)
-    : getShiftOgpMeta(roleId as ShiftRoleId, appOrigin);
-  const transformed = new RewriterCtor()
-    .on("title", {
-      element(el: HtmlElementLike) {
-        el.setInnerContent(ogp.title);
-      },
-    })
-    .on('link[rel="canonical"]', {
-      element(el: HtmlElementLike) {
-        el.setAttribute("href", ogp.url);
-      },
-    })
-    .on('meta[name="description"]', {
-      element(el: HtmlElementLike) {
-        el.setAttribute("content", ogp.description);
-      },
-    })
-    .on('meta[property="og:title"]', {
-      element(el: HtmlElementLike) {
-        el.setAttribute("content", ogp.title);
-      },
-    })
-    .on('meta[property="og:description"]', {
-      element(el: HtmlElementLike) {
-        el.setAttribute("content", ogp.description);
-      },
-    })
-    .on('meta[property="og:url"]', {
-      element(el: HtmlElementLike) {
-        el.setAttribute("content", ogp.url);
-      },
-    })
-    .on('meta[property="og:image"]', {
-      element(el: HtmlElementLike) {
-        el.setAttribute("content", ogp.imageUrl);
-      },
-    })
-    .on('meta[property="og:image:alt"]', {
-      element(el: HtmlElementLike) {
-        el.setAttribute("content", ogp.imageAlt);
-      },
-    })
-    .on('meta[name="twitter:title"]', {
-      element(el: HtmlElementLike) {
-        el.setAttribute("content", ogp.title);
-      },
-    })
-    .on('meta[name="twitter:description"]', {
-      element(el: HtmlElementLike) {
-        el.setAttribute("content", ogp.description);
-      },
-    })
-    .on('meta[name="twitter:image"]', {
-      element(el: HtmlElementLike) {
-        el.setAttribute("content", ogp.imageUrl);
-      },
-    })
-    .transform(assetResponse);
-
-  const headers = new Headers(transformed.headers);
-  // Avoid validator/length collisions across / and the 4 /?role= variants.
-  headers.delete("etag");
-  headers.delete("last-modified");
-  headers.delete("content-length");
-  applyDocumentSecurityHeaders(headers);
-  return new Response(transformed.body, {
-    status: transformed.status,
-    statusText: transformed.statusText,
-    headers,
-  });
+  const assetResponse = await assets.fetch(c.req.raw);
+  return withDocumentSecurityHeaders(assetResponse);
 });
 
 app.get("/api/health", (c) => {
@@ -1423,6 +711,15 @@ app.post("/api/chat", async (c) => {
   // Zero retrieved sources => honest "unknown" response without spending AI quota or risking hallucination.
   if (retrieval.sources.length === 0) {
     const noInfo = buildNoInfoBotAnswer(question);
+    console.info(
+      JSON.stringify({
+        event: "bot_chat_completed",
+        mode: "rule_based",
+        confidence: noInfo.confidence,
+        sourceCount: 0,
+        quotaExceeded: false,
+      }),
+    );
     return c.json(
       {
         ...noInfo,
@@ -1516,6 +813,16 @@ app.post("/api/chat", async (c) => {
 
   if (aiPayload) {
     // Always attach server-verified retrieval sources, never model-generated IDs.
+    console.info(
+      JSON.stringify({
+        event: "bot_chat_completed",
+        mode: "ai",
+        confidence: aiPayload.confidence,
+        sourceCount:
+          aiPayload.confidence === "none" ? 0 : retrieval.sources.length,
+        quotaExceeded: false,
+      }),
+    );
     return c.json(
       {
         ...aiPayload,
@@ -1541,6 +848,16 @@ app.post("/api/chat", async (c) => {
   const fallback = buildRuleBasedBotAnswer(question, retrieval.sources, {
     topScore: retrieval.topScore,
   });
+  console.info(
+    JSON.stringify({
+      event: "bot_chat_completed",
+      mode: "rule_based",
+      confidence: fallback.confidence,
+      sourceCount:
+        fallback.confidence === "none" ? 0 : retrieval.sources.length,
+      quotaExceeded,
+    }),
+  );
   return c.json(
     {
       ...fallback,
@@ -1552,13 +869,6 @@ app.post("/api/chat", async (c) => {
     },
     200,
   );
-});
-
-app.get("/api/shifts", (c) => {
-  c.header("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
-  return c.json({
-    shifts: SHIFT_ROLES,
-  });
 });
 
 app.post("/api/events", async (c) => {
@@ -1673,429 +983,6 @@ app.post("/api/events", async (c) => {
   );
 
   return c.json({ ok: true as const }, 202);
-});
-
-app.post(
-  "/api/shifts/running-coach",
-  createShiftHandler({
-    roleId: "running-coach",
-    validate: validateRunningCoachRequest,
-    isValidResult: isRunningCoachPlan,
-    generateWithAi: generateRunningPlanWithGemini,
-    buildFallback: buildRuleBasedRunningPlan,
-    buildResponse: (
-      plan: RunningCoachPlan,
-      mode,
-      generatedAt,
-    ): RunningCoachResponse => ({ plan, mode, generatedAt }),
-    extractQueryTerms: (input) => [
-      input.runnerCategory,
-      input.targetDistance,
-      input.fatigueLevel,
-      ...(input.fatigueLevel === "high" ? ["fatigue", "injury", "safety"] : []),
-    ],
-    extractFreeTextQuery: (input) => `${input.note} ${input.currentLevel}`,
-    getCacheSpec: (input) => {
-      if (input.note.length > 0) {
-        return null;
-      }
-      const isPreset = buildLevelPresets(
-        input.runnerCategory,
-        input.targetDistance,
-      ).some((preset) => preset.value === input.currentLevel);
-      if (!isPreset) {
-        return null;
-      }
-      return {
-        ttlSeconds: STANDARD_PRESET_CACHE_TTL_SECONDS,
-        normalizedInput: {
-          runnerCategory: input.runnerCategory,
-          targetDistance: input.targetDistance,
-          currentLevel: input.currentLevel,
-          weeklySessions: input.weeklySessions,
-          fatigueLevel: input.fatigueLevel,
-        },
-      };
-    },
-  }),
-);
-
-app.post(
-  "/api/shifts/whyly-tutor",
-  createShiftHandler({
-    roleId: "whyly-tutor",
-    validate: validateWhylyTutorRequest,
-    isValidResult: isWhylyTutorPlan,
-    generateWithAi: generateWhylyTutorPlanWithGemini,
-    buildFallback: buildRuleBasedWhylyTutorPlan,
-    buildResponse: (
-      plan: WhylyTutorPlan,
-      mode,
-      generatedAt,
-    ): WhylyTutorResponse => ({ plan, mode, generatedAt }),
-    extractQueryTerms: (input) => [
-      input.grade,
-      input.subject,
-      input.stuckPattern,
-      input.explanationStyle,
-    ],
-    extractFreeTextQuery: (input) => `${input.note} ${input.topic}`,
-    getCacheSpec: (input) => {
-      if (input.note.length > 0) {
-        return null;
-      }
-      const isPreset = buildTutorTopicPresets(input.grade, input.subject).some(
-        (preset) => preset.value === input.topic,
-      );
-      if (!isPreset) {
-        return null;
-      }
-      return {
-        ttlSeconds: STANDARD_PRESET_CACHE_TTL_SECONDS,
-        normalizedInput: {
-          grade: input.grade,
-          subject: input.subject,
-          topic: input.topic,
-          stuckPattern: input.stuckPattern,
-          explanationStyle: input.explanationStyle,
-        },
-      };
-    },
-  }),
-);
-
-app.post(
-  "/api/shifts/automation-engineer",
-  createShiftHandler({
-    roleId: "automation-engineer",
-    validate: validateAutomationEngineerRequest,
-    isValidResult: isAutomationBlueprint,
-    generateWithAi: generateAutomationBlueprintWithGemini,
-    buildFallback: buildRuleBasedAutomationBlueprint,
-    buildResponse: (
-      blueprint: AutomationBlueprint,
-      mode,
-      generatedAt,
-    ): AutomationEngineerResponse => ({ blueprint, mode, generatedAt }),
-    extractQueryTerms: (input) => [
-      input.domain,
-      input.teamScale,
-      input.currentTool,
-      input.techComfort,
-      input.budgetPolicy,
-    ],
-    extractFreeTextQuery: (input) => `${input.note} ${input.painPoint}`,
-    getCacheSpec: (input) => {
-      if (input.note.length > 0) {
-        return null;
-      }
-      const isPreset = buildAutomationPainPresets(input.domain).some(
-        (preset) => preset.value === input.painPoint,
-      );
-      if (!isPreset) {
-        return null;
-      }
-      return {
-        ttlSeconds: STANDARD_PRESET_CACHE_TTL_SECONDS,
-        normalizedInput: {
-          domain: input.domain,
-          teamScale: input.teamScale,
-          currentTool: input.currentTool,
-          painPoint: input.painPoint,
-          techComfort: input.techComfort,
-          budgetPolicy: input.budgetPolicy,
-        },
-      };
-    },
-  }),
-);
-
-app.post(
-  "/api/shifts/life-counselor",
-  createShiftHandler({
-    roleId: "life-counselor",
-    validate: validateLifeCounselorRequest,
-    isValidResult: isLifeCounselorNote,
-    generateWithAi: generateLifeCounselorNoteWithGemini,
-    buildFallback: buildRuleBasedLifeCounselorNote,
-    buildResponse: (
-      note: LifeCounselorNote,
-      mode,
-      generatedAt,
-    ): LifeCounselorResponse => ({ note, mode, generatedAt }),
-    isHighDistress: isHighDistressContext,
-    extractQueryTerms: (input) => [
-      input.topic,
-      input.emotionalLoad,
-      input.goal,
-      input.tone,
-    ],
-    extractFreeTextQuery: (input) => `${input.note} ${input.currentWorry}`,
-    getCacheSpec: (input) => {
-      if (input.note.length > 0 || isHighDistressContext(input)) {
-        return null;
-      }
-      const isPreset = buildLifeWorryPresets(input.topic).some(
-        (preset) => preset.value === input.currentWorry,
-      );
-      if (!isPreset) {
-        return null;
-      }
-      return {
-        ttlSeconds: LIFE_PRESET_CACHE_TTL_SECONDS,
-        normalizedInput: {
-          topic: input.topic,
-          emotionalLoad: input.emotionalLoad,
-          currentWorry: input.currentWorry,
-          goal: input.goal,
-          tone: input.tone,
-        },
-      };
-    },
-  }),
-);
-
-app.post("/api/contact", async (c) => {
-  const preflightRejection = validatePostOriginAndContentType(c);
-  if (preflightRejection !== null) {
-    return preflightRejection;
-  }
-
-  if (
-    !(await checkRateLimit(
-      c.env?.CONTACT_RATE_LIMITER,
-      contactRateLimiter,
-      getClientKey(c),
-      "contact",
-    ))
-  ) {
-    return c.json(
-      {
-        error: {
-          code: "RATE_LIMIT_EXCEEDED",
-          message:
-            "送信が集中しています。しばらく時間をおいてからもう一度お試しください。",
-        },
-      },
-      429,
-    );
-  }
-
-  if (
-    !(await allowGlobalBudget(
-      c.env?.GLOBAL_CONTACT_RATE_LIMITER,
-      "global_contact",
-    ))
-  ) {
-    return c.json(
-      {
-        error: {
-          code: "RATE_LIMIT_EXCEEDED",
-          message:
-            "現在お問い合わせが集中しています。時間をおいてお試しください。",
-        },
-      },
-      429,
-    );
-  }
-
-  const bodyResult = await readRequestTextWithLimit(
-    c,
-    MAX_DIRECT_REQUEST_BYTES,
-  );
-  if (!bodyResult.ok) {
-    return c.json(
-      {
-        error: {
-          code:
-            bodyResult.reason === "payload_too_large"
-              ? "PAYLOAD_TOO_LARGE"
-              : "INVALID_JSON",
-          message:
-            bodyResult.reason === "payload_too_large"
-              ? "送信内容が大きすぎます。"
-              : "JSON形式が正しくありません。",
-        },
-      },
-      bodyResult.reason === "payload_too_large" ? 413 : 400,
-    );
-  }
-
-  let rawBody: unknown;
-  try {
-    rawBody = JSON.parse(bodyResult.text);
-  } catch {
-    return c.json(
-      {
-        error: {
-          code: "INVALID_JSON",
-          message: "JSON形式が正しくありません。",
-        },
-      },
-      400,
-    );
-  }
-
-  const validation = validateDirectRequest(rawBody);
-  if (!validation.ok) {
-    return c.json(
-      {
-        error: {
-          code: "VALIDATION_ERROR",
-          message: "入力内容を確認してください。",
-          details: validation.errors,
-        },
-      },
-      400,
-    );
-  }
-
-  const input = validation.data;
-  if (input.website.length > 0) {
-    // Honeypot filled by bot: return neutral 202 without sending email or storing state.
-    return c.json({ accepted: true as const, referenceId: "ignored" }, 202);
-  }
-
-  const emailBinding = c.env?.CONTACT_EMAIL;
-  const fromAddress = c.env?.CONTACT_FROM_ADDRESS?.trim();
-  const toAddress = c.env?.CONTACT_TO_ADDRESS?.trim();
-  if (!emailBinding || !fromAddress || !toAddress) {
-    return c.json(
-      {
-        error: {
-          code: "SERVICE_UNAVAILABLE",
-          message:
-            "メール送信窓口は現在準備中です。お問い合わせページの専用メールアドレスより直接ご連絡ください。",
-        },
-      },
-      503,
-    );
-  }
-
-  const db = c.env?.DB;
-  const highDistress = shouldFlagDirectRequestDistress(input);
-  const referenceId = `REQ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-
-  if (db) {
-    const ipHash = await hashRateLimitIdentifier(getClientKey(c));
-    const idempotencyKeyHash = await hashIdempotencyKey(input.idempotencyKey);
-    const guestId = await resolveGuestIdReadOnly(c).catch(() => null);
-
-    try {
-      const claim = await claimDirectRequest(db, {
-        id: referenceId,
-        idempotencyKeyHash,
-        guestId,
-        roleId: input.roleId,
-        requestKind: input.kind,
-      });
-      if (!claim.claimed) {
-        if (claim.existingStatus === "failed") {
-          return c.json(
-            {
-              error: {
-                code: "EMAIL_DELIVERY_FAILED",
-                message:
-                  "前回の送信に失敗しています。ページを少し待ってから再度送信してください。",
-              },
-            },
-            502,
-          );
-        }
-        return c.json(
-          {
-            accepted: true as const,
-            duplicate: true as const,
-            referenceId: claim.existingId ?? referenceId,
-          },
-          200,
-        );
-      }
-
-      const dailyUsage = await consumeDailyUsage(
-        db,
-        `contact:${getUtcDateKey()}:${ipHash}`,
-        CONTACT_DAILY_MAX_REQUESTS,
-        getUtcNextDayIso(),
-      );
-      if (!dailyUsage.allowed) {
-        await deletePendingDirectRequest(db, referenceId);
-        return c.json(
-          {
-            error: {
-              code: "RATE_LIMIT_EXCEEDED",
-              message:
-                "本日の送信上限に達しました。お急ぎの場合はお問い合わせページのメールアドレス宛にご連絡ください。",
-            },
-          },
-          429,
-        );
-      }
-    } catch (err: unknown) {
-      console.warn(
-        JSON.stringify({
-          event: "direct_request_db_degraded",
-          errorName: err instanceof Error ? err.name : "UnknownError",
-        }),
-      );
-    }
-  }
-
-  try {
-    const mailer = createCloudflareContactMailer({
-      binding: emailBinding,
-      fromAddress,
-      toAddress,
-    });
-    await mailer.send({ input, referenceId, highDistress });
-    if (db) {
-      await updateDirectRequestStatus(db, referenceId, "sent").catch(
-        () => undefined,
-      );
-    }
-    console.info(
-      JSON.stringify({
-        event: "direct_request_sent",
-        referenceId,
-        roleId: input.roleId,
-        kind: input.kind,
-        highDistress,
-      }),
-    );
-    return c.json(
-      {
-        accepted: true as const,
-        referenceId,
-        highDistress,
-      },
-      202,
-    );
-  } catch (err: unknown) {
-    if (db) {
-      await updateDirectRequestStatus(db, referenceId, "failed").catch(
-        () => undefined,
-      );
-    }
-    console.error(
-      JSON.stringify({
-        event: "direct_request_failed",
-        referenceId,
-        roleId: input.roleId,
-        kind: input.kind,
-        errorName: err instanceof Error ? err.name : "UnknownError",
-      }),
-    );
-    return c.json(
-      {
-        error: {
-          code: "EMAIL_DELIVERY_FAILED",
-          message:
-            "送信に失敗しました。時間をおいてもう一度お試しいただくか、専用メールアドレスへ直接ご連絡ください。",
-        },
-      },
-      502,
-    );
-  }
 });
 
 app.get("/api/stripe/subscription", async (c) => {

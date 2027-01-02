@@ -25,7 +25,10 @@ import {
   buildBotShareUrl,
   isBotChatResponse,
 } from "../shared/tatchan-bot.ts";
-import type { ClientTelemetryEvent } from "../shared/telemetry.ts";
+import type {
+  BotDirectCtaSource,
+  ClientTelemetryEvent,
+} from "../shared/telemetry.ts";
 import { AppFooter } from "./components/AppFooter.tsx";
 import {
   CheckIcon,
@@ -317,11 +320,17 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
   }, []);
 
   const openDirectWithQuestion = useCallback(
-    (question: string) => {
+    (question: string, source: BotDirectCtaSource = "action_bar") => {
+      onTrackEvent({
+        schemaVersion: 1,
+        event: "bot_direct_cta_clicked",
+        sessionId: getSessionId(),
+        source,
+      });
       setDirectPrefillQuestion(question);
       navigateTo("/direct");
     },
-    [navigateTo],
+    [getSessionId, navigateTo, onTrackEvent],
   );
 
   const nextId = useCallback(() => {
@@ -331,10 +340,22 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
   }, []);
 
   const sendQuestion = useCallback(
-    async (rawQuestion: string) => {
+    async (
+      rawQuestion: string,
+      options?: { readonly starterCategory?: BotStarterCategoryId },
+    ) => {
       const question = rawQuestion.trim();
       if (!question || isSending) {
         return;
+      }
+      const sessionId = getSessionId();
+      if (options?.starterCategory) {
+        onTrackEvent({
+          schemaVersion: 1,
+          event: "bot_starter_clicked",
+          sessionId,
+          category: options.starterCategory,
+        });
       }
       const history = buildRecentHistory(messagesRef.current);
       const userMsg: BotChatMessage = {
@@ -355,7 +376,7 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-session-id": getSessionId(),
+            "x-session-id": sessionId,
           },
           body: JSON.stringify({ question, history }),
           signal: controller.signal,
@@ -391,6 +412,14 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
           ]);
           return;
         }
+        onTrackEvent({
+          schemaVersion: 1,
+          event: "bot_chat_completed",
+          sessionId,
+          mode: data.mode,
+          confidence: data.confidence,
+          quotaExceeded: Boolean(data.quotaExceeded),
+        });
         setMessages((prev) => [
           ...prev,
           { id: nextId(), role: "assistant", response: data },
@@ -413,7 +442,7 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
         }
       }
     },
-    [getSessionId, isSending, nextId],
+    [getSessionId, isSending, nextId, onTrackEvent],
   );
 
   const handleReset = () => {
@@ -459,11 +488,29 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
     }
   };
 
-  const handleShareBot = async (id: string) => {
+  const handleShareBot = async (
+    id: string,
+    context?: {
+      readonly question?: string;
+      readonly answer?: string;
+      readonly confidence?: BotChatResponse["confidence"];
+    },
+  ) => {
     const shareUrl = buildBotShareUrl(
       typeof window !== "undefined" ? window.location.origin : undefined,
     );
-    const shareText = buildBotShareText();
+    const hasExcerpt = Boolean(
+      context?.question?.trim() &&
+        context?.answer?.trim() &&
+        context?.confidence !== "none",
+    );
+    onTrackEvent({
+      schemaVersion: 1,
+      event: "bot_share_clicked",
+      sessionId: getSessionId(),
+      hasExcerpt,
+    });
+    const shareText = buildBotShareText(context);
     if (typeof navigator?.share === "function") {
       try {
         await navigator.share({
@@ -634,7 +681,7 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                           key={q}
                           type="button"
                           onClick={() => {
-                            void sendQuestion(q);
+                            void sendQuestion(q, { starterCategory });
                           }}
                           className="inline-flex min-h-11 items-center rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 shadow-xs transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:text-sm"
                         >
@@ -711,7 +758,10 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      openDirectWithQuestion(precedingQuestion)
+                                      openDirectWithQuestion(
+                                        precedingQuestion,
+                                        "quota",
+                                      )
                                     }
                                     className="min-h-8 shrink-0 rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 font-semibold text-emerald-900 hover:bg-emerald-50"
                                   >
@@ -774,7 +824,11 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  void handleShareBot(msg.id);
+                                  void handleShareBot(msg.id, {
+                                    question: precedingQuestion,
+                                    answer: response.answer,
+                                    confidence: response.confidence,
+                                  });
                                 }}
                                 className="inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                               >
@@ -795,7 +849,10 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    openDirectWithQuestion(precedingQuestion)
+                                    openDirectWithQuestion(
+                                      precedingQuestion,
+                                      "action_bar",
+                                    )
                                   }
                                   className="inline-flex min-h-8 items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
                                 >
@@ -812,7 +869,10 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    openDirectWithQuestion(precedingQuestion)
+                                    openDirectWithQuestion(
+                                      precedingQuestion,
+                                      "no_info",
+                                    )
                                   }
                                   className="mt-2 inline-flex min-h-10 w-full items-center justify-center rounded-full bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:w-auto"
                                 >

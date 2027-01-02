@@ -74,6 +74,10 @@ const GENERIC_QUERY_STOPWORDS = new Set([
   "方法",
   "コツ",
   "大事",
+  "生活",
+  "普段",
+  "タイミング",
+  "取り入れ",
   "使い",
   "使う",
   "具体",
@@ -190,7 +194,7 @@ const CONCEPT_TAG_HINTS: readonly {
   },
   {
     pattern:
-      /勉強|学習|家庭教師|教え|中学|数学|理科|英語|暗記|なぜ|テスト|指導/,
+      /勉強|学習|家庭教師|教え(?!て(?:$|[\s。、！？!?]|ほし|くれ|くだ))|中学|数学|理科|英語|暗記|なぜ|テスト|指導/,
     role: "whyly-tutor",
     tags: ["tutor", "learning", "education", "study"],
   },
@@ -333,6 +337,7 @@ function scoreKnowledgeChunk(
   tokens: readonly string[],
   phrases: readonly string[],
   contextTokens: readonly string[],
+  hasDomainMatch: boolean,
 ): number {
   const labelLower = sourceLabel.normalize("NFKC").toLowerCase();
   const contentLower = content.normalize("NFKC").toLowerCase();
@@ -371,6 +376,16 @@ function scoreKnowledgeChunk(
   }
 
   if (primaryTokenHits === 0 && ctxHits === 0) {
+    return 0;
+  }
+  // Avoid false positives when a long unrelated query hits only one accidental 2-gram token.
+  if (
+    ctxHits === 0 &&
+    tokens.length >= 4 &&
+    primaryTokenHits === 1 &&
+    !hasDomainMatch &&
+    !phrases.some((p) => labelLower.includes(p) || contentLower.includes(p))
+  ) {
     return 0;
   }
   return score;
@@ -430,16 +445,6 @@ async function queryD1ChunksAcrossAllScopes(
       ) {
         continue;
       }
-      const baseScore = scoreKnowledgeChunk(
-        sourceLabel,
-        content,
-        semanticTokens,
-        phrases,
-        contextTokens,
-      );
-      if (baseScore < MIN_CHUNK_SCORE) {
-        continue;
-      }
       const rowScopes =
         typeof row.role_scopes === "string"
           ? row.role_scopes
@@ -448,6 +453,20 @@ async function queryD1ChunksAcrossAllScopes(
               .filter(Boolean)
           : [];
       if (!isRoleAllowed(rowScopes, hintRoles)) {
+        continue;
+      }
+      const hasDomainMatch = rowScopes.some((s: string) =>
+        hintRoles.has(s as ShiftRoleId),
+      );
+      const baseScore = scoreKnowledgeChunk(
+        sourceLabel,
+        content,
+        semanticTokens,
+        phrases,
+        contextTokens,
+        hasDomainMatch,
+      );
+      if (baseScore < MIN_CHUNK_SCORE) {
         continue;
       }
       const score = baseScore + getRoleBoost(rowScopes, hintRoles);

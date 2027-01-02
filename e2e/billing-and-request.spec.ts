@@ -33,28 +33,15 @@ test.describe("billing & security checks", () => {
 
     const contactRes = await page.request.post("/api/contact", {
       headers: { Origin: origin, "Content-Type": "application/json" },
-      data: {
-        name: "テスト",
-        replyEmail: "test@example.com",
-        roleId: "running-coach",
-        kind: "coaching",
-        preferredFormat: "email_async",
-        summary: "",
-        message: "直接依頼APIの疎通確認テストメッセージです。",
-        idempotencyKey: crypto.randomUUID(),
-        website: "",
-      },
+      data: {},
     });
-    expect([202, 503]).toContain(contactRes.status());
-    if (contactRes.status() === 202) {
-      expect(await contactRes.json()).toMatchObject({
-        accepted: true,
-        referenceId: expect.stringMatching(/^REQ-/),
-      });
-    }
+    expect(contactRes.status()).toBe(404);
+
+    const shiftsRes = await page.request.get("/api/shifts");
+    expect(shiftsRes.status()).toBe(404);
   });
 
-  test("/?role= rewrites OGP title and image metadata dynamically on the Worker edge with security headers", async ({
+  test("/ serves canonical tatchan-bot OGP metadata with strict security headers and no legacy role rewrite", async ({
     page,
   }) => {
     const rootRes = await page.request.get("/");
@@ -72,13 +59,12 @@ test.describe("billing & security checks", () => {
     );
     expect(res.headers()["strict-transport-security"]).toContain("max-age=");
     expect(res.headers()["cache-control"]).toBe("no-cache");
-    expect(res.headers().etag).toBeUndefined();
     const html = await res.text();
-    expect(html).toContain("陸上コーチのたっちゃん | レンタルたっちゃん");
-    expect(html).toContain("og-running-coach.png");
-    expect(html).toContain("?role=running-coach");
+    expect(html).toContain("たっちゃんBot");
+    expect(html).toContain("og-tatchan-bot.png");
+    expect(html).not.toContain("og-running-coach.png");
 
-    const ogImgRes = await page.request.get("/og-running-coach.png");
+    const ogImgRes = await page.request.get("/og-tatchan-bot.png");
     expect(ogImgRes.status()).toBe(200);
     expect(ogImgRes.headers()["cross-origin-resource-policy"]).toBe(
       "cross-origin",

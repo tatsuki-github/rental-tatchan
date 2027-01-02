@@ -201,6 +201,22 @@ function normalizeClientEvent(value: unknown): TelemetryLogRecord | null {
         roleId: data.roleId,
         amountJpy: data.amountJpy,
       };
+    case "bot_starter_clicked":
+      return { event: data.event, step: data.category };
+    case "bot_chat_completed":
+      return {
+        event: data.event,
+        mode: data.mode,
+        quotaExceeded: data.quotaExceeded,
+        reason: data.confidence,
+      };
+    case "bot_share_clicked":
+      return {
+        event: data.event,
+        reason: data.hasExcerpt ? "excerpt" : "generic",
+      };
+    case "bot_direct_cta_clicked":
+      return { event: data.event, reason: data.source };
   }
 }
 

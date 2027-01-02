@@ -60,7 +60,7 @@ export const PLUS_PLAN: PlanDefinition = {
   intervalLabel: "月額（税込・1か月自動更新）",
   dailyAiLimit: PLUS_DAILY_AI_LIMIT,
   features: [
-    `AI での個別作成（Google Gemini）：1日 ${PLUS_DAILY_AI_LIMIT} 回まで`,
+    `AI での自然な回答（Google Gemini）：1日 ${PLUS_DAILY_AI_LIMIT} 回まで`,
     "たっちゃんの公開情報への AI 質問を、条件や切り口を変えて何度でも深掘り",
     "「自動更新なし」の 30日パス（¥480 買い切り）も選択 OK",
     "専用の引き継ぎコードで別スマホ・パソコンでもプランを共有",

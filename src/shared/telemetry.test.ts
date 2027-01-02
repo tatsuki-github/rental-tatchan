@@ -98,6 +98,55 @@ describe("telemetry schema", () => {
         roleId: "running-coach",
       }).ok,
     ).toBe(false);
+
+    const starter = validateClientTelemetryEvent({
+      schemaVersion: 1,
+      event: "bot_starter_clicked",
+      sessionId: VALID_SESSION_ID,
+      category: "running",
+      question: "質問本文は保存されない",
+    });
+    expect(starter.ok).toBe(true);
+    if (starter.ok) {
+      expect("question" in starter.data).toBe(false);
+    }
+
+    const completed = validateClientTelemetryEvent({
+      schemaVersion: 1,
+      event: "bot_chat_completed",
+      sessionId: VALID_SESSION_ID,
+      mode: "rule_based",
+      confidence: "none",
+      quotaExceeded: true,
+    });
+    expect(completed.ok).toBe(true);
+
+    expect(
+      validateClientTelemetryEvent({
+        schemaVersion: 1,
+        event: "bot_share_clicked",
+        sessionId: VALID_SESSION_ID,
+        hasExcerpt: true,
+      }).ok,
+    ).toBe(true);
+
+    expect(
+      validateClientTelemetryEvent({
+        schemaVersion: 1,
+        event: "bot_direct_cta_clicked",
+        sessionId: VALID_SESSION_ID,
+        source: "no_info",
+      }).ok,
+    ).toBe(true);
+
+    expect(
+      validateClientTelemetryEvent({
+        schemaVersion: 1,
+        event: "bot_direct_cta_clicked",
+        sessionId: VALID_SESSION_ID,
+        source: "unknown_source",
+      }).ok,
+    ).toBe(false);
     expect(
       validateClientTelemetryEvent({
         schemaVersion: 1,

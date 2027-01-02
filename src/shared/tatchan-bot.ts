@@ -500,6 +500,32 @@ export function buildBotShareUrl(origin?: string): string {
   return `${BOT_CANONICAL_ORIGIN}/`;
 }
 
-export function buildBotShareText(): string {
+export interface BotShareContext {
+  readonly question?: string;
+  readonly answer?: string;
+  readonly confidence?: BotConfidence;
+}
+
+function truncateExcerpt(raw: string, maxChars: number): string {
+  const collapsed = raw.replace(/\s+/g, " ").trim();
+  const chars = Array.from(collapsed);
+  if (chars.length <= maxChars) {
+    return collapsed;
+  }
+  return `${chars.slice(0, maxChars).join("")}…`;
+}
+
+export function buildBotShareText(context?: BotShareContext): string {
+  const question = context?.question?.trim() ?? "";
+  const answer = context?.answer?.trim() ?? "";
+  if (
+    question.length > 0 &&
+    answer.length > 0 &&
+    context?.confidence !== "none"
+  ) {
+    const qExcerpt = truncateExcerpt(question, 36);
+    const aExcerpt = truncateExcerpt(answer, 80);
+    return `たっちゃんBotに「${qExcerpt}」と聞いてみました。\n\n「${aExcerpt}」\n\n#たっちゃんBot`;
+  }
   return "たっちゃん本人の公開情報から根拠付きで答えてくれる「たっちゃんBot」を試してみました。分からないことは正直に分からないと返してくれます。 #たっちゃんBot";
 }

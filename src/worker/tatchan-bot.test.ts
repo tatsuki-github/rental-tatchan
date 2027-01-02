@@ -28,6 +28,11 @@ describe("tatchan-bot Worker & retrieval", () => {
       question: "今日の火星の気温は？",
     });
     expect(unrelated.sources).toHaveLength(0);
+
+    const oshieteUnrelated = await retrieveTatchanBotContext({
+      question: "今日の火星の気温と好きな映画を教えて",
+    });
+    expect(oshieteUnrelated.sources).toHaveLength(0);
   });
 
   it("POST /api/chat returns honest unknown response when zero sources match", async () => {

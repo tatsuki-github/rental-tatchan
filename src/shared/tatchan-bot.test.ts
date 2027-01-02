@@ -116,5 +116,24 @@ describe("tatchan-bot shared domain", () => {
       "https://tatchan.app/",
     );
     expect(buildBotShareText()).toContain("#たっちゃんBot");
+
+    const quoted = buildBotShareText({
+      question: "AIをどう使っていますか？",
+      answer: "人の余白をつくる道具として\n小さく試して使っています。",
+      confidence: "high",
+    });
+    expect(quoted).toContain("「AIをどう使っていますか？」");
+    expect(quoted).toContain(
+      "人の余白をつくる道具として 小さく試して使っています。",
+    );
+    expect(quoted).toContain("#たっちゃんBot");
+
+    const fallbackNoInfo = buildBotShareText({
+      question: "好きな映画は？",
+      answer: "公開情報には見当たらないです。",
+      confidence: "none",
+    });
+    expect(fallbackNoInfo).not.toContain("好きな映画");
+    expect(fallbackNoInfo).toContain("#たっちゃんBot");
   });
 });

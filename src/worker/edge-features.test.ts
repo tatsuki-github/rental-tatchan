@@ -9,60 +9,14 @@ afterEach(() => {
 });
 
 describe("Worker edge OGP & scheduled cleanup", () => {
-  it("applies full document security headers on / and rewrites /?role= without ETag or If-None-Match", async () => {
-    const capturedRequests: Request[] = [];
-    const mockRewriter = {
-      handlers: [] as Array<{
-        selector: string;
-        element: (el: {
-          setInnerContent(v: string): void;
-          setAttribute(k: string, v: string): void;
-        }) => void;
-      }>,
-      on(
-        selector: string,
-        handler: {
-          element: (el: {
-            setInnerContent(v: string): void;
-            setAttribute(k: string, v: string): void;
-          }) => void;
-        },
-      ) {
-        mockRewriter.handlers.push({ selector, ...handler });
-        return mockRewriter;
-      },
-      transform(response: Response) {
-        const applied: string[] = [];
-        for (const h of mockRewriter.handlers) {
-          h.element({
-            setInnerContent: (v) => applied.push(`${h.selector}:${v}`),
-            setAttribute: (k, v) => applied.push(`${h.selector}[${k}]=${v}`),
-          });
-        }
-        return new Response(applied.join("\n"), {
-          status: response.status,
-          headers: response.headers,
-        });
-      },
-    };
-    vi.stubGlobal(
-      "HTMLRewriter",
-      class {
-        on = mockRewriter.on;
-        transform = mockRewriter.transform;
-      },
-    );
-
+  it("applies full document security headers on / without legacy role OGP rewrite", async () => {
     const env = {
       ASSETS: {
-        async fetch(req: Request) {
-          capturedRequests.push(req);
-          return new Response("<html><title>Default</title></html>", {
+        async fetch() {
+          return new Response("<html><title>たっちゃんBot</title></html>", {
             status: 200,
             headers: {
               "Content-Type": "text/html; charset=utf-8",
-              ETag: '"static-etag"',
-              "Last-Modified": "Mon, 29 Dec 2026 00:00:00 GMT",
             },
           });
         },
@@ -79,27 +33,14 @@ describe("Worker edge OGP & scheduled cleanup", () => {
       "same-origin",
     );
 
-    const roleRes = await app.request(
-      "/?role=running-coach",
-      {
-        headers: {
-          "If-None-Match": '"static-etag"',
-          "If-Modified-Since": "Mon, 29 Dec 2026 00:00:00 GMT",
-        },
-      },
-      env,
-    );
-    expect(roleRes.status).toBe(200);
-    expect(capturedRequests[1]?.headers.get("if-none-match")).toBeNull();
-    expect(capturedRequests[1]?.headers.get("if-modified-since")).toBeNull();
-    expect(roleRes.headers.get("etag")).toBeNull();
-    expect(roleRes.headers.get("last-modified")).toBeNull();
-    expect(roleRes.headers.get("content-security-policy")).toContain(
+    const legacyRoleRes = await app.request("/?role=running-coach", {}, env);
+    expect(legacyRoleRes.status).toBe(200);
+    expect(legacyRoleRes.headers.get("content-security-policy")).toContain(
       "script-src 'self'",
     );
-    const body = await roleRes.text();
-    expect(body).toContain("og-running-coach.png");
-    expect(body).toContain("陸上コーチのたっちゃん");
+    const body = await legacyRoleRes.text();
+    expect(body).not.toContain("og-running-coach.png");
+    expect(body).toContain("たっちゃんBot");
   });
 
   it("handleScheduled cleans expired usage counters via D1", async () => {

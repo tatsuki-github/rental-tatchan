@@ -183,7 +183,40 @@ export const CLIENT_TELEMETRY_EVENT_NAMES: ReadonlySet<string> = new Set([
   "intake_depth_changed",
   "tip_page_viewed",
   "tip_checkout_clicked",
+  "bot_starter_clicked",
+  "bot_chat_completed",
+  "bot_share_clicked",
+  "bot_direct_cta_clicked",
 ]);
+
+export type BotStarterTelemetryCategory =
+  | "all"
+  | "automation"
+  | "running"
+  | "study"
+  | "life";
+
+export type BotDirectCtaSource = "no_info" | "quota" | "action_bar";
+
+export const VALID_BOT_STARTER_CATEGORIES: readonly BotStarterTelemetryCategory[] =
+  ["all", "automation", "running", "study", "life"];
+
+export const VALID_BOT_MODES: readonly ("ai" | "rule_based")[] = [
+  "ai",
+  "rule_based",
+];
+
+export const VALID_BOT_CONFIDENCES: readonly ("high" | "medium" | "none")[] = [
+  "high",
+  "medium",
+  "none",
+];
+
+export const VALID_BOT_DIRECT_CTA_SOURCES: readonly BotDirectCtaSource[] = [
+  "no_info",
+  "quota",
+  "action_bar",
+];
 
 export const VALID_SHIFT_REJECT_REASONS: readonly string[] = [
   "forbidden_or_media_type",
@@ -321,6 +354,32 @@ export type ClientTelemetryEvent =
       readonly sessionId: string;
       readonly roleId: ShiftRoleId | null;
       readonly amountJpy: number;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event: "bot_starter_clicked";
+      readonly sessionId: string;
+      readonly category: BotStarterTelemetryCategory;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event: "bot_chat_completed";
+      readonly sessionId: string;
+      readonly mode: "ai" | "rule_based";
+      readonly confidence: "high" | "medium" | "none";
+      readonly quotaExceeded: boolean;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event: "bot_share_clicked";
+      readonly sessionId: string;
+      readonly hasExcerpt: boolean;
+    }
+  | {
+      readonly schemaVersion: 1;
+      readonly event: "bot_direct_cta_clicked";
+      readonly sessionId: string;
+      readonly source: BotDirectCtaSource;
     };
 
 export function isOpaqueSessionId(value: unknown): value is string {
@@ -657,6 +716,71 @@ export function validateClientTelemetryEvent(
         },
       };
     }
+
+    case "bot_starter_clicked":
+      if (!isOneOf(raw.category, VALID_BOT_STARTER_CATEGORIES)) {
+        return { ok: false, errors: ["Invalid bot_starter_clicked category."] };
+      }
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+          category: raw.category,
+        },
+      };
+
+    case "bot_chat_completed":
+      if (
+        !isOneOf(raw.mode, VALID_BOT_MODES) ||
+        !isOneOf(raw.confidence, VALID_BOT_CONFIDENCES) ||
+        typeof raw.quotaExceeded !== "boolean"
+      ) {
+        return { ok: false, errors: ["Invalid bot_chat_completed fields."] };
+      }
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+          mode: raw.mode,
+          confidence: raw.confidence,
+          quotaExceeded: raw.quotaExceeded,
+        },
+      };
+
+    case "bot_share_clicked":
+      if (typeof raw.hasExcerpt !== "boolean") {
+        return { ok: false, errors: ["Invalid bot_share_clicked fields."] };
+      }
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+          hasExcerpt: raw.hasExcerpt,
+        },
+      };
+
+    case "bot_direct_cta_clicked":
+      if (!isOneOf(raw.source, VALID_BOT_DIRECT_CTA_SOURCES)) {
+        return {
+          ok: false,
+          errors: ["Invalid bot_direct_cta_clicked source."],
+        };
+      }
+      return {
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          event,
+          sessionId,
+          source: raw.source,
+        },
+      };
 
     default:
       return { ok: false, errors: ["Unknown telemetry event."] };
