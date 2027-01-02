@@ -1,5 +1,7 @@
 export type AppRoute =
   | "/"
+  | "/direct"
+  | "/admin"
   | "/pricing"
   | "/pricing/success"
   | "/tip"
@@ -10,6 +12,8 @@ export type AppRoute =
 
 const ROUTE_TITLES: Readonly<Record<AppRoute, string>> = {
   "/": "たっちゃんBot — たっちゃん本人の公開情報から答えるBot",
+  "/direct": "本人に直接聞く（1回 ¥100） | たっちゃんBot",
+  "/admin": "管理画面 | たっちゃんBot",
   "/pricing": "料金プラン | たっちゃんBot",
   "/pricing/success": "お申し込み確認中 | たっちゃんBot",
   "/tip": "応援する（投げ銭） | たっちゃんBot",
@@ -21,6 +25,8 @@ const ROUTE_TITLES: Readonly<Record<AppRoute, string>> = {
 
 const KNOWN_ROUTES: ReadonlySet<string> = new Set<AppRoute>([
   "/",
+  "/direct",
+  "/admin",
   "/pricing",
   "/pricing/success",
   "/tip",
@@ -52,7 +58,12 @@ export function syncRouteMetadata(route: AppRoute): void {
   }
   document.title = getRouteDocumentTitle(route);
   const existing = document.querySelector('meta[name="robots"]');
-  if (route === "/pricing/success" || route === "/tip/success") {
+  if (
+    route === "/pricing/success" ||
+    route === "/tip/success" ||
+    route === "/direct" ||
+    route === "/admin"
+  ) {
     if (existing) {
       if (!injectedRobotsMeta && savedRobotsContent === null) {
         savedRobotsContent = existing.getAttribute("content");

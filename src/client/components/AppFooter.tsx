@@ -9,6 +9,7 @@ const FOOTER_LINKS: readonly {
   readonly route: AppRoute;
   readonly label: string;
 }[] = [
+  { route: "/direct", label: "本人に直接聞く" },
   { route: "/pricing", label: "料金プラン" },
   { route: "/tip", label: "応援する" },
   { route: "/tokutei", label: "特定商取引法に基づく表記" },

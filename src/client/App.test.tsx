@@ -31,6 +31,7 @@ describe("App — tatchan-bot", () => {
     ).toBeInTheDocument();
 
     const footer = screen.getByRole("navigation", { name: "フッターリンク" });
+    expect(footer).toHaveTextContent("本人に直接聞く");
     expect(footer).toHaveTextContent("料金プラン");
     expect(footer).toHaveTextContent("応援する");
     expect(footer).toHaveTextContent("特定商取引法に基づく表記");
@@ -126,6 +127,15 @@ describe("App — tatchan-bot", () => {
     await waitFor(() => {
       expect(screen.getByText("公開情報なし")).toBeInTheDocument();
     });
+
+    const escalateButton = screen.getByRole("button", {
+      name: "この質問をたっちゃん本人に直接聞く（1回 ¥100）",
+    });
+    expect(escalateButton).toBeInTheDocument();
+    fireEvent.click(escalateButton);
+    expect(await screen.findByLabelText("聞きたいこと")).toHaveValue(
+      "テスト質問",
+    );
   });
 
   it("navigates cleanly to /pricing, /tip, and /tokutei", async () => {

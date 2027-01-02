@@ -39,9 +39,19 @@ import {
 } from "./router.ts";
 import { createSessionId, sendTelemetryEvent } from "./telemetry.ts";
 
+const AdminTicketsView = lazy(() =>
+  import("./components/AdminTicketsView.tsx").then((m) => ({
+    default: m.AdminTicketsView,
+  })),
+);
 const CheckoutSuccessView = lazy(() =>
   import("./components/CheckoutSuccessView.tsx").then((m) => ({
     default: m.CheckoutSuccessView,
+  })),
+);
+const DirectChatView = lazy(() =>
+  import("./components/DirectChatView.tsx").then((m) => ({
+    default: m.DirectChatView,
   })),
 );
 const LegalPageView = lazy(() =>
@@ -114,6 +124,9 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
   const [isSending, setIsSending] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sharedId, setSharedId] = useState<string | null>(null);
+  const [directPrefillQuestion, setDirectPrefillQuestion] = useState<
+    string | null
+  >(null);
 
   const messageSeqRef = useRef(1);
   const messagesRef = useRef<readonly BotChatMessage[]>([]);
@@ -178,6 +191,9 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
   }, [currentRoute, messages.length, isSending]);
 
   const navigateTo = useCallback((route: AppRoute) => {
+    if (route !== "/direct") {
+      setDirectPrefillQuestion(null);
+    }
     setCurrentRoute(route);
     if (typeof window !== "undefined") {
       const currentUrl = `${window.location.pathname}${window.location.search}`;
@@ -190,6 +206,18 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
       }
     }
   }, []);
+
+  const clearDirectPrefill = useCallback(() => {
+    setDirectPrefillQuestion(null);
+  }, []);
+
+  const openDirectWithQuestion = useCallback(
+    (question: string) => {
+      setDirectPrefillQuestion(question);
+      navigateTo("/direct");
+    },
+    [navigateTo],
+  );
 
   const nextId = useCallback(() => {
     const id = `bot-${messageSeqRef.current}`;
@@ -500,6 +528,15 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
 
                     const { response } = msg;
                     const isLatest = idx === latestAssistantIndex;
+                    const precedingQuestion = (() => {
+                      for (let j = idx - 1; j >= 0; j -= 1) {
+                        const prev = messages[j];
+                        if (prev?.role === "user") {
+                          return prev.text;
+                        }
+                      }
+                      return "";
+                    })();
 
                     return (
                       <div key={msg.id} className="flex items-start gap-2.5">
@@ -583,7 +620,36 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                                   </>
                                 )}
                               </button>
+
+                              {response.confidence !== "none" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openDirectWithQuestion(precedingQuestion)
+                                  }
+                                  className="inline-flex min-h-8 items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+                                >
+                                  本人に直接聞く
+                                </button>
+                              )}
                             </div>
+
+                            {response.confidence === "none" && (
+                              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                                <p className="text-xs leading-relaxed text-emerald-950">
+                                  公開情報にはない内容なので、たっちゃん本人に直接聞けます。
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openDirectWithQuestion(precedingQuestion)
+                                  }
+                                  className="mt-2 inline-flex min-h-10 w-full items-center justify-center rounded-full bg-emerald-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:w-auto"
+                                >
+                                  この質問をたっちゃん本人に直接聞く（1回 ¥100）
+                                </button>
+                              </div>
+                            )}
 
                             {response.sources.length > 0 && (
                               <details className="rounded-xl border border-slate-200/80 bg-slate-50/80 text-xs">
@@ -692,7 +758,15 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
             </div>
           }
         >
-          {currentRoute === "/pricing" ? (
+          {currentRoute === "/direct" ? (
+            <DirectChatView
+              prefillQuestion={directPrefillQuestion}
+              onClearPrefill={clearDirectPrefill}
+              onNavigate={navigateTo}
+            />
+          ) : currentRoute === "/admin" ? (
+            <AdminTicketsView onNavigate={navigateTo} />
+          ) : currentRoute === "/pricing" ? (
             <PricingView
               subscription={subscription}
               onRefreshSubscription={refreshSubscription}
