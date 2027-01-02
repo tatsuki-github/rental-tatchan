@@ -14,9 +14,11 @@ import {
   isSubscriptionSummaryDto,
 } from "../shared/billing.ts";
 import {
+  BOT_STARTER_CATEGORIES,
   BOT_STARTER_QUESTIONS,
   type BotChatResponse,
   type BotConversationTurn,
+  type BotStarterCategoryId,
   MAX_BOT_HISTORY_MESSAGES,
   MAX_BOT_QUESTION_LENGTH,
   buildBotShareText,
@@ -127,6 +129,12 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
   const [directPrefillQuestion, setDirectPrefillQuestion] = useState<
     string | null
   >(null);
+  const [starterCategory, setStarterCategory] =
+    useState<BotStarterCategoryId>("all");
+  const [repliedTicketCount, setRepliedTicketCount] = useState(0);
+  const [expandedSourceIds, setExpandedSourceIds] = useState<
+    Readonly<Record<string, boolean>>
+  >({});
 
   const messageSeqRef = useRef(1);
   const messagesRef = useRef<readonly BotChatMessage[]>([]);
@@ -160,14 +168,42 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
     }
   }, []);
 
+  const refreshRepliedTicketCount = useCallback(async () => {
+    try {
+      const res = await fetch("/api/direct-tickets/mine", {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        return;
+      }
+      const raw = (await res.json().catch(() => null)) as {
+        readonly tickets?: readonly { readonly status?: string }[];
+      } | null;
+      if (!isMountedRef.current || !Array.isArray(raw?.tickets)) {
+        return;
+      }
+      const count = raw.tickets.filter((t) => t?.status === "replied").length;
+      setRepliedTicketCount(count);
+    } catch {
+      // Fail silently so unread badge check never disturbs chat.
+    }
+  }, []);
+
   useEffect(() => {
     isMountedRef.current = true;
     void refreshSubscription();
+    void refreshRepliedTicketCount();
     return () => {
       isMountedRef.current = false;
       abortRef.current?.abort();
     };
-  }, [refreshSubscription]);
+  }, [refreshSubscription, refreshRepliedTicketCount]);
+
+  useEffect(() => {
+    if (currentRoute === "/") {
+      void refreshRepliedTicketCount();
+    }
+  }, [currentRoute, refreshRepliedTicketCount]);
 
   useEffect(() => {
     syncRouteMetadata(currentRoute);
@@ -319,6 +355,7 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
     setIsSending(false);
     setCopiedId(null);
     setSharedId(null);
+    setExpandedSourceIds({});
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -442,17 +479,29 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
             </div>
           </button>
 
-          {currentRoute === "/" && messages.length > 0 && (
-            <button
-              type="button"
-              onClick={handleReset}
-              aria-label="会話をクリア"
-              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700"
-            >
-              <RotateCcwIcon className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden sm:inline">会話をクリア</span>
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {repliedTicketCount > 0 && currentRoute !== "/direct" && (
+              <button
+                type="button"
+                onClick={() => navigateTo("/direct")}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              >
+                <span>返信あり {repliedTicketCount}件</span>
+              </button>
+            )}
+
+            {currentRoute === "/" && messages.length > 0 && (
+              <button
+                type="button"
+                onClick={handleReset}
+                aria-label="会話をクリア"
+                className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700"
+              >
+                <RotateCcwIcon className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">会話をクリア</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -477,12 +526,41 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                     </div>
                   </div>
 
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     <p className="text-center text-xs font-semibold text-slate-500">
                       まずはここから聞いてみる
                     </p>
+                    <div
+                      role="tablist"
+                      aria-label="質問のジャンル"
+                      className="flex flex-wrap justify-center gap-1.5"
+                    >
+                      {BOT_STARTER_CATEGORIES.map((cat) => {
+                        const selected = starterCategory === cat.id;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={selected}
+                            onClick={() => setStarterCategory(cat.id)}
+                            className={`inline-flex min-h-9 items-center rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                              selected
+                                ? "border-emerald-700 bg-emerald-700 text-white"
+                                : "border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50"
+                            }`}
+                          >
+                            {cat.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                     <div className="flex flex-wrap justify-center gap-2">
-                      {BOT_STARTER_QUESTIONS.map((q) => (
+                      {(
+                        BOT_STARTER_CATEGORIES.find(
+                          (cat) => cat.id === starterCategory,
+                        )?.questions ?? BOT_STARTER_QUESTIONS
+                      ).map((q) => (
                         <button
                           key={q}
                           type="button"
@@ -548,18 +626,29 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                             </p>
 
                             {response.quotaExceeded && (
-                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-                                <span>
+                              <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
+                                <p>
                                   本日の AI
                                   回答上限に達したため、公開情報からの抜粋で返しました。
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => navigateTo("/pricing")}
-                                  className="min-h-8 shrink-0 rounded-full border border-amber-300 bg-white px-2.5 py-0.5 font-semibold text-amber-950 hover:bg-amber-100"
-                                >
-                                  料金プランを見る
-                                </button>
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => navigateTo("/pricing")}
+                                    className="min-h-8 shrink-0 rounded-full border border-amber-300 bg-white px-2.5 py-0.5 font-semibold text-amber-950 hover:bg-amber-100"
+                                  >
+                                    料金プランを見る（¥480）
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openDirectWithQuestion(precedingQuestion)
+                                    }
+                                    className="min-h-8 shrink-0 rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 font-semibold text-emerald-900 hover:bg-emerald-50"
+                                  >
+                                    本人に直接聞く（¥100）
+                                  </button>
+                                </div>
                               </div>
                             )}
 
@@ -577,6 +666,18 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                                     ? `根拠 ${response.sources.length}件・AI回答`
                                     : `根拠 ${response.sources.length}件・抜粋回答`}
                               </span>
+
+                              {response.aiUsage && !response.quotaExceeded && (
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600">
+                                  本日のAI回答：あと{" "}
+                                  {Math.max(
+                                    0,
+                                    response.aiUsage.limit -
+                                      response.aiUsage.used,
+                                  )}
+                                  回
+                                </span>
+                              )}
 
                               <button
                                 type="button"
@@ -658,7 +759,10 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                                   {response.sources.length}件）
                                 </summary>
                                 <ul className="divide-y divide-slate-200/70 border-t border-slate-200/70 px-3">
-                                  {response.sources.map((src) => (
+                                  {(expandedSourceIds[msg.id]
+                                    ? response.sources
+                                    : response.sources.slice(0, 5)
+                                  ).map((src) => (
                                     <li
                                       key={src.id}
                                       className="flex flex-col items-start gap-1.5 py-2.5 leading-relaxed text-slate-700"
@@ -672,6 +776,24 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                                     </li>
                                   ))}
                                 </ul>
+                                {response.sources.length > 5 &&
+                                  !expandedSourceIds[msg.id] && (
+                                    <div className="border-t border-slate-200/70 px-3 py-2">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedSourceIds((prev) => ({
+                                            ...prev,
+                                            [msg.id]: true,
+                                          }))
+                                        }
+                                        className="min-h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                                      >
+                                        残りの根拠 {response.sources.length - 5}
+                                        件を表示
+                                      </button>
+                                    </div>
+                                  )}
                               </details>
                             )}
                           </article>

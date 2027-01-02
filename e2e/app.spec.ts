@@ -20,6 +20,11 @@ test.describe("tatchan-bot E2E", () => {
     await expect(
       page.getByRole("heading", { name: "たっちゃんに聞いてみる" }),
     ).toBeVisible();
+    await page.getByRole("tab", { name: "暮らし・睡眠" }).click();
+    await expect(
+      page.getByRole("button", { name: "睡眠中央時刻はどう意識する？" }),
+    ).toBeVisible();
+    await page.getByRole("tab", { name: "すべて" }).click();
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
       "content",
       "https://tatchan.app/",

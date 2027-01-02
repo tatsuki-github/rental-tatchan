@@ -164,4 +164,66 @@ describe("App — tatchan-bot", () => {
       await screen.findByRole("heading", { name: "たっちゃんを少し応援する" }),
     ).toBeInTheDocument();
   });
+
+  it("shows replied badge, category tabs, remaining AI usage, and collapses >5 sources", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "/api/direct-tickets/mine") {
+        return new Response(
+          JSON.stringify({
+            tickets: [
+              { id: "t-1", status: "replied" },
+              { id: "t-2", status: "open" },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url === "/api/chat") {
+        return new Response(
+          JSON.stringify({
+            answer: "多忙な時期でもシンプルに回せます。",
+            confidence: "high",
+            mode: "ai",
+            aiUsage: { planTier: "free", used: 1, limit: 3 },
+            sources: Array.from({ length: 7 }, (_, i) => ({
+              id: `chk-rc-00${i + 1}`,
+              kind: "knowledge",
+              label: `根拠ラベル${i + 1}`,
+              content: `根拠本文${i + 1}`,
+            })),
+            followUpQuestions: [],
+            generatedAt: "2027-01-02T00:00:00.000Z",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    render(<App onTrackEvent={vi.fn()} />);
+    expect(
+      await screen.findByRole("button", { name: "返信あり 1件" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "ランニング" }));
+    const busyQuestion = screen.getByRole("button", {
+      name: "多忙な時期のシンプルな練習構成は？",
+    });
+    expect(busyQuestion).toBeInTheDocument();
+    fireEvent.click(busyQuestion);
+
+    expect(
+      await screen.findByText("本日のAI回答：あと 2回"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("根拠になったたっちゃんの情報（7件）"));
+    expect(screen.getByText("根拠本文5")).toBeInTheDocument();
+    expect(screen.queryByText("根拠本文6")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "残りの根拠 2件を表示" }),
+    );
+    expect(screen.getByText("根拠本文7")).toBeInTheDocument();
+  });
 });

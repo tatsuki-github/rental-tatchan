@@ -56,6 +56,64 @@ export const BOT_STARTER_QUESTIONS: readonly string[] = [
   "迷ったときや行き詰まったときどう決める？",
 ];
 
+export type BotStarterCategoryId =
+  | "all"
+  | "automation"
+  | "running"
+  | "study"
+  | "life";
+
+export const BOT_STARTER_CATEGORIES: readonly {
+  readonly id: BotStarterCategoryId;
+  readonly label: string;
+  readonly questions: readonly string[];
+}[] = [
+  {
+    id: "all",
+    label: "すべて",
+    questions: BOT_STARTER_QUESTIONS,
+  },
+  {
+    id: "automation",
+    label: "AI・仕組み化",
+    questions: [
+      "AIや仕組み化はどんな考え方で使っている？",
+      "ツールを増やさずラクにするコツを教えて",
+      "AIに実装を任せるときの品質の守り方は？",
+      "障害や不具合が起きたときどう対応する？",
+    ],
+  },
+  {
+    id: "running",
+    label: "ランニング",
+    questions: [
+      "ランニングや練習で意識していることは？",
+      "多忙な時期のシンプルな練習構成は？",
+      "痛みが消えた後の復帰はどう進める？",
+      "中強度走のペースや増やし方の目安は？",
+    ],
+  },
+  {
+    id: "study",
+    label: "学び",
+    questions: [
+      "指導のゴールや教え方で大事にしていることは？",
+      "本番前の不安はどう整理する？",
+      "やる気が出ないときや落ち込んだときはどう向き合う？",
+    ],
+  },
+  {
+    id: "life",
+    label: "暮らし・睡眠",
+    questions: [
+      "迷ったときや行き詰まったときどう決める？",
+      "睡眠中央時刻はどう意識する？",
+      "意見が対立したときの第3の案の探し方は？",
+      "生活防衛資金やお金の守りで大事にしていることは？",
+    ],
+  },
+];
+
 const DEFAULT_NO_INFO_FOLLOW_UPS: readonly string[] = [
   "AIや仕組み化はどんな考え方で使っている？",
   "ランニングや練習で意識していることは？",

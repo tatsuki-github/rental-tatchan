@@ -162,12 +162,14 @@ describe("tatchan-bot Worker & retrieval", () => {
                 results: [
                   {
                     id: "chk-wt-004",
+                    role_scopes: "whyly-tutor",
                     source_label: "間違いの受け止め方",
                     content: "間違いをそのままにせず、原因を意識して振り返る。",
                     updated_at: "2026-12-29",
                   },
                   {
                     id: "chk-lc-034",
+                    role_scopes: "life-counselor",
                     source_label:
                       "休日の寝不足返済でも「睡眠中央時刻」を大きくずらさない",
                     content:
@@ -191,13 +193,13 @@ describe("tatchan-bot Worker & retrieval", () => {
     expect(result.sources[0]?.id).toBe("chk-lc-034");
     expect(result.topScore).toBeGreaterThanOrEqual(8);
 
-    // Explicit follow-up pulls context from previous user turn.
+    // Explicit follow-up pulls context from previous user turn and ignores generic "具体".
     const followUp = await retrieveTatchanBotContext({
       question: "もう少し具体的に教えて",
       history: [{ role: "user", text: "睡眠中央時刻" }],
       db,
     });
-    expect(followUp.sources.some((s) => s.id === "chk-lc-034")).toBe(true);
+    expect(followUp.sources[0]?.id).toBe("chk-lc-034");
 
     // Unrelated short question does NOT bleed previous topic context.
     const unrelatedAfterRunning = await retrieveTatchanBotContext({

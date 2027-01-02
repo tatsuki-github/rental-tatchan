@@ -159,6 +159,7 @@ export function DirectChatView({
   const [returnedFromCheckout, setReturnedFromCheckout] = useState(false);
   const [lastTicketCode, setLastTicketCode] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedMemo, setCopiedMemo] = useState(false);
 
   const [myTickets, setMyTickets] = useState<readonly DirectTicketPublicDto[]>(
     [],
@@ -315,6 +316,28 @@ export function DirectChatView({
     }
   };
 
+  const handleCopyMemo = async () => {
+    if (
+      !lastTicketCode ||
+      typeof navigator?.clipboard?.writeText !== "function"
+    ) {
+      return;
+    }
+    const memoText = [
+      "たっちゃんBot（本人に直接聞く）",
+      `確認コード: ${lastTicketCode}`,
+      "確認URL: https://tatchan.app/direct",
+      "※ 作成から30日後に自動削除されます",
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(memoText);
+      setCopiedMemo(true);
+      window.setTimeout(() => setCopiedMemo(false), 2000);
+    } catch {
+      // Ignore clipboard failures safely.
+    }
+  };
+
   const handleLookupSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setLookupError(null);
@@ -386,29 +409,50 @@ export function DirectChatView({
               お支払い確認後、通常2営業日以内に下の「届いた返信を見る」に表示されます。
             </p>
             {lastTicketCode && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 py-2">
-                <span className="text-xs font-medium text-slate-600">
-                  確認コード:
-                </span>
-                <code className="font-mono text-sm font-bold tracking-wider text-slate-900">
-                  {lastTicketCode}
-                </code>
+              <div className="space-y-2 rounded-xl border border-emerald-200 bg-white px-3 py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-slate-600">
+                    確認コード:
+                  </span>
+                  <code className="font-mono text-sm font-bold tracking-wider text-slate-900">
+                    {lastTicketCode}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleCopyCode();
+                    }}
+                    className="ml-auto inline-flex min-h-8 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                  >
+                    {copiedCode ? (
+                      <>
+                        <CheckIcon className="h-3 w-3" />
+                        <span>コピー済み</span>
+                      </>
+                    ) : (
+                      <>
+                        <CopyIcon className="h-3 w-3" />
+                        <span>コピー</span>
+                      </>
+                    )}
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
-                    void handleCopyCode();
+                    void handleCopyMemo();
                   }}
-                  className="ml-auto inline-flex min-h-8 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                  className="inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 sm:w-auto"
                 >
-                  {copiedCode ? (
+                  {copiedMemo ? (
                     <>
-                      <CheckIcon className="h-3 w-3" />
-                      <span>コピー済み</span>
+                      <CheckIcon className="h-3.5 w-3.5 text-emerald-700" />
+                      <span>メモ用テキストをコピー済み</span>
                     </>
                   ) : (
                     <>
-                      <CopyIcon className="h-3 w-3" />
-                      <span>コピー</span>
+                      <CopyIcon className="h-3.5 w-3.5" />
+                      <span>コード＋確認URLをメモ用にコピー</span>
                     </>
                   )}
                 </button>
