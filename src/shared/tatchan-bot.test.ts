@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOT_STARTER_CATEGORIES,
+  BOT_STARTER_CURATED_ANSWERS,
   BOT_STARTER_QUESTIONS,
   MAX_BOT_HISTORY_MESSAGES,
   MAX_BOT_QUESTION_LENGTH,
@@ -59,12 +61,20 @@ describe("tatchan-bot shared domain", () => {
     ).toBe("none");
   });
 
-  it("serves curated answers for starter questions even in rule-based mode", () => {
-    for (const starter of BOT_STARTER_QUESTIONS) {
+  it("serves curated answers for ALL starter category questions even in rule-based mode", () => {
+    const allStarterQuestions = [
+      ...new Set(BOT_STARTER_CATEGORIES.flatMap((c) => c.questions)),
+    ];
+    for (const starter of allStarterQuestions) {
+      expect(starter in BOT_STARTER_CURATED_ANSWERS).toBe(true);
       const reply = buildRuleBasedBotAnswer(starter, []);
       expect(reply.confidence).toBe("high");
       expect(reply.followUpQuestions.length).toBeGreaterThan(0);
       expect(isBotAnswerPayload(reply)).toBe(true);
+      expect(reply.answer).not.toContain("Whyly");
+    }
+    for (const starter of BOT_STARTER_QUESTIONS) {
+      expect(starter in BOT_STARTER_CURATED_ANSWERS).toBe(true);
     }
     const normalized = buildRuleBasedBotAnswer(
       "AIや仕組み化はどんな考え方で使っている",
@@ -75,7 +85,7 @@ describe("tatchan-bot shared domain", () => {
 
   it("formats structured heading, deduplicates near-identical items, uses honest topScore confidence, and generates dynamic follow-ups", () => {
     const reply = buildRuleBasedBotAnswer(
-      "睡眠中央時刻はどう意識する？",
+      "休日の寝不足を戻すときのコツは？",
       [
         {
           id: "chk-lc-034",

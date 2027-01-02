@@ -55,7 +55,7 @@ test.describe("tatchan-bot E2E", () => {
     await page.getByText(/根拠になったたっちゃんの情報/).click();
     await expect(page.getByText(/考え方・判断軸/).first()).toBeVisible();
     const firstSourceContentWidth = await page
-      .locator("details ul li span")
+      .locator("details ul li > span")
       .nth(1)
       .evaluate((el) => el.getBoundingClientRect().width);
     expect(firstSourceContentWidth).toBeGreaterThanOrEqual(200);

@@ -259,4 +259,50 @@ describe("App — tatchan-bot", () => {
       window.sessionStorage.getItem("tatchan_bot_session_messages_v1"),
     ).toBeNull();
   });
+
+  it("highlights 実体験 sources with an episode badge and summary count", () => {
+    window.sessionStorage.setItem(
+      "tatchan_bot_session_messages_v1",
+      JSON.stringify([
+        { id: "u-2", role: "user", text: "猛暑日の判断は？" },
+        {
+          id: "a-2",
+          role: "assistant",
+          response: {
+            answer: "基準で引くようにしています。",
+            confidence: "high",
+            mode: "rule_based",
+            sources: [
+              {
+                id: "chk-rc-064",
+                kind: "knowledge",
+                label:
+                  "実体験：夏の猛暑日で崩れて気温・湿度基準で引くようにした話",
+                content: "猛暑日に崩れた経験から基準を決めた。",
+              },
+              {
+                id: "chk-rc-040",
+                kind: "knowledge",
+                label: "安全基準で引く",
+                content: "無理に続けない。",
+              },
+            ],
+            followUpQuestions: [],
+            generatedAt: "2027-01-02T00:00:00.000Z",
+          },
+        },
+      ]),
+    );
+
+    render(<App onTrackEvent={vi.fn()} />);
+    const summary = screen.getByText(
+      "根拠になったたっちゃんの情報（2件・実体験1件含む）",
+    );
+    expect(summary).toBeInTheDocument();
+    fireEvent.click(summary);
+    expect(screen.getByText("実体験")).toBeInTheDocument();
+    expect(
+      screen.getByText("夏の猛暑日で崩れて気温・湿度基準で引くようにした話"),
+    ).toBeInTheDocument();
+  });
 });

@@ -524,6 +524,18 @@ export async function runDeterministicBotEvals(options?: {
       }
     }
 
+    if (
+      evalCase.expectRank1SourceId !== undefined &&
+      retrieval.sources[0]?.id !== evalCase.expectRank1SourceId
+    ) {
+      reasons.push(
+        `expected rank #1 source ${evalCase.expectRank1SourceId}, got ${retrieval.sources[0]?.id ?? "none"} (${retrieval.sources
+          .slice(0, 3)
+          .map((s) => s.id)
+          .join(", ")})`,
+      );
+    }
+
     if (evalCase.expectNoSourceIdPrefix) {
       for (const prefix of evalCase.expectNoSourceIdPrefix) {
         const leaked = retrieval.sources

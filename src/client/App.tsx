@@ -212,7 +212,14 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
     saveStoredMessages(messages);
   }, [messages]);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const resetInputHeight = useCallback(() => {
+    if (inputRef.current) {
+      inputRef.current.style.height = "auto";
+    }
+  }, []);
   const sessionIdRef = useRef<string | null>(null);
   const isMountedRef = useRef(true);
 
@@ -365,6 +372,7 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
       };
       setMessages((prev) => [...prev, userMsg]);
       setInputValue("");
+      resetInputHeight();
       setIsSending(true);
 
       abortRef.current?.abort();
@@ -442,7 +450,7 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
         }
       }
     },
-    [getSessionId, isSending, nextId, onTrackEvent],
+    [getSessionId, isSending, nextId, onTrackEvent, resetInputHeight],
   );
 
   const handleReset = () => {
@@ -450,6 +458,7 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
     abortRef.current = null;
     setMessages([]);
     setInputValue("");
+    resetInputHeight();
     setIsSending(false);
     setCopiedId(null);
     setSharedId(null);
@@ -881,50 +890,83 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                               </div>
                             )}
 
-                            {response.sources.length > 0 && (
-                              <details className="rounded-xl border border-slate-200/80 bg-slate-50/80 text-xs">
-                                <summary className="min-h-9 cursor-pointer select-none px-3 py-2 font-semibold text-slate-700">
-                                  根拠になったたっちゃんの情報（
-                                  {response.sources.length}件）
-                                </summary>
-                                <ul className="divide-y divide-slate-200/70 border-t border-slate-200/70 px-3">
-                                  {(expandedSourceIds[msg.id]
-                                    ? response.sources
-                                    : response.sources.slice(0, 5)
-                                  ).map((src) => (
-                                    <li
-                                      key={src.id}
-                                      className="flex flex-col items-start gap-1.5 py-2.5 leading-relaxed text-slate-700"
-                                    >
-                                      <span className="max-w-full break-words rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold leading-snug text-slate-800">
-                                        {src.label}
-                                      </span>
-                                      <span className="w-full min-w-0 break-words text-xs leading-relaxed text-slate-700">
-                                        {src.content}
-                                      </span>
-                                    </li>
-                                  ))}
-                                </ul>
-                                {response.sources.length > 5 &&
-                                  !expandedSourceIds[msg.id] && (
-                                    <div className="border-t border-slate-200/70 px-3 py-2">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setExpandedSourceIds((prev) => ({
-                                            ...prev,
-                                            [msg.id]: true,
-                                          }))
-                                        }
-                                        className="min-h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                                      >
-                                        残りの根拠 {response.sources.length - 5}
-                                        件を表示
-                                      </button>
-                                    </div>
-                                  )}
-                              </details>
-                            )}
+                            {response.sources.length > 0 &&
+                              (() => {
+                                const episodeCount = response.sources.filter(
+                                  (src) => src.label.startsWith("実体験："),
+                                ).length;
+                                return (
+                                  <details className="rounded-xl border border-slate-200/80 bg-slate-50/80 text-xs">
+                                    <summary className="min-h-9 cursor-pointer select-none px-3 py-2 font-semibold text-slate-700">
+                                      根拠になったたっちゃんの情報（
+                                      {response.sources.length}件
+                                      {episodeCount > 0
+                                        ? `・実体験${episodeCount}件含む`
+                                        : ""}
+                                      ）
+                                    </summary>
+                                    <ul className="divide-y divide-slate-200/70 border-t border-slate-200/70 px-3">
+                                      {(expandedSourceIds[msg.id]
+                                        ? response.sources
+                                        : response.sources.slice(0, 5)
+                                      ).map((src) => {
+                                        const isEpisode =
+                                          src.label.startsWith("実体験：");
+                                        return (
+                                          <li
+                                            key={src.id}
+                                            className="flex flex-col items-start gap-1.5 py-2.5 leading-relaxed text-slate-700"
+                                          >
+                                            <span className="flex max-w-full flex-wrap items-center gap-1.5">
+                                              {isEpisode && (
+                                                <span className="inline-flex shrink-0 items-center rounded-full border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold leading-none text-emerald-900">
+                                                  実体験
+                                                </span>
+                                              )}
+                                              <span
+                                                className={`max-w-full break-words rounded-lg border px-2 py-0.5 text-[11px] font-semibold leading-snug ${
+                                                  isEpisode
+                                                    ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
+                                                    : "border-slate-300 bg-white text-slate-800"
+                                                }`}
+                                              >
+                                                {isEpisode
+                                                  ? src.label.replace(
+                                                      /^実体験：/,
+                                                      "",
+                                                    )
+                                                  : src.label}
+                                              </span>
+                                            </span>
+                                            <span className="w-full min-w-0 break-words text-xs leading-relaxed text-slate-700">
+                                              {src.content}
+                                            </span>
+                                          </li>
+                                        );
+                                      })}
+                                    </ul>
+                                    {response.sources.length > 5 &&
+                                      !expandedSourceIds[msg.id] && (
+                                        <div className="border-t border-slate-200/70 px-3 py-2">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setExpandedSourceIds((prev) => ({
+                                                ...prev,
+                                                [msg.id]: true,
+                                              }))
+                                            }
+                                            className="min-h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                                          >
+                                            残りの根拠{" "}
+                                            {response.sources.length - 5}
+                                            件を表示
+                                          </button>
+                                        </div>
+                                      )}
+                                  </details>
+                                );
+                              })()}
                           </article>
 
                           {isLatest &&
@@ -977,12 +1019,18 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                   たっちゃんへの質問
                 </label>
                 <textarea
+                  ref={inputRef}
                   id="bot-question-input"
                   rows={1}
                   maxLength={MAX_BOT_QUESTION_LENGTH}
                   value={inputValue}
                   disabled={isSending}
-                  onChange={(event) => setInputValue(event.target.value)}
+                  onChange={(event) => {
+                    setInputValue(event.target.value);
+                    const el = event.currentTarget;
+                    el.style.height = "auto";
+                    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+                  }}
                   onKeyDown={handleKeyDown}
                   placeholder="たっちゃんに質問を入力..."
                   className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-slate-300 bg-slate-50/70 px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20 disabled:opacity-60"

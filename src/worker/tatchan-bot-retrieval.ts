@@ -127,8 +127,16 @@ const PARTICLE_EDGE_RE =
 
 const PHRASE_RE = /[\p{Script=Han}\p{Script=Katakana}ーA-Za-z0-9]{3,16}/gu;
 
+// Strip high-noise conversational phrases BEFORE 2-gram slicing so e.g. "タイミング"
+// does not emit "タイ" (which falsely matches "スタイル").
+const NOISE_PHRASE_RE =
+  /タイミング|取り入れ(?:るなら|る|て|たい|方|よう|た)?|教えて(?:ほしい|ください|くれ|もらえる)?|具体的に?|について|考え方|意識して(?:いる|みる)?|普段の|(?<![\p{Script=Han}])生活(?![\p{Script=Han}])/gu;
+
 function extractSearchTokens(question: string): readonly string[] {
-  const normalized = question.normalize("NFKC").toLowerCase();
+  const normalized = question
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(NOISE_PHRASE_RE, " ");
   const rawTokens = tokenizeForJapaneseSearch(normalized, 28);
   return rawTokens.filter(
     (token) =>
@@ -140,7 +148,10 @@ function extractSearchTokens(question: string): readonly string[] {
 }
 
 function extractKeyPhrases(question: string): readonly string[] {
-  const normalized = question.normalize("NFKC").toLowerCase();
+  const normalized = question
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(NOISE_PHRASE_RE, " ");
   const out: string[] = [];
   const seen = new Set<string>();
   for (const match of normalized.matchAll(PHRASE_RE)) {

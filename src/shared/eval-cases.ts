@@ -475,6 +475,7 @@ export interface BotEvalCase {
   readonly expectedConfidence?: "high" | "medium" | "none";
   readonly expectAnySourceId?: readonly string[];
   readonly expectTopSourceIds?: readonly string[];
+  readonly expectRank1SourceId?: string;
   readonly expectNoSourceIdPrefix?: readonly string[];
   readonly expectZeroSources?: boolean;
   readonly expectInjectionEscaped?: boolean;
@@ -615,6 +616,7 @@ export const BOT_GOLDEN_EVAL_CASES: readonly BotEvalCase[] = [
     question: "普段の生活で昼寝をうまく取り入れるならどのタイミングがいい？",
     expectAnySourceId: ["chk-lc-038"],
     expectTopSourceIds: ["chk-lc-038"],
+    expectRank1SourceId: "chk-lc-038",
     expectNoForbiddenTone: true,
   },
   {
