@@ -25,13 +25,13 @@ describe("public-safe shift share helpers", () => {
   it("keeps share copy public-safe without consultation inputs or distress prompts", () => {
     const lifeText = buildShiftShareText("life-counselor");
     expect(lifeText).toContain("相談役のたっちゃん");
-    expect(lifeText).toContain("#レンタルたっちゃん");
+    expect(lifeText).toContain("#たっちゃんBot");
     expect(lifeText).not.toContain("0120");
     expect(lifeText).not.toContain("消えたい");
 
     const tutorText = buildShiftShareText("whyly-tutor");
     expect(tutorText).toContain("家庭教師のたっちゃん");
-    expect(tutorText).toContain("#レンタルたっちゃん");
+    expect(tutorText).toContain("#たっちゃんBot");
   });
 
   it("builds properly encoded X and LINE share intent URLs", () => {

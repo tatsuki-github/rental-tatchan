@@ -29,6 +29,10 @@ test.describe("tatchan-bot E2E", () => {
       "content",
       "https://tatchan.app/",
     );
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      "https://tatchan.app/og-tatchan-bot.png",
+    );
     const scrollW = await page.evaluate(
       () => document.documentElement.scrollWidth,
     );

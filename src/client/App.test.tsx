@@ -10,6 +10,7 @@ import { App } from "./App.tsx";
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
 });
@@ -225,5 +226,37 @@ describe("App — tatchan-bot", () => {
       screen.getByRole("button", { name: "残りの根拠 2件を表示" }),
     );
     expect(screen.getByText("根拠本文7")).toBeInTheDocument();
+  });
+
+  it("restores chat messages from sessionStorage and clears them on reset", () => {
+    window.sessionStorage.setItem(
+      "tatchan_bot_session_messages_v1",
+      JSON.stringify([
+        { id: "u-1", role: "user", text: "リロード前の質問" },
+        {
+          id: "a-1",
+          role: "assistant",
+          response: {
+            answer: "リロード後も残っている回答です。",
+            confidence: "high",
+            mode: "rule_based",
+            sources: [],
+            followUpQuestions: [],
+            generatedAt: "2027-01-02T00:00:00.000Z",
+          },
+        },
+      ]),
+    );
+
+    render(<App onTrackEvent={vi.fn()} />);
+    expect(screen.getByText("リロード前の質問")).toBeInTheDocument();
+    expect(
+      screen.getByText("リロード後も残っている回答です。"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "会話をクリア" }));
+    expect(
+      window.sessionStorage.getItem("tatchan_bot_session_messages_v1"),
+    ).toBeNull();
   });
 });

@@ -49,7 +49,7 @@ export function buildCategoryShareText(
   const body =
     meta?.shareText ??
     "作る前のモヤモヤを4問で「使える設計メモ」に整理しました。";
-  return `${body} #レンタルたっちゃん`;
+  return `${body} #たっちゃんBot`;
 }
 
 /**
@@ -82,8 +82,8 @@ export function buildShiftShareText(
   const role = findShiftRoleById(SHIFT_ROLES, roleId);
   const fallback = role
     ? `「${role.title}」で壁打ちしました。タップ中心で試せます。`
-    : "「レンタルたっちゃん」で壁打ちしました。タップ中心で試せます。";
-  return `${Object.hasOwn(ROLE_SHARE_PITCH, roleId) ? ROLE_SHARE_PITCH[roleId] : fallback} #レンタルたっちゃん`;
+    : "「たっちゃんBot」で壁打ちしました。タップ中心で試せます。";
+  return `${Object.hasOwn(ROLE_SHARE_PITCH, roleId) ? ROLE_SHARE_PITCH[roleId] : fallback} #たっちゃんBot`;
 }
 
 export function buildXShareUrl(

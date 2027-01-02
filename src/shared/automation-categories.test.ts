@@ -44,7 +44,7 @@ describe("automation 4-category focus", () => {
     const ogp = getCategoryOgpMeta("workflow", "https://rental.tatchan.app");
     expect(ogp.title).toContain("ラクする手順を調べる");
     expect(ogp.url).toBe("https://rental.tatchan.app/?category=workflow");
-    expect(buildCategoryShareText("idea")).toContain("#レンタルたっちゃん");
+    expect(buildCategoryShareText("idea")).toContain("#たっちゃんBot");
   });
 
   it("completes a 4-question quick flow straight from a category card", () => {

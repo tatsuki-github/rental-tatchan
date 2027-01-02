@@ -112,6 +112,69 @@ function buildRecentHistory(
   return turns.slice(-MAX_BOT_HISTORY_MESSAGES);
 }
 
+const BOT_SESSION_MESSAGES_KEY = "tatchan_bot_session_messages_v1";
+const MAX_STORED_BOT_MESSAGES = 40;
+
+function loadStoredMessages(): readonly BotChatMessage[] {
+  if (typeof window === "undefined") {
+    return [];
+  }
+  try {
+    const raw = window.sessionStorage.getItem(BOT_SESSION_MESSAGES_KEY);
+    if (!raw) {
+      return [];
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const restored: BotChatMessage[] = [];
+    for (const item of parsed.slice(-MAX_STORED_BOT_MESSAGES)) {
+      if (!item || typeof item !== "object") {
+        continue;
+      }
+      const obj = item as Record<string, unknown>;
+      if (typeof obj.id !== "string" || obj.id.length === 0) {
+        continue;
+      }
+      if (
+        (obj.role === "user" || obj.role === "error") &&
+        typeof obj.text === "string" &&
+        obj.text.length > 0
+      ) {
+        restored.push({ id: obj.id, role: obj.role, text: obj.text });
+      } else if (obj.role === "assistant" && isBotChatResponse(obj.response)) {
+        restored.push({
+          id: obj.id,
+          role: "assistant",
+          response: obj.response,
+        });
+      }
+    }
+    return restored;
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredMessages(messages: readonly BotChatMessage[]): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    if (messages.length === 0) {
+      window.sessionStorage.removeItem(BOT_SESSION_MESSAGES_KEY);
+      return;
+    }
+    window.sessionStorage.setItem(
+      BOT_SESSION_MESSAGES_KEY,
+      JSON.stringify(messages.slice(-MAX_STORED_BOT_MESSAGES)),
+    );
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
+
 export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() =>
     typeof window !== "undefined"
@@ -121,7 +184,9 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
   const [subscription, setSubscription] = useState<SubscriptionSummaryDto>(
     DEFAULT_SUBSCRIPTION_SUMMARY,
   );
-  const [messages, setMessages] = useState<readonly BotChatMessage[]>([]);
+  const [messages, setMessages] = useState<readonly BotChatMessage[]>(() =>
+    loadStoredMessages(),
+  );
   const [inputValue, setInputValue] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -136,9 +201,13 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
     Readonly<Record<string, boolean>>
   >({});
 
-  const messageSeqRef = useRef(1);
+  const messageSeqRef = useRef(1000);
   const messagesRef = useRef<readonly BotChatMessage[]>([]);
   messagesRef.current = messages;
+
+  useEffect(() => {
+    saveStoredMessages(messages);
+  }, [messages]);
   const endRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const sessionIdRef = useRef<string | null>(null);
@@ -256,7 +325,7 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
   );
 
   const nextId = useCallback(() => {
-    const id = `bot-${messageSeqRef.current}`;
+    const id = `bot-${Date.now()}-${messageSeqRef.current}`;
     messageSeqRef.current += 1;
     return id;
   }, []);

@@ -41,7 +41,7 @@ describe("knowledge corpus tokenization & Hybrid RAG provider", () => {
     expect(scoreA).toBeCloseTo(1 / 61, 8);
   });
 
-  it("keeps 0002-0016 FTS5 migrations synced with KNOWLEDGE_CORPUS_SEED and indexes every key Japanese term", () => {
+  it("keeps 0002-0017 FTS5 migrations synced with KNOWLEDGE_CORPUS_SEED and indexes every key Japanese term", () => {
     const migrationSql = [
       readFileSync("migrations/0002_knowledge_chunks_fts.sql", "utf8"),
       readFileSync("migrations/0003_knowledge_chunks_v2.sql", "utf8"),
@@ -55,6 +55,7 @@ describe("knowledge corpus tokenization & Hybrid RAG provider", () => {
       readFileSync("migrations/0011_knowledge_chunks_v10.sql", "utf8"),
       readFileSync("migrations/0012_remove_whyly_label.sql", "utf8"),
       readFileSync("migrations/0016_knowledge_chunks_v11.sql", "utf8"),
+      readFileSync("migrations/0017_knowledge_chunks_v12_episodes.sql", "utf8"),
     ].join("\n");
     expect(migrationSql).toContain("idx_stripe_webhook_events_processed");
     for (const entry of KNOWLEDGE_CORPUS_SEED) {
@@ -114,6 +115,9 @@ describe("knowledge corpus tokenization & Hybrid RAG provider", () => {
       { roleId: "running-coach", term: "中強度走" },
       { roleId: "whyly-tutor", term: "セルフトーク" },
       { roleId: "life-counselor", term: "睡眠中央時刻" },
+      { roleId: "running-coach", term: "時計を外す" },
+      { roleId: "automation-engineer", term: "ヒヤリハット" },
+      { roleId: "life-counselor", term: "考えすぎ" },
     ];
     for (const q of coreQueries) {
       const queryTokens = tokenizeForJapaneseSearch(q.term);
