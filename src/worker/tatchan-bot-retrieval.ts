@@ -17,7 +17,10 @@ import {
   OWNER_MEMORY_CONTEXT_VERSION,
   OWNER_MEMORY_SEED,
 } from "../shared/owner-memory.ts";
-import type { BotSourceItem } from "../shared/tatchan-bot.ts";
+import type {
+  BotConversationTurn,
+  BotSourceItem,
+} from "../shared/tatchan-bot.ts";
 import type { D1DatabaseLike } from "./billing-repository.ts";
 
 interface ChunkRow {
@@ -29,9 +32,15 @@ interface ChunkRow {
 
 const DEFAULT_MAX_MEMORIES = 6;
 const DEFAULT_MAX_CHUNKS = 4;
+const FTS_CANDIDATE_LIMIT = 20;
+const MIN_MEMORY_SCORE = 3;
+const MIN_CHUNK_SCORE = 2;
 
 const OVERVIEW_QUERY_RE =
   /どんな人|プロフィール|自己紹介|価値観|大事にして|スタンス|得意|苦手|モットー|理念|ポリシー/;
+
+const FOLLOW_UP_HINT_RE =
+  /^(?:もう少し|もっと|具体的|例えば|たとえば|例外|他に|ほかにも|なぜ|どうして|それで|その場合|具体的に|コツは|違いは|理由は|どうやって|どうやる|それ)/;
 
 const GENERIC_QUERY_STOPWORDS = new Set([
   "たっ",
@@ -58,7 +67,14 @@ const GENERIC_QUERY_STOPWORDS = new Set([
   "いて",
   "感じ",
   "考え",
-  "方",
+  "考え方",
+  "意識",
+  "方法",
+  "コツ",
+  "大事",
+  "使い",
+  "使う",
+  "質問",
   "こと",
   "もの",
   "ある",
@@ -72,6 +88,8 @@ const GENERIC_QUERY_STOPWORDS = new Set([
   "です",
   "か？",
   "かな",
+  "する",
+  "して",
 ]);
 
 function isPublicActiveOwnerMemory(entry: MemoryEntry, today: string): boolean {
@@ -98,9 +116,11 @@ function isPublicActiveOwnerMemory(entry: MemoryEntry, today: string): boolean {
 const PARTICLE_EDGE_RE =
   /^[のはがをにでともへや]|^[ぁ-ん][ぁ-ん]$|[のはがをにでともへや]$/;
 
+const PHRASE_RE = /[\p{Script=Han}\p{Script=Katakana}ーA-Za-z0-9]{3,16}/gu;
+
 function extractSearchTokens(question: string): readonly string[] {
   const normalized = question.normalize("NFKC").toLowerCase();
-  const rawTokens = tokenizeForJapaneseSearch(normalized, 24);
+  const rawTokens = tokenizeForJapaneseSearch(normalized, 28);
   return rawTokens.filter(
     (token) =>
       token.length >= 2 &&
@@ -110,7 +130,30 @@ function extractSearchTokens(question: string): readonly string[] {
   );
 }
 
-// Also map common Japanese concepts to English memory tags used in owner-memory.ts.
+function extractKeyPhrases(question: string): readonly string[] {
+  const normalized = question.normalize("NFKC").toLowerCase();
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const match of normalized.matchAll(PHRASE_RE)) {
+    const phrase = match[0];
+    if (
+      phrase.length < 3 ||
+      phrase === "たっちゃん" ||
+      GENERIC_QUERY_STOPWORDS.has(phrase) ||
+      seen.has(phrase)
+    ) {
+      continue;
+    }
+    seen.add(phrase);
+    out.push(phrase);
+    if (out.length >= 8) {
+      break;
+    }
+  }
+  return out;
+}
+
+// Map common Japanese concepts to English memory tags used in owner-memory.ts.
 const CONCEPT_TAG_HINTS: readonly {
   readonly pattern: RegExp;
   readonly tags: readonly string[];
@@ -121,7 +164,7 @@ const CONCEPT_TAG_HINTS: readonly {
   },
   {
     pattern:
-      /仕組み|自動|効率|ツール|スプレッド|excel|シート|アプリ|サイト|web|ノーコード|開発/,
+      /仕組み|自動|効率|ツール|スプレッド|excel|シート|アプリ|サイト|web|ノーコード|開発|テスト|移行|障害|設計|rag|api/,
     tags: [
       "automation",
       "mvp",
@@ -133,15 +176,17 @@ const CONCEPT_TAG_HINTS: readonly {
   },
   {
     pattern:
-      /ラン|走|陸上|ジョグ|マラソン|10km|練習|メニュー|garmin|トラック|ケガ|疲労/,
+      /ラン|走|陸上|ジョグ|マラソン|10km|練習|メニュー|garmin|トラック|ケガ|故障|疲労|痛み|駅伝|中強度|暑熱|貧血/,
     tags: ["running", "track", "pace", "injury", "garmin", "training"],
   },
   {
-    pattern: /勉強|学習|家庭教師|教え|中学|数学|理科|英語|暗記|なぜ/,
+    pattern:
+      /勉強|学習|家庭教師|教え|中学|数学|理科|英語|暗記|なぜ|テスト|指導/,
     tags: ["tutor", "learning", "education", "study"],
   },
   {
-    pattern: /迷|決|選択|相談|疲|休|仕事|人間関係|価値観|軸|大事/,
+    pattern:
+      /迷|決|選択|相談|疲|休|仕事|人間関係|価値観|軸|大事|睡眠|寝|昼寝|カフェイン|有休|お金|貯蓄|生活費|転職/,
     tags: ["values", "decision", "mindset", "career", "counseling", "rest"],
   },
 ];
@@ -159,9 +204,34 @@ function collectHintTags(question: string): ReadonlySet<string> {
   return hints;
 }
 
+function getPreviousUserTurn(
+  question: string,
+  primaryTokenCount: number,
+  history?: readonly BotConversationTurn[],
+): string | null {
+  if (!history || history.length === 0) {
+    return null;
+  }
+  const trimmed = question.trim();
+  const isExplicitFollowUp =
+    FOLLOW_UP_HINT_RE.test(trimmed) || primaryTokenCount === 0;
+  if (!isExplicitFollowUp) {
+    return null;
+  }
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const turn = history[i];
+    if (turn?.role === "user" && turn.text.trim() !== trimmed) {
+      return turn.text.trim();
+    }
+  }
+  return null;
+}
+
 function scoreOwnerMemory(
   entry: MemoryEntry,
   tokens: readonly string[],
+  phrases: readonly string[],
+  contextTokens: readonly string[],
   hintTags: ReadonlySet<string>,
   isOverview: boolean,
 ): number {
@@ -175,7 +245,13 @@ function scoreOwnerMemory(
 
   for (const hint of hintTags) {
     if (tagsLower.includes(hint)) {
-      score += 3;
+      score += 2.5;
+    }
+  }
+
+  for (const phrase of phrases) {
+    if (contentLower.includes(phrase)) {
+      score += 5;
     }
   }
 
@@ -187,8 +263,68 @@ function scoreOwnerMemory(
     }
   }
 
+  for (const ctxToken of contextTokens) {
+    if (contentLower.includes(ctxToken)) {
+      score += 0.8;
+    }
+  }
+
   if (score > 0 && entry.priority === 1) {
     score += 0.5;
+  }
+  return score;
+}
+
+interface ScoredChunk {
+  readonly chunk: KnowledgeChunk;
+  readonly score: number;
+}
+
+function scoreKnowledgeChunk(
+  sourceLabel: string,
+  content: string,
+  tokens: readonly string[],
+  phrases: readonly string[],
+  contextTokens: readonly string[],
+): number {
+  const labelLower = sourceLabel.normalize("NFKC").toLowerCase();
+  const contentLower = content.normalize("NFKC").toLowerCase();
+  let score = 0;
+  let primaryTokenHits = 0;
+
+  for (const phrase of phrases) {
+    if (labelLower.includes(phrase)) {
+      score += 10;
+      primaryTokenHits += 2;
+    } else if (contentLower.includes(phrase)) {
+      score += 6;
+      primaryTokenHits += 1;
+    }
+  }
+
+  for (const token of tokens) {
+    if (labelLower.includes(token)) {
+      score += 3;
+      primaryTokenHits += 1;
+    } else if (contentLower.includes(token)) {
+      score += 1.5;
+      primaryTokenHits += 1;
+    }
+  }
+
+  let ctxHits = 0;
+  for (const ctxToken of contextTokens) {
+    if (labelLower.includes(ctxToken)) {
+      score += 1.5;
+      ctxHits += 1;
+    } else if (contentLower.includes(ctxToken)) {
+      score += 0.75;
+      ctxHits += 1;
+    }
+  }
+
+  if (primaryTokenHits === 0 && ctxHits === 0) {
+    return 0;
   }
   return score;
 }
@@ -196,12 +332,17 @@ function scoreOwnerMemory(
 async function queryD1ChunksAcrossAllScopes(
   db: D1DatabaseLike | undefined,
   semanticTokens: readonly string[],
+  phrases: readonly string[],
+  contextTokens: readonly string[],
   limit: number,
-): Promise<readonly KnowledgeChunk[]> {
-  if (!db || semanticTokens.length === 0) {
+): Promise<readonly ScoredChunk[]> {
+  const mergedTokens = Array.from(
+    new Set([...semanticTokens, ...contextTokens]),
+  );
+  if (!db || mergedTokens.length === 0) {
     return [];
   }
-  const ftsQuery = buildSafeFtsMatchQuery(semanticTokens.join(" "));
+  const ftsQuery = buildSafeFtsMatchQuery(mergedTokens.join(" "));
   if (!ftsQuery) {
     return [];
   }
@@ -215,13 +356,13 @@ async function queryD1ChunksAcrossAllScopes(
          ORDER BY bm25(knowledge_chunks_fts) ASC, c.id ASC
          LIMIT ?2`,
       )
-      .bind(ftsQuery, Math.max(1, Math.min(8, limit)));
+      .bind(ftsQuery, Math.max(FTS_CANDIDATE_LIMIT, limit * 5));
     if (typeof stmt.all !== "function") {
       return [];
     }
     const res = await stmt.all<ChunkRow>();
     const rows = Array.isArray(res?.results) ? res.results : [];
-    const chunks: KnowledgeChunk[] = [];
+    const scored: ScoredChunk[] = [];
     for (const row of rows) {
       if (
         typeof row.id !== "string" ||
@@ -241,20 +382,30 @@ async function queryD1ChunksAcrossAllScopes(
       ) {
         continue;
       }
-      const hay = `${sourceLabel} ${content}`.normalize("NFKC").toLowerCase();
-      const hits = semanticTokens.filter((token) => hay.includes(token)).length;
-      if (hits === 0) {
+      const score = scoreKnowledgeChunk(
+        sourceLabel,
+        content,
+        semanticTokens,
+        phrases,
+        contextTokens,
+      );
+      if (score < MIN_CHUNK_SCORE) {
         continue;
       }
-      chunks.push({
-        id: row.id,
-        sourceLabel: sourceLabel.slice(0, MAX_CHUNK_SOURCE_LABEL_LENGTH),
-        content: content.slice(0, MAX_CHUNK_CONTENT_LENGTH),
-        score: hits,
-        updatedAt: row.updated_at,
+      scored.push({
+        score,
+        chunk: {
+          id: row.id,
+          sourceLabel: sourceLabel.slice(0, MAX_CHUNK_SOURCE_LABEL_LENGTH),
+          content: content.slice(0, MAX_CHUNK_CONTENT_LENGTH),
+          score,
+          updatedAt: row.updated_at,
+        },
       });
     }
-    return chunks;
+    return scored
+      .sort((a, b) => b.score - a.score || a.chunk.id.localeCompare(b.chunk.id))
+      .slice(0, Math.max(1, Math.min(8, limit)));
   } catch {
     // Graceful degradation when FTS5 table is unavailable in local/test DB.
     return [];
@@ -264,6 +415,7 @@ async function queryD1ChunksAcrossAllScopes(
 export interface BotRetrievalResult {
   readonly sources: readonly BotSourceItem[];
   readonly contextBundle: KnowledgeContextBundle;
+  readonly topScore: number;
 }
 
 const MEMORY_KIND_LABELS: Readonly<Record<MemoryEntry["kind"], string>> = {
@@ -275,8 +427,14 @@ const MEMORY_KIND_LABELS: Readonly<Record<MemoryEntry["kind"], string>> = {
   episode: "エピソード",
 };
 
+interface ScoredSourceItem {
+  readonly score: number;
+  readonly item: BotSourceItem;
+}
+
 export async function retrieveTatchanBotContext(params: {
   readonly question: string;
+  readonly history?: readonly BotConversationTurn[];
   readonly db?: D1DatabaseLike;
   readonly maxMemories?: number;
   readonly maxChunks?: number;
@@ -290,68 +448,95 @@ export async function retrieveTatchanBotContext(params: {
   const question = params.question.trim();
   const isOverview = OVERVIEW_QUERY_RE.test(question);
   const tokens = extractSearchTokens(question);
-  const hintTags = collectHintTags(question);
+  const phrases = extractKeyPhrases(question);
+  const prevUserText = getPreviousUserTurn(
+    question,
+    tokens.length,
+    params.history,
+  );
+  const contextTokens = prevUserText
+    ? extractSearchTokens(prevUserText).filter((t) => !tokens.includes(t))
+    : [];
+  const hintTags = collectHintTags(
+    prevUserText ? `${question} ${prevUserText}` : question,
+  );
 
-  const scoredMemories = OWNER_MEMORY_SEED.filter((entry) =>
+  const scoredMemoryItems = OWNER_MEMORY_SEED.filter((entry) =>
     isPublicActiveOwnerMemory(entry, today),
   )
     .map((entry) => ({
       entry,
-      score: scoreOwnerMemory(entry, tokens, hintTags, isOverview),
+      score: scoreOwnerMemory(
+        entry,
+        tokens,
+        phrases,
+        contextTokens,
+        hintTags,
+        isOverview,
+      ),
     }))
-    .filter((item) => item.score >= 3)
+    .filter((item) => item.score >= MIN_MEMORY_SCORE)
     .sort(
       (a, b) =>
         b.score - a.score ||
         a.entry.priority - b.entry.priority ||
         a.entry.id.localeCompare(b.entry.id),
     )
-    .slice(0, maxMemories)
-    .map((item) => item.entry);
+    .slice(0, maxMemories);
 
-  const retrievedChunks = await queryD1ChunksAcrossAllScopes(
+  const scoredChunkItems = await queryD1ChunksAcrossAllScopes(
     params.db,
     tokens,
+    phrases,
+    contextTokens,
     maxChunks,
   );
 
-  const sources: BotSourceItem[] = [
-    ...scoredMemories.map(
-      (entry): BotSourceItem => ({
+  // Merge owner memories and knowledge chunks on the SAME score axis so high-relevance
+  // D1 chunks (e.g. specific judgment principles) aren't buried behind generic memories.
+  const combined: ScoredSourceItem[] = [
+    ...scoredMemoryItems.map(({ entry, score }) => ({
+      score,
+      item: {
         id: entry.id,
-        kind:
-          entry.kind === "experience"
-            ? "experience"
-            : entry.kind === "constraint"
-              ? "constraint"
-              : "principle",
+        kind: (entry.kind === "experience"
+          ? "experience"
+          : entry.kind === "constraint"
+            ? "constraint"
+            : "principle") as BotSourceItem["kind"],
         label: MEMORY_KIND_LABELS[entry.kind],
         content: entry.content,
-      }),
-    ),
-    ...retrievedChunks.map(
-      (chunk): BotSourceItem => ({
+      },
+    })),
+    ...scoredChunkItems.map(({ chunk, score }) => ({
+      score,
+      item: {
         id: chunk.id,
-        kind: "knowledge",
+        kind: "knowledge" as const,
         label: chunk.sourceLabel,
         content: chunk.content,
-      }),
-    ),
-  ];
+      },
+    })),
+  ].sort((a, b) => b.score - a.score || a.item.id.localeCompare(b.item.id));
+
+  const ownerMemories = scoredMemoryItems.map((m) => m.entry);
+  const retrievedChunks = scoredChunkItems.map((c) => c.chunk);
+  const sources = combined.map((c) => c.item);
+  const topScore = combined[0]?.score ?? 0;
 
   const contextBundle: KnowledgeContextBundle = {
-    contextVersion: `${OWNER_MEMORY_CONTEXT_VERSION}+bot-fts5`,
+    contextVersion: `${OWNER_MEMORY_CONTEXT_VERSION}+bot-fts5-v2`,
     strategy: retrievedChunks.length > 0 ? "hybrid_rag" : "static_memory",
     retrievalLatencyMs: Math.max(0, Date.now() - startedAt),
-    ownerMemories: scoredMemories,
+    ownerMemories,
     userMemories: [],
     retrievedChunks,
     droppedForBudgetCount: 0,
     diagnostics: {
-      memoryIds: scoredMemories.map((m) => m.id),
+      memoryIds: ownerMemories.map((m) => m.id),
       chunkIds: retrievedChunks.map((c) => c.id),
     },
   };
 
-  return { sources, contextBundle };
+  return { sources, contextBundle, topScore };
 }

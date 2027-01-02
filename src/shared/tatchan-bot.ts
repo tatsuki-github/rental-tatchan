@@ -62,6 +62,61 @@ const DEFAULT_NO_INFO_FOLLOW_UPS: readonly string[] = [
   "たっちゃんってどんな人で、何を大事にしている？",
 ];
 
+export const BOT_STARTER_CURATED_ANSWERS: Readonly<
+  Record<string, BotAnswerPayload>
+> = {
+  "たっちゃんってどんな人で、何を大事にしている？": {
+    answer:
+      "熊本を拠点に、走り・教え・仕組みをつくることを続けているたっちゃんです。\n大事にしているのは大きく3つで、\n\n・人が向き合うこと自体に価値がある領域（教育・スポーツ・地域）を大切にする\n・AIや仕組み化は「人が本来のことに集中するための余白をつくる道具」として使う\n・正論を押し付けるより、選択肢を差し出して一緒に考える距離感を守る\n\n完璧な計画より、小さく試して現場の感覚で整えるスタイルです。",
+    confidence: "high",
+    followUpQuestions: [
+      "AIや仕組み化はどんな考え方で使っている？",
+      "ランニングや練習で意識していることは？",
+      "迷ったときや行き詰まったときどう決める？",
+    ],
+  },
+  "AIや仕組み化はどんな考え方で使っている？": {
+    answer:
+      "正直なところ、AIや仕組み化は「人の仕事を置き換える」ためじゃなく、人が本来のことに集中する余白をつくる道具として使ってます。\n\n・ツール選びから入らず、まず手作業の流れを3〜5行に分解する\n・固定費ゼロ〜最小のシンプルな構成から作って、実運用で不要な項目を削る\n・気持ちや判断が乗る連絡・相談は無理に自動化せず余白として残す\n\n全部を一気に変えるより、一番困っている1〜2人から試して広げるのが無理なく定着します。",
+    confidence: "high",
+    followUpQuestions: [
+      "ツールを増やさずラクにするコツを教えて",
+      "AIに実装を任せるときの品質の守り方は？",
+      "迷ったときや行き詰まったときどう決める？",
+    ],
+  },
+  ツールを増やさずラクにするコツを教えて: {
+    answer:
+      "まず新しいツールを入れる前に「今ある手作業を削れないか」から見るのが一番ラクです。\n\n・画面やシートは1か所に集め、同じ情報の転記や二重管理をなくす\n・最初から完璧に作り込まず、60〜70点で動かして使われない項目を削る\n・仕組みを使う人が迷わないよう、白黒でも読めるシンプルさを保つ\n\n「やらないこと」を1つ決めるだけでも、ツールを増やさずかなり軽くなります。",
+    confidence: "high",
+    followUpQuestions: [
+      "AIや仕組み化はどんな考え方で使っている？",
+      "忙しくなると定着しない仕組みの広げ方は？",
+      "たっちゃんってどんな人で、何を大事にしている？",
+    ],
+  },
+  "ランニングや練習で意識していることは？": {
+    answer:
+      "1回の追い込みより「翌週も翌月も繰り返せる強度・頻度・継続」を一番大事にしています。\n\n・練習の大半（約9割）はレースペースより遅くてよく、有酸素の土台づくりを重視\n・予定が飛んでも翌日に取り返そうとせず、元の計画に戻るか強度を1段落とす\n・痛みや違和感が出たら「まだ走れるか」より「明日も悪化せず走れるか」で止める\n\n調子の良い日ほど一気に伸ばさず、脚や腱の回復の遅さを基準に組むと長く伸び続けます。",
+    confidence: "high",
+    followUpQuestions: [
+      "中強度走のペースや増やし方の目安は？",
+      "痛みが引いたあとの復帰はどう進める？",
+      "多忙な時期のシンプルな練習構成は？",
+    ],
+  },
+  "迷ったときや行き詰まったときどう決める？": {
+    answer:
+      "全部を今日決めようとせず、「小さく試して戻せる案」から選ぶようにしています。\n\n・最悪うまくいかなくてもリカバリーしやすい範囲か（可逆性・撤退ライン）を先に見る\n・余力が足りないときは「やらないこと」を先に1つ決めて残りの大事な1つに絞る\n・AかBかの二択で詰まったら、双方の目的を並べて第3の選択肢を探す\n\n世間体や惰性で選んでいないかを一度立ち止まって見るだけでも、視界がかなり開けます。",
+    confidence: "high",
+    followUpQuestions: [
+      "意見が対立したときの第3の案の探し方は？",
+      "睡眠や回復はどう優先順位をつけている？",
+      "たっちゃんってどんな人で、何を大事にしている？",
+    ],
+  },
+};
+
 const VALID_CONFIDENCES: readonly BotConfidence[] = ["high", "medium", "none"];
 const VALID_ROLES: readonly ("user" | "assistant")[] = ["user", "assistant"];
 
@@ -166,20 +221,184 @@ export function buildNoInfoBotAnswer(question: string): BotAnswerPayload {
   };
 }
 
+function normalizeMatchKey(text: string): string {
+  return text
+    .normalize("NFKC")
+    .trim()
+    .replace(/[？?。！!\s]+$/g, "");
+}
+
+function buildContentBigrams(text: string): ReadonlySet<string> {
+  const clean = text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s、。・「」『』（）()!?！？:：,.\-]/g, "");
+  const set = new Set<string>();
+  const chars = Array.from(clean);
+  for (let i = 0; i < chars.length - 1; i += 1) {
+    set.add(`${chars[i]}${chars[i + 1]}`);
+  }
+  return set;
+}
+
+function isNearDuplicateContent(
+  a: ReadonlySet<string>,
+  b: ReadonlySet<string>,
+): boolean {
+  if (a.size === 0 || b.size === 0) {
+    return false;
+  }
+  let overlap = 0;
+  for (const token of a) {
+    if (b.has(token)) {
+      overlap += 1;
+    }
+  }
+  const union = a.size + b.size - overlap;
+  return union > 0 && overlap / union >= 0.55;
+}
+
+function deduplicateSourcesForAnswer(
+  sources: readonly BotSourceItem[],
+  maxItems: number,
+): readonly BotSourceItem[] {
+  const picked: BotSourceItem[] = [];
+  const pickedBigrams: ReadonlySet<string>[] = [];
+  for (const item of sources) {
+    const grams = buildContentBigrams(item.content);
+    if (pickedBigrams.some((prev) => isNearDuplicateContent(prev, grams))) {
+      continue;
+    }
+    picked.push(item);
+    pickedBigrams.push(grams);
+    if (picked.length >= maxItems) {
+      break;
+    }
+  }
+  return picked;
+}
+
+const GENERIC_SOURCE_LABELS = new Set([
+  "考え方・判断軸",
+  "実体験",
+  "基本情報",
+  "好み・スタイル",
+  "大切にしている線引き",
+  "エピソード",
+]);
+
+function buildDynamicFollowUps(
+  picked: readonly BotSourceItem[],
+  question: string,
+): readonly string[] {
+  const suggestions: string[] = [];
+  const seen = new Set<string>();
+  const normalizedQ = normalizeMatchKey(question);
+
+  const pushUnique = (text: string) => {
+    const clean = text.trim();
+    if (!clean || clean.length > 60 || seen.has(clean)) {
+      return;
+    }
+    if (normalizeMatchKey(clean) === normalizedQ) {
+      return;
+    }
+    seen.add(clean);
+    suggestions.push(clean);
+  };
+
+  const followUpOrder =
+    picked.length > 1 && picked[0] ? [...picked.slice(1), picked[0]] : picked;
+  for (const item of followUpOrder) {
+    if (!GENERIC_SOURCE_LABELS.has(item.label) && item.label.length <= 28) {
+      const quoted = item.label.includes("「")
+        ? `『${item.label}』`
+        : `「${item.label}」`;
+      pushUnique(`${quoted}の具体例やコツも教えて`);
+    }
+    if (suggestions.length >= 2) {
+      break;
+    }
+  }
+
+  for (const fallback of DEFAULT_NO_INFO_FOLLOW_UPS) {
+    if (suggestions.length >= MAX_BOT_FOLLOW_UPS) {
+      break;
+    }
+    pushUnique(fallback);
+  }
+  return suggestions.slice(0, MAX_BOT_FOLLOW_UPS);
+}
+
+export interface BuildRuleBasedOptions {
+  readonly topScore?: number;
+}
+
 export function buildRuleBasedBotAnswer(
   question: string,
   sources: readonly BotSourceItem[],
+  options?: BuildRuleBasedOptions,
 ): BotAnswerPayload {
+  const normalizedQ = normalizeMatchKey(question);
+  for (const [starter, curated] of Object.entries(
+    BOT_STARTER_CURATED_ANSWERS,
+  )) {
+    if (normalizeMatchKey(starter) === normalizedQ) {
+      return curated;
+    }
+  }
+
   if (sources.length === 0) {
     return buildNoInfoBotAnswer(question);
   }
 
-  const top = sources.slice(0, 3);
-  const bullets = top.map((item) => `・${item.content}`).join("\n");
+  const topScore = options?.topScore;
+  if (typeof topScore === "number" && topScore < 2) {
+    return buildNoInfoBotAnswer(question);
+  }
+
+  const top = deduplicateSourcesForAnswer(sources, 3);
+  if (top.length === 0) {
+    return buildNoInfoBotAnswer(question);
+  }
+
+  const [primary, ...rest] = top;
+  const lines: string[] = [];
+  if (primary) {
+    lines.push("いちばん近い公開情報からまとめます。");
+    lines.push("");
+    lines.push(`■ ${primary.label}`);
+    lines.push(primary.content);
+  }
+  if (rest.length > 0) {
+    lines.push("");
+    lines.push("関連するポイント：");
+    for (const item of rest) {
+      if (GENERIC_SOURCE_LABELS.has(item.label)) {
+        lines.push(`・${item.content}`);
+      } else {
+        lines.push(`・${item.label}：${item.content}`);
+      }
+    }
+  }
+  lines.push("");
+  lines.push(
+    "※ 抜粋で返しているため、もっと具体的な話が聞きたいときは下の質問チップや「本人に直接聞く」も使えます。",
+  );
+
+  const confidence: BotConfidence =
+    typeof topScore === "number"
+      ? topScore >= 8
+        ? "high"
+        : "medium"
+      : top.length >= 2
+        ? "high"
+        : "medium";
+
   return {
-    answer: `公開しているたっちゃんの情報から近いところをピックアップしました。\n\n${bullets}\n\nもう少し別の角度で知りたければ、下の質問も押してみてください。`,
-    confidence: top.length >= 2 ? "high" : "medium",
-    followUpQuestions: DEFAULT_NO_INFO_FOLLOW_UPS,
+    answer: lines.join("\n"),
+    confidence,
+    followUpQuestions: buildDynamicFollowUps(top, question),
   };
 }
 

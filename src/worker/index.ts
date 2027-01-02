@@ -1416,6 +1416,7 @@ app.post("/api/chat", async (c) => {
   const generatedAt = new Date().toISOString();
   const retrieval = await retrieveTatchanBotContext({
     question,
+    history,
     db: c.env?.DB,
   });
 
@@ -1537,12 +1538,14 @@ app.post("/api/chat", async (c) => {
     }
   }
 
-  const fallback = buildRuleBasedBotAnswer(question, retrieval.sources);
+  const fallback = buildRuleBasedBotAnswer(question, retrieval.sources, {
+    topScore: retrieval.topScore,
+  });
   return c.json(
     {
       ...fallback,
       mode: "rule_based" as const,
-      sources: retrieval.sources,
+      sources: fallback.confidence === "none" ? [] : retrieval.sources,
       ...(quotaExceeded ? { quotaExceeded: true } : {}),
       ...(aiUsage ? { aiUsage } : {}),
       generatedAt,

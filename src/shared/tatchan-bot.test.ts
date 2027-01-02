@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOT_STARTER_QUESTIONS,
   MAX_BOT_HISTORY_MESSAGES,
   MAX_BOT_QUESTION_LENGTH,
   buildBotShareText,
@@ -35,32 +36,80 @@ describe("tatchan-bot shared domain", () => {
     );
   });
 
-  it("returns honest unknown answer when zero sources match", () => {
+  it("returns honest unknown answer when zero sources match or topScore is too low", () => {
     const none = buildNoInfoBotAnswer("好きな映画は？");
     expect(none.confidence).toBe("none");
     expect(none.answer).toContain("見当たらない");
     expect(buildRuleBasedBotAnswer("好きな映画は？", []).confidence).toBe(
       "none",
     );
+    expect(
+      buildRuleBasedBotAnswer(
+        "関係ない質問",
+        [
+          {
+            id: "chk-x",
+            kind: "knowledge",
+            label: "別トピック",
+            content: "偶然かすった内容。",
+          },
+        ],
+        { topScore: 1.5 },
+      ).confidence,
+    ).toBe("none");
   });
 
-  it("builds excerpt fallback answer and public-safe share URL", () => {
-    const reply = buildRuleBasedBotAnswer("AI", [
-      {
-        id: "mem-core-002",
-        kind: "principle",
-        label: "考え方・判断軸",
-        content: "AIは余白をつくる道具として使う。",
-      },
-      {
-        id: "mem-core-003",
-        kind: "principle",
-        label: "考え方・判断軸",
-        content: "小さく作って試す。",
-      },
-    ]);
-    expect(reply.confidence).toBe("high");
-    expect(reply.answer).toContain("余白をつくる道具");
+  it("serves curated answers for starter questions even in rule-based mode", () => {
+    for (const starter of BOT_STARTER_QUESTIONS) {
+      const reply = buildRuleBasedBotAnswer(starter, []);
+      expect(reply.confidence).toBe("high");
+      expect(reply.followUpQuestions.length).toBeGreaterThan(0);
+      expect(isBotAnswerPayload(reply)).toBe(true);
+    }
+    const normalized = buildRuleBasedBotAnswer(
+      "AIや仕組み化はどんな考え方で使っている",
+      [],
+    );
+    expect(normalized.answer).toContain("余白をつくる道具");
+  });
+
+  it("formats structured heading, deduplicates near-identical items, uses honest topScore confidence, and generates dynamic follow-ups", () => {
+    const reply = buildRuleBasedBotAnswer(
+      "睡眠中央時刻はどう意識する？",
+      [
+        {
+          id: "chk-lc-034",
+          kind: "knowledge",
+          label: "休日の寝不足返済でも「睡眠中央時刻」を大きくずらさない",
+          content:
+            "週末に昼まで寝て体内時計を崩すより、少し早寝・少し遅起きでリズムを保って戻す。",
+        },
+        {
+          id: "chk-lc-dup",
+          kind: "knowledge",
+          label: "重複候補",
+          content:
+            "週末に昼まで寝て体内時計を崩すより、少し早寝・少し遅起きでリズムを保って戻す。",
+        },
+        {
+          id: "chk-lc-033",
+          kind: "knowledge",
+          label: "睡眠は質より量が先",
+          content: "まずは必要な睡眠時間を確保する。",
+        },
+      ],
+      { topScore: 5.5 },
+    );
+
+    expect(reply.confidence).toBe("medium");
+    expect(reply.answer).toContain(
+      "■ 休日の寝不足返済でも「睡眠中央時刻」を大きくずらさない",
+    );
+    expect(reply.answer).toContain("・睡眠は質より量が先：");
+    expect(reply.answer).not.toContain("重複候補");
+    expect(reply.followUpQuestions[0]).toBe(
+      "「睡眠は質より量が先」の具体例やコツも教えて",
+    );
     expect(isBotAnswerPayload(reply)).toBe(true);
 
     expect(buildBotShareUrl("https://tatchan.app/some/path?q=secret")).toBe(

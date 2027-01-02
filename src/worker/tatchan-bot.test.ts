@@ -142,4 +142,71 @@ describe("tatchan-bot Worker & retrieval", () => {
     expect(body.answer).toContain("余白をつくる道具");
     fetchSpy.mockRestore();
   });
+
+  it("reranks D1 FTS5 chunks by phrase/label match ahead of generic terms and owner memories", async () => {
+    const db = {
+      prepare(sql: string) {
+        const stmt = {
+          bind() {
+            return stmt;
+          },
+          async first() {
+            return null;
+          },
+          async run() {
+            return { meta: { changes: 0 } };
+          },
+          async all<T>() {
+            if (sql.includes("knowledge_chunks_fts")) {
+              return {
+                results: [
+                  {
+                    id: "chk-wt-004",
+                    source_label: "間違いの受け止め方",
+                    content: "間違いをそのままにせず、原因を意識して振り返る。",
+                    updated_at: "2026-12-29",
+                  },
+                  {
+                    id: "chk-lc-034",
+                    source_label:
+                      "休日の寝不足返済でも「睡眠中央時刻」を大きくずらさない",
+                    content:
+                      "週末に昼まで寝て体内時計を崩すより、少し早寝・少し遅起きでリズムを保って戻す。",
+                    updated_at: "2027-01-02",
+                  },
+                ] as unknown as readonly T[],
+              };
+            }
+            return { results: [] as readonly T[] };
+          },
+        };
+        return stmt;
+      },
+    };
+
+    const result = await retrieveTatchanBotContext({
+      question: "睡眠中央時刻はどう意識する？",
+      db,
+    });
+    expect(result.sources[0]?.id).toBe("chk-lc-034");
+    expect(result.topScore).toBeGreaterThanOrEqual(8);
+
+    // Explicit follow-up pulls context from previous user turn.
+    const followUp = await retrieveTatchanBotContext({
+      question: "もう少し具体的に教えて",
+      history: [{ role: "user", text: "睡眠中央時刻" }],
+      db,
+    });
+    expect(followUp.sources.some((s) => s.id === "chk-lc-034")).toBe(true);
+
+    // Unrelated short question does NOT bleed previous topic context.
+    const unrelatedAfterRunning = await retrieveTatchanBotContext({
+      question: "今日の火星の気温は？",
+      history: [
+        { role: "user", text: "ランニングの練習で大事にしていることは？" },
+      ],
+      db,
+    });
+    expect(unrelatedAfterRunning.sources).toHaveLength(0);
+  });
 });
