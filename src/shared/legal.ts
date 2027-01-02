@@ -7,7 +7,7 @@ export const LEGAL_META = {
   contactEmail: "contact@tatchan.app",
   supportHours: "平日 10:00〜18:00（メール窓口のみ・通常 2 営業日以内に返信）",
   establishedDate: "2026年12月29日",
-  statementDescriptor: "RENTAL TATCHAN",
+  statementDescriptor: "TATCHAN BOT",
 } as const;
 
 export interface LegalKeyValueItem {

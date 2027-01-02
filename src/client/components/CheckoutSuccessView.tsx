@@ -79,7 +79,7 @@ export function CheckoutSuccessView({
             <CheckIcon className="h-6 w-6 shrink-0" />
             <h2 className="heading-tight text-lg font-bold text-slate-900">
               {status === "active"
-                ? "レンタルたっちゃん Plus が有効になりました"
+                ? "たっちゃんBot Plus が有効になりました"
                 : "お申し込みを受け付けました"}
             </h2>
           </div>

@@ -115,8 +115,8 @@ export function buildOpsAlertEmailContent(alert: OpsAlertPayload): {
       : null;
   const subject = sanitizeHeaderValue(
     safeAmount
-      ? `【レンタルたっちゃん運用通知】${copy.label} (${safeAmount})`
-      : `【レンタルたっちゃん運用通知】${copy.label} (${safeStatus})`,
+      ? `【たっちゃんBot運用通知】${copy.label} (${safeAmount})`
+      : `【たっちゃんBot運用通知】${copy.label} (${safeStatus})`,
   );
 
   const text = [

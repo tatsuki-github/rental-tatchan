@@ -44,7 +44,7 @@ export const FREE_PLAN: PlanDefinition = {
 export const PLUS_PASS_PRICE_JPY = 480;
 export const PLUS_PASS_DAYS = 30;
 export const PLUS_PASS_PRODUCT_NAME =
-  "レンタルたっちゃん Plus 30日パス（買い切り・自動更新なし）";
+  "たっちゃんBot Plus 30日パス（買い切り・自動更新なし）";
 
 export const PASS_CHECKOUT_TOS_MESSAGE =
   "私は[利用規約](https://tatchan.app/terms)・[特定商取引法に基づく表記](https://tatchan.app/tokutei)・[プライバシーポリシー](https://tatchan.app/privacy)（買い切り30日パス・自動更新なし・返金不可）に同意します。";
