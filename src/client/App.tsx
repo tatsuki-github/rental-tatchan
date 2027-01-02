@@ -657,16 +657,16 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
                                   根拠になったたっちゃんの情報（
                                   {response.sources.length}件）
                                 </summary>
-                                <ul className="space-y-2 border-t border-slate-200/70 px-3 py-2.5">
+                                <ul className="divide-y divide-slate-200/70 border-t border-slate-200/70 px-3">
                                   {response.sources.map((src) => (
                                     <li
                                       key={src.id}
-                                      className="flex items-start gap-2 leading-relaxed text-slate-700"
+                                      className="flex flex-col items-start gap-1.5 py-2.5 leading-relaxed text-slate-700"
                                     >
-                                      <span className="mt-0.5 shrink-0 whitespace-nowrap rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                      <span className="max-w-full break-words rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold leading-snug text-slate-800">
                                         {src.label}
                                       </span>
-                                      <span className="min-w-0 break-words">
+                                      <span className="w-full min-w-0 break-words text-xs leading-relaxed text-slate-700">
                                         {src.content}
                                       </span>
                                     </li>
