@@ -209,4 +209,61 @@ describe("tatchan-bot Worker & retrieval", () => {
     });
     expect(unrelatedAfterRunning.sources).toHaveLength(0);
   });
+
+  it("joins FTS5 by chunk id (not rowid) and prefers running-coach over automation-engineer on running questions", async () => {
+    let capturedSql = "";
+    const db = {
+      prepare(sql: string) {
+        capturedSql = sql;
+        const stmt = {
+          bind() {
+            return stmt;
+          },
+          async first() {
+            return null;
+          },
+          async run() {
+            return { meta: { changes: 0 } };
+          },
+          async all<T>() {
+            if (sql.includes("knowledge_chunks_fts")) {
+              return {
+                results: [
+                  {
+                    id: "chk-ae-002",
+                    role_scopes: "automation-engineer",
+                    source_label: "最小構成・低固定費",
+                    content:
+                      "固定費ゼロ〜最小と、現場の人が引き継げるシンプルさを優先する。",
+                    updated_at: "2026-12-29",
+                  },
+                  {
+                    id: "chk-rc-039",
+                    role_scopes: "running-coach",
+                    source_label:
+                      "多忙期は「45/15＋ゆるジョグ」の超シンプル構成で回す",
+                    content:
+                      "時間がない時期でも、45秒疾走/15秒休息とゆるジョグの2軸に絞れば走力は十分保てる。",
+                    updated_at: "2027-01-02",
+                  },
+                ] as unknown as readonly T[],
+              };
+            }
+            return { results: [] as readonly T[] };
+          },
+        };
+        return stmt;
+      },
+    };
+
+    const result = await retrieveTatchanBotContext({
+      question: "多忙な時期のシンプルな練習構成は？",
+      db,
+    });
+    expect(capturedSql).toContain("c.id = f.id");
+    expect(capturedSql).not.toContain("c.rowid = f.rowid");
+    expect(result.sources[0]?.id).toBe("chk-rc-039");
+    expect(result.sources.some((s) => s.id === "chk-ae-002")).toBe(false);
+    expect(result.sources.some((s) => s.id === "mem-ae-003")).toBe(false);
+  });
 });

@@ -17,6 +17,7 @@ import {
   OWNER_MEMORY_CONTEXT_VERSION,
   OWNER_MEMORY_SEED,
 } from "../shared/owner-memory.ts";
+import type { ShiftRoleId } from "../shared/shifts.ts";
 import type {
   BotConversationTurn,
   BotSourceItem,
@@ -25,6 +26,7 @@ import type { D1DatabaseLike } from "./billing-repository.ts";
 
 interface ChunkRow {
   readonly id: string;
+  readonly role_scopes?: string;
   readonly source_label: string;
   readonly content: string;
   readonly updated_at: string;
@@ -153,18 +155,21 @@ function extractKeyPhrases(question: string): readonly string[] {
   return out;
 }
 
-// Map common Japanese concepts to English memory tags used in owner-memory.ts.
+// Map common Japanese concepts to English memory tags and role scopes.
 const CONCEPT_TAG_HINTS: readonly {
   readonly pattern: RegExp;
+  readonly role: ShiftRoleId;
   readonly tags: readonly string[];
 }[] = [
   {
     pattern: /ai|人工知能|gemini|gpt|llm|プロンプト|生成/,
+    role: "automation-engineer",
     tags: ["ai", "prompt", "llm"],
   },
   {
     pattern:
       /仕組み|自動|効率|ツール|スプレッド|excel|シート|アプリ|サイト|web|ノーコード|開発|テスト|移行|障害|設計|rag|api/,
+    role: "automation-engineer",
     tags: [
       "automation",
       "mvp",
@@ -177,31 +182,63 @@ const CONCEPT_TAG_HINTS: readonly {
   {
     pattern:
       /ラン|走|陸上|ジョグ|マラソン|10km|練習|メニュー|garmin|トラック|ケガ|故障|疲労|痛み|駅伝|中強度|暑熱|貧血/,
+    role: "running-coach",
     tags: ["running", "track", "pace", "injury", "garmin", "training"],
   },
   {
     pattern:
       /勉強|学習|家庭教師|教え|中学|数学|理科|英語|暗記|なぜ|テスト|指導/,
+    role: "whyly-tutor",
     tags: ["tutor", "learning", "education", "study"],
   },
   {
     pattern:
       /迷|決|選択|相談|疲|休|仕事|人間関係|価値観|軸|大事|睡眠|寝|昼寝|カフェイン|有休|お金|貯蓄|生活費|転職/,
+    role: "life-counselor",
     tags: ["values", "decision", "mindset", "career", "counseling", "rest"],
   },
 ];
 
-function collectHintTags(question: string): ReadonlySet<string> {
+function collectConceptHints(question: string): {
+  readonly tags: ReadonlySet<string>;
+  readonly roles: ReadonlySet<ShiftRoleId>;
+} {
   const lower = question.toLowerCase();
-  const hints = new Set<string>();
+  const tags = new Set<string>();
+  const roles = new Set<ShiftRoleId>();
   for (const item of CONCEPT_TAG_HINTS) {
     if (item.pattern.test(lower)) {
+      roles.add(item.role);
       for (const tag of item.tags) {
-        hints.add(tag);
+        tags.add(tag);
       }
     }
   }
-  return hints;
+  return { tags, roles };
+}
+
+function isRoleAllowed(
+  scopes: readonly string[] | "all",
+  hintRoles: ReadonlySet<ShiftRoleId>,
+): boolean {
+  if (hintRoles.size === 0 || scopes === "all" || scopes.length === 0) {
+    return true;
+  }
+  if (scopes.some((s) => hintRoles.has(s as ShiftRoleId))) {
+    return true;
+  }
+  // Keep multi-scope (core) items; exclude single-scope items from an unrelated domain.
+  return scopes.length > 1;
+}
+
+function getRoleBoost(
+  scopes: readonly string[] | "all",
+  hintRoles: ReadonlySet<ShiftRoleId>,
+): number {
+  if (hintRoles.size === 0 || scopes === "all" || scopes.length === 0) {
+    return 0;
+  }
+  return scopes.some((s) => hintRoles.has(s as ShiftRoleId)) ? 4 : 0;
 }
 
 function getPreviousUserTurn(
@@ -233,6 +270,7 @@ function scoreOwnerMemory(
   phrases: readonly string[],
   contextTokens: readonly string[],
   hintTags: ReadonlySet<string>,
+  hintRoles: ReadonlySet<ShiftRoleId>,
   isOverview: boolean,
 ): number {
   let score = 0;
@@ -271,6 +309,12 @@ function scoreOwnerMemory(
 
   if (score > 0 && entry.priority === 1) {
     score += 0.5;
+  }
+  if (score > 0) {
+    if (!isRoleAllowed(entry.roleScopes, hintRoles)) {
+      return 0;
+    }
+    score += getRoleBoost(entry.roleScopes, hintRoles);
   }
   return score;
 }
@@ -334,6 +378,7 @@ async function queryD1ChunksAcrossAllScopes(
   semanticTokens: readonly string[],
   phrases: readonly string[],
   contextTokens: readonly string[],
+  hintRoles: ReadonlySet<ShiftRoleId>,
   limit: number,
 ): Promise<readonly ScoredChunk[]> {
   const mergedTokens = Array.from(
@@ -349,10 +394,10 @@ async function queryD1ChunksAcrossAllScopes(
   try {
     const stmt = db
       .prepare(
-        `SELECT c.id, c.source_label, c.content, c.updated_at
+        `SELECT c.id, c.role_scopes, c.source_label, c.content, c.updated_at
          FROM knowledge_chunks_fts f
-         JOIN knowledge_chunks c ON c.rowid = f.rowid
-         WHERE knowledge_chunks_fts MATCH ?1
+         JOIN knowledge_chunks c ON c.id = f.id
+         WHERE knowledge_chunks_fts MATCH ?1 AND c.status = 'active'
          ORDER BY bm25(knowledge_chunks_fts) ASC, c.id ASC
          LIMIT ?2`,
       )
@@ -382,13 +427,27 @@ async function queryD1ChunksAcrossAllScopes(
       ) {
         continue;
       }
-      const score = scoreKnowledgeChunk(
+      const baseScore = scoreKnowledgeChunk(
         sourceLabel,
         content,
         semanticTokens,
         phrases,
         contextTokens,
       );
+      if (baseScore < MIN_CHUNK_SCORE) {
+        continue;
+      }
+      const rowScopes =
+        typeof row.role_scopes === "string"
+          ? row.role_scopes
+              .split(",")
+              .map((s: string) => s.trim())
+              .filter(Boolean)
+          : [];
+      if (!isRoleAllowed(rowScopes, hintRoles)) {
+        continue;
+      }
+      const score = baseScore + getRoleBoost(rowScopes, hintRoles);
       if (score < MIN_CHUNK_SCORE) {
         continue;
       }
@@ -457,7 +516,7 @@ export async function retrieveTatchanBotContext(params: {
   const contextTokens = prevUserText
     ? extractSearchTokens(prevUserText).filter((t) => !tokens.includes(t))
     : [];
-  const hintTags = collectHintTags(
+  const { tags: hintTags, roles: hintRoles } = collectConceptHints(
     prevUserText ? `${question} ${prevUserText}` : question,
   );
 
@@ -472,6 +531,7 @@ export async function retrieveTatchanBotContext(params: {
         phrases,
         contextTokens,
         hintTags,
+        hintRoles,
         isOverview,
       ),
     }))
@@ -489,6 +549,7 @@ export async function retrieveTatchanBotContext(params: {
     tokens,
     phrases,
     contextTokens,
+    hintRoles,
     maxChunks,
   );
 
