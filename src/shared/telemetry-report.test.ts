@@ -562,6 +562,12 @@ describe("telemetry-report aggregator", () => {
       JSON.stringify({
         event: "bot_chat_completed",
         mode: "rule_based",
+        confidence: "none",
+        quotaExceeded: false,
+      }),
+      JSON.stringify({
+        event: "bot_chat_completed",
+        mode: "rule_based",
         confidence: "medium",
         quotaExceeded: true,
       }),

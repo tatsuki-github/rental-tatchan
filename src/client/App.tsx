@@ -420,14 +420,6 @@ export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
           ]);
           return;
         }
-        onTrackEvent({
-          schemaVersion: 1,
-          event: "bot_chat_completed",
-          sessionId,
-          mode: data.mode,
-          confidence: data.confidence,
-          quotaExceeded: Boolean(data.quotaExceeded),
-        });
         setMessages((prev) => [
           ...prev,
           { id: nextId(), role: "assistant", response: data },

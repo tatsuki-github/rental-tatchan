@@ -161,6 +161,7 @@ const SERVER_EVENTS: ReadonlySet<string> = new Set([
   "direct_request_sent",
   "stripe_checkout_synced",
   "stripe_tip_completed",
+  "bot_chat_completed",
   "worker_unhandled_error",
 ]);
 
@@ -227,12 +228,8 @@ function normalizeClientEvent(value: unknown): TelemetryLogRecord | null {
     case "bot_starter_clicked":
       return { event: data.event, step: data.category };
     case "bot_chat_completed":
-      return {
-        event: data.event,
-        mode: data.mode,
-        quotaExceeded: data.quotaExceeded,
-        reason: data.confidence,
-      };
+      // Ignore client-wrapped bot_chat_completed; server-side /api/chat log is the single source of truth.
+      return null;
     case "bot_share_clicked":
       return {
         event: data.event,
