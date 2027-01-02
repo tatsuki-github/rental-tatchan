@@ -539,4 +539,111 @@ describe("telemetry-report aggregator", () => {
     expect(md).not.toContain("sender@example.com");
     expect(md).not.toContain("user@example.com");
   });
+
+  it("aggregates tatchan-bot chat, starter, share, and direct CTA metrics and surfaces Bot recommendations", () => {
+    const raw = [
+      JSON.stringify({
+        event: "bot_chat_completed",
+        mode: "ai",
+        confidence: "high",
+        quotaExceeded: false,
+      }),
+      JSON.stringify({
+        event: "client_telemetry",
+        payload: {
+          schemaVersion: 1,
+          event: "bot_chat_completed",
+          sessionId: "550e8400-e29b-41d4-a716-446655440000",
+          mode: "rule_based",
+          confidence: "none",
+          quotaExceeded: false,
+        },
+      }),
+      JSON.stringify({
+        event: "bot_chat_completed",
+        mode: "rule_based",
+        confidence: "medium",
+        quotaExceeded: true,
+      }),
+      JSON.stringify({
+        event: "bot_chat_completed",
+        mode: "rule_based",
+        confidence: "none",
+        quotaExceeded: true,
+      }),
+      JSON.stringify({
+        event: "bot_starter_clicked",
+        category: "running",
+      }),
+      JSON.stringify({
+        event: "bot_share_clicked",
+        hasExcerpt: true,
+      }),
+      JSON.stringify({
+        event: "bot_direct_cta_clicked",
+        source: "no_info",
+      }),
+    ].join("\n");
+
+    const report = buildImprovementReport(parseTelemetryLogs(raw));
+    expect(report.bot).toMatchObject({
+      chatTotal: 4,
+      chatAi: 1,
+      chatRuleBased: 3,
+      chatQuotaExceeded: 2,
+      confidenceHigh: 1,
+      confidenceMedium: 1,
+      confidenceNone: 2,
+      noInfoRate: 0.5,
+      quotaRate: 0.5,
+      starterClicks: 1,
+      shareClicks: 1,
+      shareExcerptClicks: 1,
+      shareGenericClicks: 0,
+      directCtaClicks: 1,
+    });
+    expect(report.recommendations.some((r) => r.includes("公開情報なし"))).toBe(
+      true,
+    );
+
+    const md = formatImprovementReportMarkdown(report);
+    expect(md).toContain("## たっちゃんBot サマリー");
+    expect(md).toContain("回答件数 (AI/抜粋): 4 (1/3)");
+    expect(md).toContain("公開情報なし率: 50%");
+    expect(md).toContain("引用あり: 1 / 定型: 0");
+
+    const invalidRaw = [
+      JSON.stringify({
+        event: "bot_chat_completed",
+        mode: "ai",
+        confidence: "secret_text",
+        quotaExceeded: "yes",
+      }),
+      JSON.stringify({
+        event: "bot_starter_clicked",
+        step: "ask_level",
+        category: "running",
+      }),
+      JSON.stringify({
+        event: "bot_starter_clicked",
+        category: "malicious_cat",
+      }),
+      JSON.stringify({
+        event: "bot_direct_cta_clicked",
+        source: "malicious_src",
+      }),
+    ].join("\n");
+    const invalidReport = buildImprovementReport(
+      parseTelemetryLogs(invalidRaw),
+    );
+    expect(invalidReport.bot).toMatchObject({
+      chatTotal: 1,
+      chatQuotaExceeded: 0,
+      confidenceHigh: 0,
+      confidenceMedium: 0,
+      confidenceNone: 0,
+      starterByCategory: [{ reason: "running", count: 1 }],
+      directCtaBySource: [],
+    });
+  });
 });

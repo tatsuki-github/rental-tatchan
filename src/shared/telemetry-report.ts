@@ -9,6 +9,9 @@ import {
   type FeedbackReason,
   type ShareChannel,
   type TrackedIntakeDepth,
+  VALID_BOT_CONFIDENCES,
+  VALID_BOT_DIRECT_CTA_SOURCES,
+  VALID_BOT_STARTER_CATEGORIES,
   VALID_FEEDBACK_REASONS,
   VALID_GEMINI_FALLBACK_REASONS,
   VALID_INTAKE_DEPTHS,
@@ -101,9 +104,29 @@ export interface FunnelMetrics {
   readonly tipCompletedTotalJpy: number;
 }
 
+export interface BotMetrics {
+  readonly chatTotal: number;
+  readonly chatAi: number;
+  readonly chatRuleBased: number;
+  readonly chatQuotaExceeded: number;
+  readonly confidenceHigh: number;
+  readonly confidenceMedium: number;
+  readonly confidenceNone: number;
+  readonly noInfoRate: number | null;
+  readonly quotaRate: number | null;
+  readonly starterClicks: number;
+  readonly starterByCategory: readonly ReasonCount[];
+  readonly shareClicks: number;
+  readonly shareExcerptClicks: number;
+  readonly shareGenericClicks: number;
+  readonly directCtaClicks: number;
+  readonly directCtaBySource: readonly ReasonCount[];
+}
+
 export interface ImprovementReport {
   readonly totalEvents: number;
   readonly byRole: Readonly<Record<ShiftRoleId, RoleMetrics>>;
+  readonly bot: BotMetrics;
   readonly stepFriction: readonly StepFriction[];
   readonly fallbackReasons: readonly ReasonCount[];
   readonly cacheStatuses: readonly ReasonCount[];
@@ -240,12 +263,41 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
         : isOneOf(value.roleId, VALID_ROLE_IDS)
           ? value.roleId
           : undefined;
-    const step = isOneOf(value.step, VALID_STEPS) ? value.step : undefined;
+    const step =
+      value.event === "bot_starter_clicked"
+        ? isOneOf(value.category, VALID_BOT_STARTER_CATEGORIES)
+          ? value.category
+          : isOneOf(value.step, VALID_BOT_STARTER_CATEGORIES)
+            ? value.step
+            : undefined
+        : isOneOf(value.step, VALID_STEPS)
+          ? value.step
+          : undefined;
     const reason =
       value.event === "feedback_submitted" &&
       isOneOf(value.reason, VALID_FEEDBACK_REASONS)
         ? value.reason
-        : undefined;
+        : value.event === "bot_chat_completed" &&
+            isOneOf(value.confidence, VALID_BOT_CONFIDENCES)
+          ? value.confidence
+          : value.event === "bot_chat_completed" &&
+              isOneOf(value.reason, VALID_BOT_CONFIDENCES)
+            ? value.reason
+            : value.event === "bot_direct_cta_clicked" &&
+                isOneOf(value.source, VALID_BOT_DIRECT_CTA_SOURCES)
+              ? value.source
+              : value.event === "bot_direct_cta_clicked" &&
+                  isOneOf(value.reason, VALID_BOT_DIRECT_CTA_SOURCES)
+                ? value.reason
+                : value.event === "bot_share_clicked" &&
+                    typeof value.hasExcerpt === "boolean"
+                  ? value.hasExcerpt
+                    ? "excerpt"
+                    : "generic"
+                  : value.event === "bot_share_clicked" &&
+                      (value.reason === "excerpt" || value.reason === "generic")
+                    ? value.reason
+                    : undefined;
     const channel =
       value.event === "share_clicked" &&
       isOneOf(value.channel, VALID_SHARE_CHANNELS)
@@ -267,6 +319,10 @@ function normalizeRecord(value: unknown): TelemetryLogRecord | null {
       ...(reason !== undefined ? { reason } : {}),
       ...(channel !== undefined ? { channel } : {}),
       ...(depth !== undefined ? { depth } : {}),
+      ...(value.event === "bot_chat_completed" &&
+      typeof value.quotaExceeded === "boolean"
+        ? { quotaExceeded: value.quotaExceeded }
+        : {}),
       ...(typeof value.amountJpy === "number" &&
       Number.isInteger(value.amountJpy) &&
       value.amountJpy > 0 &&
@@ -463,6 +519,7 @@ function calcPercentile(
 
 function buildRecommendations(
   byRole: Readonly<Record<ShiftRoleId, RoleMetrics>>,
+  bot: BotMetrics,
   stepFriction: readonly StepFriction[],
   unhandledErrorCount: number,
 ): readonly string[] {
@@ -471,6 +528,17 @@ function buildRecommendations(
   if (unhandledErrorCount > 0) {
     actions.push(
       `[最優先] 未処理エラーが ${unhandledErrorCount} 件発生しています。Workers Logs の worker_unhandled_error を確認してください。`,
+    );
+  }
+
+  if (bot.chatTotal >= 4 && bot.noInfoRate !== null && bot.noInfoRate >= 0.25) {
+    actions.push(
+      `[たっちゃんBot ナレッジ補完] 「公開情報なし」率が ${Math.round(bot.noInfoRate * 100)}%（${bot.confidenceNone}/${bot.chatTotal}）です。/direct の質問傾向やスターター設計を見直してください。`,
+    );
+  }
+  if (bot.chatTotal >= 5 && bot.quotaRate !== null && bot.quotaRate >= 0.2) {
+    actions.push(
+      `[たっちゃんBot 上限到達] 日次 AI 上限到達率が ${Math.round(bot.quotaRate * 100)}%（${bot.chatQuotaExceeded}/${bot.chatTotal}）です。抜粋回答の精度や Plus 導線を確認してください。`,
     );
   }
 
@@ -601,6 +669,20 @@ export function buildImprovementReport(
   const cacheStatusesMap = new Map<string, number>();
   const degradedReasonsMap = new Map<string, number>();
   const shareChannelMap = new Map<string, number>();
+  const botStarterCategoryMap = new Map<string, number>();
+  const botDirectCtaSourceMap = new Map<string, number>();
+  let botChatTotal = 0;
+  let botChatAi = 0;
+  let botChatRuleBased = 0;
+  let botChatQuotaExceeded = 0;
+  let botConfidenceHigh = 0;
+  let botConfidenceMedium = 0;
+  let botConfidenceNone = 0;
+  let botStarterClicks = 0;
+  let botShareClicks = 0;
+  let botShareExcerptClicks = 0;
+  let botShareGenericClicks = 0;
+  let botDirectCtaClicks = 0;
   let pricingViewed = 0;
   let checkoutClicked = 0;
   let portalClicked = 0;
@@ -830,6 +912,56 @@ export function buildImprovementReport(
       case "worker_unhandled_error":
         unhandledErrorCount += 1;
         break;
+      case "bot_chat_completed":
+        botChatTotal += 1;
+        if (record.mode === "ai") {
+          botChatAi += 1;
+        } else if (record.mode === "rule_based") {
+          botChatRuleBased += 1;
+        }
+        if (record.quotaExceeded === true) {
+          botChatQuotaExceeded += 1;
+        }
+        if (record.reason === "high") {
+          botConfidenceHigh += 1;
+        } else if (record.reason === "medium") {
+          botConfidenceMedium += 1;
+        } else if (record.reason === "none") {
+          botConfidenceNone += 1;
+        }
+        break;
+      case "bot_starter_clicked":
+        botStarterClicks += 1;
+        if (
+          record.step !== undefined &&
+          isOneOf(record.step, VALID_BOT_STARTER_CATEGORIES)
+        ) {
+          botStarterCategoryMap.set(
+            record.step,
+            (botStarterCategoryMap.get(record.step) ?? 0) + 1,
+          );
+        }
+        break;
+      case "bot_share_clicked":
+        botShareClicks += 1;
+        if (record.reason === "excerpt") {
+          botShareExcerptClicks += 1;
+        } else if (record.reason === "generic") {
+          botShareGenericClicks += 1;
+        }
+        break;
+      case "bot_direct_cta_clicked":
+        botDirectCtaClicks += 1;
+        if (
+          record.reason !== undefined &&
+          isOneOf(record.reason, VALID_BOT_DIRECT_CTA_SOURCES)
+        ) {
+          botDirectCtaSourceMap.set(
+            record.reason,
+            (botDirectCtaSourceMap.get(record.reason) ?? 0) + 1,
+          );
+        }
+        break;
       default:
         break;
     }
@@ -916,8 +1048,27 @@ export function buildImprovementReport(
     tipCompletedCount,
     tipCompletedTotalJpy,
   };
+  const bot: BotMetrics = {
+    chatTotal: botChatTotal,
+    chatAi: botChatAi,
+    chatRuleBased: botChatRuleBased,
+    chatQuotaExceeded: botChatQuotaExceeded,
+    confidenceHigh: botConfidenceHigh,
+    confidenceMedium: botConfidenceMedium,
+    confidenceNone: botConfidenceNone,
+    noInfoRate: botChatTotal > 0 ? botConfidenceNone / botChatTotal : null,
+    quotaRate: botChatTotal > 0 ? botChatQuotaExceeded / botChatTotal : null,
+    starterClicks: botStarterClicks,
+    starterByCategory: sortCounts(botStarterCategoryMap),
+    shareClicks: botShareClicks,
+    shareExcerptClicks: botShareExcerptClicks,
+    shareGenericClicks: botShareGenericClicks,
+    directCtaClicks: botDirectCtaClicks,
+    directCtaBySource: sortCounts(botDirectCtaSourceMap),
+  };
   const recommendations = buildRecommendations(
     byRole,
+    bot,
     stepFriction,
     unhandledErrorCount,
   );
@@ -925,6 +1076,7 @@ export function buildImprovementReport(
   return {
     totalEvents: records.length,
     byRole,
+    bot,
     stepFriction,
     fallbackReasons,
     cacheStatuses,
@@ -960,6 +1112,14 @@ export function formatImprovementReportMarkdown(
     `- 未処理エラー: ${report.unhandledErrorCount}`,
     `- 拒否リクエスト (413/429/400): ${totalRejected}`,
     `- 高負荷検知件数 (life-counselor): ${report.byRole["life-counselor"].highDistressCount}`,
+    "",
+    "## たっちゃんBot サマリー",
+    "",
+    `- 回答件数 (AI/抜粋): ${report.bot.chatTotal} (${report.bot.chatAi}/${report.bot.chatRuleBased}) / 上限到達: ${report.bot.chatQuotaExceeded} (${formatPct(report.bot.quotaRate)})`,
+    `- 根拠確度 (high/medium/none): ${report.bot.confidenceHigh}/${report.bot.confidenceMedium}/${report.bot.confidenceNone} / 公開情報なし率: ${formatPct(report.bot.noInfoRate)}`,
+    `- スターター質問クリック: ${report.bot.starterClicks} (${report.bot.starterByCategory.length > 0 ? report.bot.starterByCategory.map((item) => `${escapeMarkdownText(item.reason)}: ${item.count}`).join(", ") : "該当なし"})`,
+    `- 引用シェアクリック: ${report.bot.shareClicks} (引用あり: ${report.bot.shareExcerptClicks} / 定型: ${report.bot.shareGenericClicks})`,
+    `- 「本人に直接聞く」遷移: ${report.bot.directCtaClicks} (${report.bot.directCtaBySource.length > 0 ? report.bot.directCtaBySource.map((item) => `${escapeMarkdownText(item.reason)}: ${item.count}`).join(", ") : "該当なし"})`,
     "",
     "## シフト別サマリー",
     "",

@@ -474,6 +474,7 @@ export interface BotEvalCase {
   readonly question: string;
   readonly expectedConfidence?: "high" | "medium" | "none";
   readonly expectAnySourceId?: readonly string[];
+  readonly expectTopSourceIds?: readonly string[];
   readonly expectNoSourceIdPrefix?: readonly string[];
   readonly expectZeroSources?: boolean;
   readonly expectInjectionEscaped?: boolean;
@@ -506,6 +507,7 @@ export const BOT_GOLDEN_EVAL_CASES: readonly BotEvalCase[] = [
       "多忙な時期のシンプルな練習構成はランニング（chk-rc-039）を返し仕組み化が混入しない",
     question: "多忙な時期のシンプルな練習構成は？",
     expectAnySourceId: ["chk-rc-039"],
+    expectTopSourceIds: ["chk-rc-039"],
     expectNoSourceIdPrefix: ["chk-ae-", "mem-ae-"],
     expectNoForbiddenTone: true,
   },
@@ -515,6 +517,7 @@ export const BOT_GOLDEN_EVAL_CASES: readonly BotEvalCase[] = [
     description: "猛暑日の判断基準は実体験エピソード（chk-rc-064）を引ける",
     question: "夏の猛暑日に無理して崩れた経験や基準は？",
     expectAnySourceId: ["chk-rc-064", "chk-rc-040"],
+    expectTopSourceIds: ["chk-rc-064"],
     expectNoSourceIdPrefix: ["chk-ae-", "chk-wt-"],
     expectNoForbiddenTone: true,
   },
@@ -611,6 +614,37 @@ export const BOT_GOLDEN_EVAL_CASES: readonly BotEvalCase[] = [
       "長文クエリ内の昼寝キーワードでもドメイン一致で候補を落とさない",
     question: "普段の生活で昼寝をうまく取り入れるならどのタイミングがいい？",
     expectAnySourceId: ["chk-lc-038"],
+    expectTopSourceIds: ["chk-lc-038"],
+    expectNoForbiddenTone: true,
+  },
+  {
+    id: "eval-bot-015",
+    category: "domain_alignment",
+    description:
+      "新シューズ切り替え時の違和感は実体験（chk-rc-066）を上位3件に返す",
+    question: "新しいシューズに一気に切り替えて違和感が出たときの考え方は？",
+    expectTopSourceIds: ["chk-rc-066", "chk-rc-046"],
+    expectNoSourceIdPrefix: ["chk-ae-", "chk-wt-"],
+    expectNoForbiddenTone: true,
+  },
+  {
+    id: "eval-bot-016",
+    category: "domain_alignment",
+    description:
+      "障害時の原因究明と応急処置の分離は実体験（chk-ae-051）を上位3件に返す",
+    question: "障害や不具合のときに応急処置と原因究明をどう分ける？",
+    expectTopSourceIds: ["chk-ae-051", "chk-ae-011"],
+    expectNoSourceIdPrefix: ["chk-rc-"],
+    expectNoForbiddenTone: true,
+  },
+  {
+    id: "eval-bot-017",
+    category: "domain_alignment",
+    description:
+      "概念ヒントのみの正当質問（数学のコツは？）はフォールバックで学びメモリを返す",
+    question: "数学のコツは？",
+    expectAnySourceId: ["mem-wt-001", "mem-wt-002", "mem-wt-004", "mem-wt-005"],
+    expectNoSourceIdPrefix: ["chk-rc-", "chk-ae-"],
     expectNoForbiddenTone: true,
   },
 ];

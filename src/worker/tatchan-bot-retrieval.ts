@@ -188,7 +188,7 @@ const CONCEPT_TAG_HINTS: readonly {
   },
   {
     pattern:
-      /ラン|走|陸上|ジョグ|マラソン|10km|練習|メニュー|garmin|トラック|ケガ|故障|疲労|痛み|駅伝|中強度|暑熱|貧血/,
+      /ラン|走|陸上|ジョグ|マラソン|10km|練習|メニュー|garmin|トラック|ケガ|故障|疲労|痛み|駅伝|中強度|暑熱|貧血|シューズ|レース|大会/,
     role: "running-coach",
     tags: ["running", "track", "pace", "injury", "garmin", "training"],
   },
@@ -279,6 +279,7 @@ function scoreOwnerMemory(
   hintTags: ReadonlySet<string>,
   hintRoles: ReadonlySet<ShiftRoleId>,
   isOverview: boolean,
+  allowConceptOnlyFallback = false,
 ): number {
   let score = 0;
   const contentLower = entry.content.normalize("NFKC").toLowerCase();
@@ -288,29 +289,39 @@ function scoreOwnerMemory(
     score += 4;
   }
 
-  for (const hint of hintTags) {
-    if (tagsLower.includes(hint)) {
-      score += 2.5;
-    }
-  }
-
+  let matchedQuery = false;
   for (const phrase of phrases) {
     if (contentLower.includes(phrase)) {
       score += 5;
+      matchedQuery = true;
     }
   }
 
   for (const token of tokens) {
     if (contentLower.includes(token)) {
       score += 2;
+      matchedQuery = true;
     } else if (tagsLower.some((tag) => tag.includes(token))) {
       score += 1.5;
+      matchedQuery = true;
     }
   }
 
   for (const ctxToken of contextTokens) {
     if (contentLower.includes(ctxToken)) {
       score += 0.8;
+      matchedQuery = true;
+    }
+  }
+
+  // Only award concept-tag hint boost when the memory matches a query term, is an overview query,
+  // or runs as a strict fallback when both primary passes returned 0 items.
+  if (matchedQuery || isOverview || allowConceptOnlyFallback) {
+    for (const hint of hintTags) {
+      if (tagsLower.includes(hint)) {
+        score += 2.5;
+        break;
+      }
     }
   }
 
@@ -356,7 +367,7 @@ function scoreKnowledgeChunk(
 
   for (const token of tokens) {
     if (labelLower.includes(token)) {
-      score += 3;
+      score += 6;
       primaryTokenHits += 1;
     } else if (contentLower.includes(token)) {
       score += 1.5;
@@ -575,10 +586,42 @@ export async function retrieveTatchanBotContext(params: {
     maxChunks,
   );
 
+  // Two-stage retrieval: only fall back to concept-tag-only owner memories when
+  // both literal memory search and FTS5 chunk search returned zero items.
+  const finalMemoryItems =
+    scoredMemoryItems.length === 0 &&
+    scoredChunkItems.length === 0 &&
+    hintTags.size > 0
+      ? OWNER_MEMORY_SEED.filter((entry) =>
+          isPublicActiveOwnerMemory(entry, today),
+        )
+          .map((entry) => ({
+            entry,
+            score: scoreOwnerMemory(
+              entry,
+              tokens,
+              phrases,
+              contextTokens,
+              hintTags,
+              hintRoles,
+              isOverview,
+              true,
+            ),
+          }))
+          .filter((item) => item.score >= MIN_MEMORY_SCORE)
+          .sort(
+            (a, b) =>
+              b.score - a.score ||
+              a.entry.priority - b.entry.priority ||
+              a.entry.id.localeCompare(b.entry.id),
+          )
+          .slice(0, maxMemories)
+      : scoredMemoryItems;
+
   // Merge owner memories and knowledge chunks on the SAME score axis so high-relevance
   // D1 chunks (e.g. specific judgment principles) aren't buried behind generic memories.
   const combined: ScoredSourceItem[] = [
-    ...scoredMemoryItems.map(({ entry, score }) => ({
+    ...finalMemoryItems.map(({ entry, score }) => ({
       score,
       item: {
         id: entry.id,
@@ -602,7 +645,7 @@ export async function retrieveTatchanBotContext(params: {
     })),
   ].sort((a, b) => b.score - a.score || a.item.id.localeCompare(b.item.id));
 
-  const ownerMemories = scoredMemoryItems.map((m) => m.entry);
+  const ownerMemories = finalMemoryItems.map((m) => m.entry);
   const retrievedChunks = scoredChunkItems.map((c) => c.chunk);
   const sources = combined.map((c) => c.item);
   const topScore = combined[0]?.score ?? 0;
