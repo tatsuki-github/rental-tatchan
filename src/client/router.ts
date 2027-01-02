@@ -9,14 +9,14 @@ export type AppRoute =
   | "/privacy";
 
 const ROUTE_TITLES: Readonly<Record<AppRoute, string>> = {
-  "/": "レンタルたっちゃん — 仕組み化メモ",
-  "/pricing": "料金プラン | レンタルたっちゃん",
-  "/pricing/success": "お申し込み確認中 | レンタルたっちゃん",
-  "/tip": "応援する（投げ銭） | レンタルたっちゃん",
-  "/tip/success": "応援ありがとうございます | レンタルたっちゃん",
-  "/tokutei": "特定商取引法に基づく表記 | レンタルたっちゃん",
-  "/terms": "利用規約 | レンタルたっちゃん",
-  "/privacy": "プライバシーポリシー | レンタルたっちゃん",
+  "/": "たっちゃんBot — たっちゃん本人の公開情報から答えるBot",
+  "/pricing": "料金プラン | たっちゃんBot",
+  "/pricing/success": "お申し込み確認中 | たっちゃんBot",
+  "/tip": "応援する（投げ銭） | たっちゃんBot",
+  "/tip/success": "応援ありがとうございます | たっちゃんBot",
+  "/tokutei": "特定商取引法に基づく表記 | たっちゃんBot",
+  "/terms": "利用規約 | たっちゃんBot",
+  "/privacy": "プライバシーポリシー | たっちゃんBot",
 };
 
 const KNOWN_ROUTES: ReadonlySet<string> = new Set<AppRoute>([

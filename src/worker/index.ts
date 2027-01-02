@@ -60,6 +60,11 @@ import {
 } from "../shared/shift-ogp.ts";
 import { SHIFT_ROLES, type ShiftRoleId } from "../shared/shifts.ts";
 import {
+  buildNoInfoBotAnswer,
+  buildRuleBasedBotAnswer,
+  validateBotChatRequest,
+} from "../shared/tatchan-bot.ts";
+import {
   MAX_TELEMETRY_EVENT_BYTES,
   isOpaqueSessionId,
   validateClientTelemetryEvent,
@@ -156,6 +161,8 @@ import {
   createStripeClient,
   verifyStripeWebhookEvent,
 } from "./stripe-client.ts";
+import { generateBotAnswerWithGemini } from "./tatchan-bot-ai.ts";
+import { retrieveTatchanBotContext } from "./tatchan-bot-retrieval.ts";
 import { generateWhylyTutorPlanWithGemini } from "./whyly-tutor-ai.ts";
 
 export interface RateLimitBinding {
@@ -492,7 +499,7 @@ function resolveAllowedAppOrigin(
   } catch {
     // Fallback to production canonical origin.
   }
-  return "https://rental.tatchan.app";
+  return "https://tatchan.app";
 }
 
 function isStripeSecretsReady(env: WorkerEnv | undefined): boolean {
@@ -1101,6 +1108,23 @@ function createShiftHandler<TReq, TResult, TRes>(
 
 const app = new Hono<{ Bindings: WorkerEnv }>();
 
+app.use("*", async (c, next) => {
+  try {
+    const parsed = new URL(c.req.url);
+    if (
+      parsed.hostname === "rental.tatchan.app" &&
+      parsed.pathname !== "/api/stripe/webhook"
+    ) {
+      parsed.hostname = "tatchan.app";
+      parsed.protocol = "https:";
+      return c.redirect(parsed.toString(), 301);
+    }
+  } catch {
+    // Ignore malformed URL safely.
+  }
+  await next();
+});
+
 app.use("/api/*", async (c, next) => {
   await next();
   applyApiSecurityHeaders(c);
@@ -1282,9 +1306,222 @@ app.get("/", async (c) => {
 app.get("/api/health", (c) => {
   return c.json({
     status: "ok" as const,
-    service: "rental-tatchan" as const,
+    service: "tatchan-bot" as const,
     timestamp: new Date().toISOString(),
   });
+});
+
+const MAX_BOT_CHAT_BODY_BYTES = 8 * 1024;
+
+app.post("/api/chat", async (c) => {
+  c.header("Cache-Control", "private, no-store");
+  const preflightRejection = validatePostOriginAndContentType(c);
+  if (preflightRejection !== null) {
+    return preflightRejection;
+  }
+
+  const clientKey = getClientKey(c);
+  if (
+    !(await checkRateLimit(
+      c.env?.SHIFT_RATE_LIMITER,
+      shiftRateLimiter,
+      clientKey,
+      "shift",
+    ))
+  ) {
+    return c.json(
+      {
+        error: {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "質問が集中しています。少し時間をおいてお試しください。",
+        },
+      },
+      429,
+    );
+  }
+
+  const bodyResult = await readRequestTextWithLimit(c, MAX_BOT_CHAT_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return c.json(
+      {
+        error: {
+          code:
+            bodyResult.reason === "payload_too_large"
+              ? "PAYLOAD_TOO_LARGE"
+              : "INVALID_JSON",
+          message: "リクエストの形式が正しくありません。",
+        },
+      },
+      bodyResult.reason === "payload_too_large" ? 413 : 400,
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = JSON.parse(bodyResult.text);
+  } catch {
+    return c.json(
+      {
+        error: {
+          code: "INVALID_JSON",
+          message: "JSON形式が正しくありません。",
+        },
+      },
+      400,
+    );
+  }
+
+  const validated = validateBotChatRequest(rawBody);
+  if (!validated.ok) {
+    return c.json(
+      {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: validated.errors[0] ?? "質問内容を確認してください。",
+          details: validated.errors,
+        },
+      },
+      400,
+    );
+  }
+
+  const { question, history } = validated.data;
+  const generatedAt = new Date().toISOString();
+  const retrieval = await retrieveTatchanBotContext({
+    question,
+    db: c.env?.DB,
+  });
+
+  // Zero retrieved sources => honest "unknown" response without spending AI quota or risking hallucination.
+  if (retrieval.sources.length === 0) {
+    const noInfo = buildNoInfoBotAnswer(question);
+    return c.json(
+      {
+        ...noInfo,
+        mode: "rule_based" as const,
+        sources: [],
+        generatedAt,
+      },
+      200,
+    );
+  }
+
+  const apiKey = c.env?.GEMINI_API_KEY?.trim();
+  const db = c.env?.DB;
+  let aiUsage: AiUsageSummary | undefined;
+  let quotaExceeded = false;
+  let consumedBucketKey: string | null = null;
+  let aiPayload: Awaited<
+    ReturnType<typeof generateBotAnswerWithGemini>
+  > | null = null;
+
+  if (apiKey) {
+    const cbGate = aiCircuitBreaker.acquire(Date.now());
+    try {
+      if (cbGate.allowed) {
+        const globalOk = await allowGlobalBudget(
+          c.env?.GLOBAL_AI_RATE_LIMITER,
+          "global_ai",
+        );
+        if (globalOk && db) {
+          const guestId = await resolveGuestIdReadOnly(c);
+          const planTier: PlanTier = guestId
+            ? await getGuestPlanTier(db, guestId).catch(() => "free" as const)
+            : "free";
+          const limit = getDailyAiLimitForPlan(planTier);
+          const ipHash = await hashRateLimitIdentifier(clientKey);
+          const bucketKey = buildAiUsageBucketKey(
+            getUtcDateKey(),
+            planTier,
+            guestId,
+            ipHash,
+          );
+          const consumed = await consumeDailyUsage(
+            db,
+            bucketKey,
+            limit,
+            getUtcNextDayIso(),
+          ).catch(() => ({ allowed: true, count: 0 }));
+
+          if (consumed.allowed) {
+            consumedBucketKey = bucketKey;
+            aiUsage = {
+              planTier,
+              used: consumed.count,
+              limit,
+            };
+          } else {
+            quotaExceeded = true;
+            aiUsage = {
+              planTier,
+              used: consumed.count,
+              limit,
+            };
+          }
+        }
+
+        if (globalOk && !quotaExceeded && aiConcurrencyGate.tryAcquire()) {
+          try {
+            aiPayload = await generateBotAnswerWithGemini({
+              question,
+              history,
+              contextBundle: retrieval.contextBundle,
+              options: {
+                apiKey,
+                model: resolveGeminiModelName(c.env?.GEMINI_MODEL),
+                onUpstreamOutcome: (outcome) => {
+                  aiCircuitBreaker.recordOutcome(outcome, Date.now());
+                },
+              },
+            });
+          } finally {
+            aiConcurrencyGate.release();
+          }
+        }
+      }
+    } finally {
+      if (cbGate.allowed && cbGate.isProbe) {
+        aiCircuitBreaker.releaseProbe();
+      }
+    }
+  }
+
+  if (aiPayload) {
+    // Always attach server-verified retrieval sources, never model-generated IDs.
+    return c.json(
+      {
+        ...aiPayload,
+        mode: "ai" as const,
+        sources: aiPayload.confidence === "none" ? [] : retrieval.sources,
+        ...(aiUsage ? { aiUsage } : {}),
+        generatedAt,
+      },
+      200,
+    );
+  }
+
+  if (consumedBucketKey && db) {
+    await releaseDailyUsage(db, consumedBucketKey).catch(() => undefined);
+    if (aiUsage) {
+      aiUsage = {
+        ...aiUsage,
+        used: Math.max(0, aiUsage.used - 1),
+      };
+    }
+  }
+
+  const fallback = buildRuleBasedBotAnswer(question, retrieval.sources);
+  return c.json(
+    {
+      ...fallback,
+      mode: "rule_based" as const,
+      sources: retrieval.sources,
+      ...(quotaExceeded ? { quotaExceeded: true } : {}),
+      ...(aiUsage ? { aiUsage } : {}),
+      generatedAt,
+    },
+    200,
+  );
 });
 
 app.get("/api/shifts", (c) => {

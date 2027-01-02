@@ -34,11 +34,10 @@ export const FREE_PLAN: PlanDefinition = {
   intervalLabel: "ずっと無料",
   dailyAiLimit: FREE_DAILY_AI_LIMIT,
   features: [
-    "全4カテゴリで使える選択式チャット（基本パターン作成はずっと無制限）",
-    `AI での個別作成（Google Gemini）：1日 ${FREE_DAILY_AI_LIMIT} 回まで`,
-    "回答のもとになった考え方の表示",
-    "コピー・印刷 / PDF 保存・カテゴリ別リンク共有",
-    "この端末への履歴保存（最初はオフ・希望時のみ）",
+    "たっちゃんの公開情報をもとにした質問チャット（根拠抜粋はずっと無制限）",
+    `AI での自然な回答（Google Gemini）：1日 ${FREE_DAILY_AI_LIMIT} 回まで`,
+    "回答ごとの根拠（参照した情報）をその場で確認可能",
+    "コピー・共有（質問本文はリンクに含みません）",
   ],
 };
 
@@ -48,21 +47,21 @@ export const PLUS_PASS_PRODUCT_NAME =
   "レンタルたっちゃん Plus 30日パス（買い切り・自動更新なし）";
 
 export const PASS_CHECKOUT_TOS_MESSAGE =
-  "私は[利用規約](https://rental.tatchan.app/terms)・[特定商取引法に基づく表記](https://rental.tatchan.app/tokutei)・[プライバシーポリシー](https://rental.tatchan.app/privacy)（買い切り30日パス・自動更新なし・返金不可）に同意します。";
+  "私は[利用規約](https://tatchan.app/terms)・[特定商取引法に基づく表記](https://tatchan.app/tokutei)・[プライバシーポリシー](https://tatchan.app/privacy)（買い切り30日パス・自動更新なし・返金不可）に同意します。";
 
 export const PASS_CHECKOUT_SUBMIT_MESSAGE =
   "30日パス ¥480（税込・単発・自動更新なし）／決済後すぐ30日間 Plus 利用可／期間終了で自動的に無料へ戻り、追加課金なし／日割り返金なし";
 
 export const PLUS_PLAN: PlanDefinition = {
   id: "rental-tatchan-plus-monthly",
-  name: "レンタルたっちゃん Plus",
-  tagline: "納得いくまで何度も深掘りしたい方向け（月額／買い切り30日パス）",
+  name: "たっちゃんBot Plus",
+  tagline: "納得いくまで何度でも質問したい方向け（月額／買い切り30日パス）",
   priceJpy: 480,
   intervalLabel: "月額（税込・1か月自動更新）",
   dailyAiLimit: PLUS_DAILY_AI_LIMIT,
   features: [
     `AI での個別作成（Google Gemini）：1日 ${PLUS_DAILY_AI_LIMIT} 回まで`,
-    "設計図・プロンプト・ラクする手順・アイデア整理を、条件を変えて何度でも深掘り",
+    "たっちゃんの公開情報への AI 質問を、条件や切り口を変えて何度でも深掘り",
     "「自動更新なし」の 30日パス（¥480 買い切り）も選択 OK",
     "専用の引き継ぎコードで別スマホ・パソコンでもプランを共有",
     "最低利用期間なし（月額は次回更新前にいつでも解約予約 OK）",
@@ -70,7 +69,7 @@ export const PLUS_PLAN: PlanDefinition = {
 };
 
 export const CHECKOUT_TOS_MESSAGE =
-  "私は[利用規約](https://rental.tatchan.app/terms)・[特定商取引法に基づく表記](https://rental.tatchan.app/tokutei)・[プライバシーポリシー](https://rental.tatchan.app/privacy)（月額自動更新・解約・返金条件）に同意します。";
+  "私は[利用規約](https://tatchan.app/terms)・[特定商取引法に基づく表記](https://tatchan.app/tokutei)・[プライバシーポリシー](https://tatchan.app/privacy)（月額自動更新・解約・返金条件）に同意します。";
 
 export const ALLOWED_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set([
   "active",

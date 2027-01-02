@@ -1,9 +1,9 @@
 {
-  "name": "rental-tatchan",
+  "name": "tatchan-bot",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "必要なときだけ「たっちゃん」を雇えるアプリ。自分の経験・判断基準・哲学を借りられるパーソナルAIサービス。",
+  "description": "たっちゃん本人の公開情報から根拠付きで回答するパーソナルBot（tatchan.app）。",
   "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=22.19.0"

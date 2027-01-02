@@ -13,7 +13,7 @@ export interface ShiftOgpMeta {
   readonly imageAlt: string;
 }
 
-const CANONICAL_ORIGIN = "https://rental.tatchan.app";
+const CANONICAL_ORIGIN = "https://tatchan.app";
 
 const SHIFT_OGP_DETAILS: Readonly<
   Record<

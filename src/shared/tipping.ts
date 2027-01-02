@@ -37,14 +37,13 @@ export const TIP_CHEER_TAG_LABELS: Readonly<Record<TipCheerTag, string>> = {
   thank_you: "いつもありがとう",
 };
 
-export const TIP_PRODUCT_NAME =
-  "レンタルたっちゃん 応援チップ（単発・見返りなし）";
+export const TIP_PRODUCT_NAME = "たっちゃんBot 応援チップ（単発・見返りなし）";
 
 export const TIP_CHECKOUT_TOS_MESSAGE =
-  "私は[利用規約](https://rental.tatchan.app/terms)・[特定商取引法に基づく表記](https://rental.tatchan.app/tokutei)・[プライバシーポリシー](https://rental.tatchan.app/privacy)（単発の応援決済・対価なし・返金不可・自動更新なし）に同意します。";
+  "私は[利用規約](https://tatchan.app/terms)・[特定商取引法に基づく表記](https://tatchan.app/tokutei)・[プライバシーポリシー](https://tatchan.app/privacy)（単発の応援決済・対価なし・返金不可・自動更新なし）に同意します。";
 
 export const TIP_CHECKOUT_SUBMIT_MESSAGE =
-  "単発の応援チップ決済（税込・自動更新なし・見返りなし）／決済後の返金は原則不可（システム障害等を除く）／特定商取引法に基づく表記: rental.tatchan.app/tokutei";
+  "単発の応援チップ決済（税込・自動更新なし・見返りなし）／決済後の返金は原則不可（システム障害等を除く）／特定商取引法に基づく表記: tatchan.app/tokutei";
 
 export interface TipCheckoutRequest {
   readonly amountJpy: TipAmountJpy;

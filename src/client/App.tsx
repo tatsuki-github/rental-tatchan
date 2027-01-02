@@ -1,5 +1,6 @@
 import {
   type FormEvent,
+  type KeyboardEvent,
   Suspense,
   lazy,
   useCallback,
@@ -7,104 +8,40 @@ import {
   useRef,
   useState,
 } from "react";
-import { flushSync } from "react-dom";
-import {
-  type AutomationCategoryId,
-  buildUrlWithCategory,
-  resolveAutomationCategoryIdFromParam,
-} from "../shared/automation-categories.ts";
-import {
-  type AutomationEngineerResponse,
-  isAutomationBlueprint,
-} from "../shared/automation-engineer.ts";
 import {
   DEFAULT_SUBSCRIPTION_SUMMARY,
   type SubscriptionSummaryDto,
-  isAiUsageSummary,
   isSubscriptionSummaryDto,
 } from "../shared/billing.ts";
 import {
-  type AppliedPrinciple,
-  isAppliedPrincipleArray,
-} from "../shared/knowledge-context.ts";
+  BOT_STARTER_QUESTIONS,
+  type BotChatResponse,
+  type BotConversationTurn,
+  MAX_BOT_HISTORY_MESSAGES,
+  MAX_BOT_QUESTION_LENGTH,
+  buildBotShareText,
+  buildBotShareUrl,
+  isBotChatResponse,
+} from "../shared/tatchan-bot.ts";
+import type { ClientTelemetryEvent } from "../shared/telemetry.ts";
+import { AppFooter } from "./components/AppFooter.tsx";
 import {
-  type LifeCounselorRequest,
-  type LifeCounselorResponse,
-  enforceSafetyNotice,
-  isLifeCounselorNote,
-} from "../shared/life-counselor.ts";
-import {
-  type RunningCoachResponse,
-  isRunningCoachPlan,
-} from "../shared/running-coach.ts";
-import {
-  type ChatDeliverable,
-  type ChatStep,
-  type CopyStatus,
-  type DeliverableChatMessage,
-  type IntakeDepth,
-  type QuickReplyOption,
-  type ShiftGenerateEffect,
-  applyQuickReply,
-  buildRedoWithReasonTransition,
-  canGoBackOneStep,
-  closeCustomInput,
-  completeGeneration,
-  createInitialChatState,
-  failGeneration,
-  formatDeliverableAsText,
-  getCustomInputConfig,
-  getIntakeProgress,
-  getIntakeQuestionCounts,
-  getIntakeSummaryChips,
-  getLatestDeliverable,
-  getQuickReplies,
-  goBackOneStep,
-  jumpToIntakeStep,
-  resolveInitialRoleFromSearch,
-  restoreSavedDeliverable,
-  setIntakeDepth,
-  showSampleDeliverable,
-  startAutomationCategory,
-  submitCustomInput,
-} from "../shared/shift-chat.ts";
-import {
-  isGenerationMode,
-  isNonEmptyString,
-  isRecord,
-} from "../shared/shift-common.ts";
-import { buildSampleForCategory } from "../shared/shift-samples.ts";
-import {
-  SHIFT_ROLES,
-  type ShiftRole,
-  type ShiftRoleId,
-  findShiftRoleById,
-} from "../shared/shifts.ts";
-import {
-  type ClientTelemetryEvent,
-  type FeedbackReason,
-  type ShareChannel,
-  getLengthBucket,
-} from "../shared/telemetry.ts";
-import {
-  type WhylyTutorResponse,
-  isWhylyTutorPlan,
-} from "../shared/whyly-tutor.ts";
-import { downloadRunningPlanIcs } from "./calendar-download.ts";
-import { ChatMessageList } from "./components/ChatMessageList.tsx";
-import type { FeedbackUiState } from "./components/FeedbackBar.tsx";
-import { HistoryIcon, RotateCcwIcon } from "./components/Icons.tsx";
-import { QuickReplyDock } from "./components/QuickReplyDock.tsx";
+  CheckIcon,
+  CopyIcon,
+  RotateCcwIcon,
+  ShareIcon,
+} from "./components/Icons.tsx";
 import { TatchanAvatar } from "./components/TatchanAvatar.tsx";
+import {
+  type AppRoute,
+  resolveAppRouteFromPathname,
+  syncRouteMetadata,
+} from "./router.ts";
+import { createSessionId, sendTelemetryEvent } from "./telemetry.ts";
 
 const CheckoutSuccessView = lazy(() =>
   import("./components/CheckoutSuccessView.tsx").then((m) => ({
     default: m.CheckoutSuccessView,
-  })),
-);
-const HistoryDrawer = lazy(() =>
-  import("./components/HistoryDrawer.tsx").then((m) => ({
-    default: m.HistoryDrawer,
   })),
 );
 const LegalPageView = lazy(() =>
@@ -127,390 +64,70 @@ const TipView = lazy(() =>
     default: m.TipView,
   })),
 );
-import {
-  type SavedHistoryEntry,
-  appendHistoryEntry,
-  clearHistoryEntries,
-  createSavedHistoryEntry,
-  loadLocalHistoryState,
-  persistHistoryEnabled,
-  removeHistoryEntry,
-  toDeliverableFromHistory,
-} from "./history-storage.ts";
-import {
-  type AppRoute,
-  resolveAppRouteFromPathname,
-  syncRouteMetadata,
-} from "./router.ts";
-import { getShiftTheme } from "./shift-theme.ts";
-import { createSessionId, sendTelemetryEvent } from "./telemetry.ts";
 
-const DEFAULT_API_ERROR_MESSAGE =
-  "作成に失敗しました。少し時間をおいてお試しください。";
-
-const SHIFT_ENDPOINT_MAP: Readonly<Record<ShiftRoleId, string>> = {
-  "running-coach": "/api/shifts/running-coach",
-  "whyly-tutor": "/api/shifts/whyly-tutor",
-  "automation-engineer": "/api/shifts/automation-engineer",
-  "life-counselor": "/api/shifts/life-counselor",
-};
-
-function extractApiErrorMessages(rawErr: unknown): readonly string[] {
-  if (!isRecord(rawErr)) {
-    return [DEFAULT_API_ERROR_MESSAGE];
-  }
-  const errorField = rawErr.error;
-  if (!isRecord(errorField)) {
-    return [DEFAULT_API_ERROR_MESSAGE];
-  }
-  if (Array.isArray(errorField.details)) {
-    const validDetails = Array.from(
-      new Set(
-        errorField.details.filter(isNonEmptyString).map((item) => item.trim()),
-      ),
-    );
-    if (validDetails.length > 0) {
-      return validDetails;
+type BotChatMessage =
+  | {
+      readonly id: string;
+      readonly role: "user";
+      readonly text: string;
     }
-  }
-  if (isNonEmptyString(errorField.message)) {
-    return [errorField.message.trim()];
-  }
-  return [DEFAULT_API_ERROR_MESSAGE];
-}
-
-const ISO_8601_UTC_OR_OFFSET_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
-
-function isIsoTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" || !ISO_8601_UTC_OR_OFFSET_RE.test(value)) {
-    return false;
-  }
-  const parsed = Date.parse(value);
-  if (Number.isNaN(parsed)) {
-    return false;
-  }
-  const [datePart] = value.split("T");
-  const [year, month, day] = (datePart ?? "").split("-").map(Number);
-  const check = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1));
-  return (
-    check.getUTCFullYear() === year &&
-    check.getUTCMonth() === (month ?? 1) - 1 &&
-    check.getUTCDate() === day
-  );
-}
-
-function parseAppliedPrinciples(
-  raw: unknown,
-): readonly AppliedPrinciple[] | undefined {
-  if (!isAppliedPrincipleArray(raw) || raw.length === 0) {
-    return undefined;
-  }
-  return raw.map((item) => ({
-    id: item.id,
-    kind: item.kind,
-    content: item.content.trim(),
-  }));
-}
-
-function parseRunningCoachResponse(
-  value: unknown,
-): RunningCoachResponse | null {
-  if (
-    !isRecord(value) ||
-    !isGenerationMode(value.mode) ||
-    !isIsoTimestamp(value.generatedAt) ||
-    !isRunningCoachPlan(value.plan)
-  ) {
-    return null;
-  }
-  const uniqueDays = new Set(value.plan.weeklyMenu.map((item) => item.day));
-  if (uniqueDays.size !== value.plan.weeklyMenu.length) {
-    return null;
-  }
-  const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
-  const aiUsage = isAiUsageSummary(value.aiUsage) ? value.aiUsage : undefined;
-  return {
-    plan: value.plan,
-    mode: value.mode,
-    generatedAt: value.generatedAt,
-    ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
-    ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
-    ...(aiUsage !== undefined ? { aiUsage } : {}),
-  };
-}
-
-function parseWhylyTutorResponse(value: unknown): WhylyTutorResponse | null {
-  if (
-    !isRecord(value) ||
-    !isGenerationMode(value.mode) ||
-    !isIsoTimestamp(value.generatedAt) ||
-    !isWhylyTutorPlan(value.plan)
-  ) {
-    return null;
-  }
-  const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
-  const aiUsage = isAiUsageSummary(value.aiUsage) ? value.aiUsage : undefined;
-  return {
-    plan: value.plan,
-    mode: value.mode,
-    generatedAt: value.generatedAt,
-    ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
-    ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
-    ...(aiUsage !== undefined ? { aiUsage } : {}),
-  };
-}
-
-function parseAutomationResponse(
-  value: unknown,
-): AutomationEngineerResponse | null {
-  if (
-    !isRecord(value) ||
-    !isGenerationMode(value.mode) ||
-    !isIsoTimestamp(value.generatedAt) ||
-    !isAutomationBlueprint(value.blueprint)
-  ) {
-    return null;
-  }
-  const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
-  const aiUsage = isAiUsageSummary(value.aiUsage) ? value.aiUsage : undefined;
-  return {
-    blueprint: value.blueprint,
-    mode: value.mode,
-    generatedAt: value.generatedAt,
-    ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
-    ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
-    ...(aiUsage !== undefined ? { aiUsage } : {}),
-  };
-}
-
-function parseLifeCounselorResponse(
-  value: unknown,
-  request: LifeCounselorRequest,
-): LifeCounselorResponse | null {
-  if (
-    !isRecord(value) ||
-    !isGenerationMode(value.mode) ||
-    !isIsoTimestamp(value.generatedAt) ||
-    !isLifeCounselorNote(value.note)
-  ) {
-    return null;
-  }
-  const appliedPrinciples = parseAppliedPrinciples(value.appliedPrinciples);
-  const aiUsage = isAiUsageSummary(value.aiUsage) ? value.aiUsage : undefined;
-  return {
-    note: enforceSafetyNotice(value.note, request),
-    mode: value.mode,
-    generatedAt: value.generatedAt,
-    ...(appliedPrinciples !== undefined ? { appliedPrinciples } : {}),
-    ...(value.quotaExceeded === true ? { quotaExceeded: true } : {}),
-    ...(aiUsage !== undefined ? { aiUsage } : {}),
-  };
-}
-
-function parseDeliverable(
-  payload: ShiftGenerateEffect,
-  rawData: unknown,
-): ChatDeliverable | null {
-  switch (payload.kind) {
-    case "running-coach": {
-      const response = parseRunningCoachResponse(rawData);
-      return response
-        ? { roleId: "running-coach", request: payload.request, response }
-        : null;
+  | {
+      readonly id: string;
+      readonly role: "assistant";
+      readonly response: BotChatResponse;
     }
-    case "whyly-tutor": {
-      const response = parseWhylyTutorResponse(rawData);
-      return response
-        ? { roleId: "whyly-tutor", request: payload.request, response }
-        : null;
-    }
-    case "automation-engineer": {
-      const response = parseAutomationResponse(rawData);
-      return response
-        ? { roleId: "automation-engineer", request: payload.request, response }
-        : null;
-    }
-    case "life-counselor": {
-      const response = parseLifeCounselorResponse(rawData, payload.request);
-      return response
-        ? { roleId: "life-counselor", request: payload.request, response }
-        : null;
-    }
-  }
-}
+  | {
+      readonly id: string;
+      readonly role: "error";
+      readonly text: string;
+    };
 
-interface AppProps {
-  readonly roles?: readonly ShiftRole[];
+export interface AppProps {
   readonly onTrackEvent?: (event: ClientTelemetryEvent) => void;
 }
 
-function syncCategoryQueryParam(categoryId: AutomationCategoryId | null): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-  const nextUrl = buildUrlWithCategory(
-    window.location.pathname,
-    window.location.search,
-    window.location.hash,
-    categoryId,
-  );
-  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  if (nextUrl !== currentUrl) {
-    try {
-      window.history.replaceState(window.history.state, "", nextUrl);
-    } catch {
-      // Ignore sandboxed/opaque origin history errors safely.
+function buildRecentHistory(
+  messages: readonly BotChatMessage[],
+): readonly BotConversationTurn[] {
+  const turns: BotConversationTurn[] = [];
+  for (const msg of messages) {
+    if (msg.role === "user") {
+      turns.push({ role: "user", text: msg.text });
+    } else if (msg.role === "assistant") {
+      turns.push({ role: "assistant", text: msg.response.answer });
     }
   }
+  return turns.slice(-MAX_BOT_HISTORY_MESSAGES);
 }
 
-export function App({
-  roles = SHIFT_ROLES,
-  onTrackEvent = sendTelemetryEvent,
-}: AppProps) {
-  const [chatState, setChatState] = useState(() => {
-    const initialRoute =
-      typeof window !== "undefined"
-        ? resolveAppRouteFromPathname(window.location.pathname)
-        : "/";
-    if (typeof window !== "undefined" && initialRoute === "/") {
-      const categoryId = resolveAutomationCategoryIdFromParam(
-        new URLSearchParams(window.location.search).get("category"),
-      );
-      if (categoryId) {
-        return startAutomationCategory(
-          createInitialChatState(roles),
-          categoryId,
-        );
-      }
-      const initialRoleId = resolveInitialRoleFromSearch(
-        window.location.search,
-        roles,
-      );
-      if (initialRoleId === "automation-engineer") {
-        return createInitialChatState(roles, initialRoleId);
-      }
-    }
-    return createInitialChatState(roles);
-  });
+export function App({ onTrackEvent = sendTelemetryEvent }: AppProps) {
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(() =>
     typeof window !== "undefined"
       ? resolveAppRouteFromPathname(window.location.pathname)
       : "/",
   );
-  const [tipRoleId, setTipRoleId] = useState<ShiftRoleId | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionSummaryDto>(
     DEFAULT_SUBSCRIPTION_SUMMARY,
   );
-  const [customInput, setCustomInput] = useState("");
-  const [customError, setCustomError] = useState<string | null>(null);
-  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
-  const [copyFailedTarget, setCopyFailedTarget] = useState<{
-    readonly id: string;
-    readonly source: "card" | "dock";
-  } | null>(null);
-  const [feedbackByMessageId, setFeedbackByMessageId] = useState<
-    Readonly<Record<string, FeedbackUiState>>
-  >({});
-  const [historyState, setHistoryState] = useState(() =>
-    loadLocalHistoryState(),
-  );
-  const [historyStorageError, setHistoryStorageError] = useState<string | null>(
-    null,
-  );
-  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [printingMessageId, setPrintingMessageId] = useState<string | null>(
-    null,
-  );
+  const [messages, setMessages] = useState<readonly BotChatMessage[]>([]);
+  const [inputValue, setInputValue] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sharedId, setSharedId] = useState<string | null>(null);
 
-  const stateRef = useRef(chatState);
-  stateRef.current = chatState;
-  const historyStateRef = useRef(historyState);
-  historyStateRef.current = historyState;
-  const historyButtonRef = useRef<HTMLButtonElement | null>(null);
-  const wasHistoryOpenRef = useRef(false);
-  const closedPrintDetailsRef = useRef<HTMLDetailsElement[]>([]);
-  const feedbackRef = useRef(feedbackByMessageId);
-  feedbackRef.current = feedbackByMessageId;
+  const messageSeqRef = useRef(1);
+  const messagesRef = useRef<readonly BotChatMessage[]>([]);
+  messagesRef.current = messages;
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const sessionIdRef = useRef<string | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const inFlightRef = useRef(false);
-  const copyTokenRef = useRef(0);
   const isMountedRef = useRef(true);
-  const tipRoleIdRef = useRef(tipRoleId);
-  tipRoleIdRef.current = tipRoleId;
-  const lastTrackedRouteRef = useRef<AppRoute | null>(null);
 
   const getSessionId = useCallback(() => {
     if (sessionIdRef.current === null) {
       sessionIdRef.current = createSessionId();
     }
     return sessionIdRef.current;
-  }, []);
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      copyTokenRef.current += 1;
-      abortControllerRef.current?.abort();
-      abortControllerRef.current = null;
-      inFlightRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const restorePrintDetails = (updateState: boolean) => {
-      for (const el of closedPrintDetailsRef.current) {
-        el.open = false;
-      }
-      closedPrintDetailsRef.current = [];
-      if (updateState && isMountedRef.current) {
-        setPrintingMessageId(null);
-      }
-    };
-    const handleAfterPrint = () => restorePrintDetails(true);
-    window.addEventListener("afterprint", handleAfterPrint);
-    return () => {
-      window.removeEventListener("afterprint", handleAfterPrint);
-      restorePrintDetails(false);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (wasHistoryOpenRef.current && !isHistoryOpen) {
-      historyButtonRef.current?.focus();
-    }
-    wasHistoryOpenRef.current = isHistoryOpen;
-  }, [isHistoryOpen]);
-
-  const navigateTo = useCallback((route: AppRoute) => {
-    if (route !== "/tip") {
-      setTipRoleId(null);
-    }
-    setCurrentRoute(route);
-    if (typeof window !== "undefined") {
-      const nextUrl =
-        route === "/" &&
-        stateRef.current.step !== "select_role" &&
-        stateRef.current.selectedCategoryId
-          ? buildUrlWithCategory(
-              "/",
-              "",
-              "",
-              stateRef.current.selectedCategoryId,
-            )
-          : route;
-      const currentUrl = `${window.location.pathname}${window.location.search}`;
-      if (nextUrl !== currentUrl) {
-        try {
-          window.history.pushState(window.history.state, "", nextUrl);
-        } catch {
-          // Ignore sandboxed/opaque origin history errors safely.
-        }
-      }
-    }
   }, []);
 
   const refreshSubscription = useCallback(async () => {
@@ -522,57 +139,225 @@ export function App({
         return;
       }
       const raw = (await res.json()) as unknown;
-      if (isSubscriptionSummaryDto(raw) && isMountedRef.current) {
+      if (isMountedRef.current && isSubscriptionSummaryDto(raw)) {
         setSubscription(raw);
       }
     } catch {
-      // Keep default free summary silently when offline or unconfigured.
+      // Fail silently; default free summary stays active.
     }
   }, []);
 
   useEffect(() => {
-    if (currentRoute === "/pricing") {
-      void refreshSubscription();
-    }
-  }, [currentRoute, refreshSubscription]);
+    isMountedRef.current = true;
+    void refreshSubscription();
+    return () => {
+      isMountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, [refreshSubscription]);
 
   useEffect(() => {
-    if (lastTrackedRouteRef.current === currentRoute) {
+    syncRouteMetadata(currentRoute);
+  }, [currentRoute]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
       return;
     }
-    lastTrackedRouteRef.current = currentRoute;
-    if (currentRoute === "/pricing") {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "pricing_viewed",
-        sessionId: getSessionId(),
-      });
-    } else if (currentRoute === "/tip") {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "tip_page_viewed",
-        sessionId: getSessionId(),
-        roleId: tipRoleIdRef.current,
-      });
-    }
-  }, [currentRoute, getSessionId, onTrackEvent]);
+    const handlePopState = () => {
+      setCurrentRoute(resolveAppRouteFromPathname(window.location.pathname));
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
-  const handleTrackShare = useCallback(
-    (roleId: ShiftRoleId, channel: ShareChannel) => {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "share_clicked",
-        sessionId: getSessionId(),
-        roleId,
-        channel,
-      });
+  useEffect(() => {
+    if (currentRoute === "/" && (messages.length > 0 || isSending)) {
+      endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+    }
+  }, [currentRoute, messages.length, isSending]);
+
+  const navigateTo = useCallback((route: AppRoute) => {
+    setCurrentRoute(route);
+    if (typeof window !== "undefined") {
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (route !== currentUrl) {
+        try {
+          window.history.pushState(window.history.state, "", route);
+        } catch {
+          // Ignore opaque origin history errors.
+        }
+      }
+    }
+  }, []);
+
+  const nextId = useCallback(() => {
+    const id = `bot-${messageSeqRef.current}`;
+    messageSeqRef.current += 1;
+    return id;
+  }, []);
+
+  const sendQuestion = useCallback(
+    async (rawQuestion: string) => {
+      const question = rawQuestion.trim();
+      if (!question || isSending) {
+        return;
+      }
+      const history = buildRecentHistory(messagesRef.current);
+      const userMsg: BotChatMessage = {
+        id: nextId(),
+        role: "user",
+        text: question,
+      };
+      setMessages((prev) => [...prev, userMsg]);
+      setInputValue("");
+      setIsSending(true);
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-session-id": getSessionId(),
+          },
+          body: JSON.stringify({ question, history }),
+          signal: controller.signal,
+        });
+        const data = (await res.json().catch(() => null)) as {
+          readonly error?: { readonly message?: string };
+        } | null;
+
+        if (!isMountedRef.current) {
+          return;
+        }
+        if (!res.ok) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: nextId(),
+              role: "error",
+              text:
+                data?.error?.message ??
+                "うまく回答を作れませんでした。少し時間をおいてお試しください。",
+            },
+          ]);
+          return;
+        }
+        if (!isBotChatResponse(data)) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: nextId(),
+              role: "error",
+              text: "回答データの形式を確認できませんでした。もう一度お試しください。",
+            },
+          ]);
+          return;
+        }
+        setMessages((prev) => [
+          ...prev,
+          { id: nextId(), role: "assistant", response: data },
+        ]);
+      } catch (err: unknown) {
+        if (controller.signal.aborted || !isMountedRef.current) {
+          return;
+        }
+        const message =
+          err instanceof Error && err.name === "AbortError"
+            ? "通信がキャンセルされました。"
+            : "通信に失敗しました。ネットワーク環境を確認してお試しください。";
+        setMessages((prev) => [
+          ...prev,
+          { id: nextId(), role: "error", text: message },
+        ]);
+      } finally {
+        if (isMountedRef.current) {
+          setIsSending(false);
+        }
+      }
     },
-    [getSessionId, onTrackEvent],
+    [getSessionId, isSending, nextId],
   );
+
+  const handleReset = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setMessages([]);
+    setInputValue("");
+    setIsSending(false);
+    setCopiedId(null);
+    setSharedId(null);
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void sendQuestion(inputValue);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229
+    ) {
+      event.preventDefault();
+      void sendQuestion(inputValue);
+    }
+  };
+
+  const handleCopyAnswer = async (id: string, text: string) => {
+    if (typeof navigator?.clipboard?.writeText !== "function") {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      window.setTimeout(() => {
+        setCopiedId((cur) => (cur === id ? null : cur));
+      }, 2000);
+    } catch {
+      // Ignore clipboard failures safely.
+    }
+  };
+
+  const handleShareBot = async (id: string) => {
+    const shareUrl = buildBotShareUrl(
+      typeof window !== "undefined" ? window.location.origin : undefined,
+    );
+    const shareText = buildBotShareText();
+    if (typeof navigator?.share === "function") {
+      try {
+        await navigator.share({
+          title: "たっちゃんBot",
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // Fall through to copy link.
+      }
+    }
+    if (typeof navigator?.clipboard?.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+        setSharedId(id);
+        window.setTimeout(() => {
+          setSharedId((cur) => (cur === id ? null : cur));
+        }, 2000);
+      } catch {
+        // Ignore clipboard failures safely.
+      }
+    }
+  };
 
   const handleTrackPricingAction = useCallback(
     (
-      event:
+      action:
         | "checkout_clicked"
         | "portal_clicked"
         | "sync_code_issued"
@@ -580,7 +365,7 @@ export function App({
     ) => {
       onTrackEvent({
         schemaVersion: 1,
-        event,
+        event: action,
         sessionId: getSessionId(),
       });
     },
@@ -593,825 +378,311 @@ export function App({
         schemaVersion: 1,
         event: "tip_checkout_clicked",
         sessionId: getSessionId(),
-        roleId: tipRoleIdRef.current,
+        roleId: null,
         amountJpy,
       });
     },
     [getSessionId, onTrackEvent],
   );
 
-  const handleOpenTipFromDeliverable = useCallback((roleId: ShiftRoleId) => {
-    setTipRoleId(roleId);
-    setCurrentRoute("/tip");
-    if (typeof window !== "undefined") {
-      try {
-        window.history.pushState(window.history.state, "", "/tip");
-      } catch {
-        // Ignore sandboxed/opaque origin history errors safely.
+  const latestAssistantIndex = (() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i]?.role === "assistant") {
+        return i;
       }
     }
-  }, []);
-
-  useEffect(() => {
-    syncRouteMetadata(currentRoute);
-  }, [currentRoute]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    const handlePopState = () => {
-      setIsHistoryOpen(false);
-      const nextRoute = resolveAppRouteFromPathname(window.location.pathname);
-      setCurrentRoute(nextRoute);
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
-
-  useEffect(() => {
-    if (currentRoute !== "/") {
-      return;
-    }
-    syncCategoryQueryParam(
-      chatState.step === "select_role"
-        ? null
-        : (chatState.selectedCategoryId ?? null),
-    );
-  }, [currentRoute, chatState.step, chatState.selectedCategoryId]);
-
-  const handleExportCalendar = (message: DeliverableChatMessage) => {
-    if (message.deliverable.roleId !== "running-coach") {
-      return;
-    }
-    downloadRunningPlanIcs(message.deliverable.response.plan);
-  };
-
-  const handleCloseHistory = () => {
-    setIsHistoryOpen(false);
-  };
-
-  const handleToggleHistoryEnabled = (nextEnabled: boolean) => {
-    const persisted = persistHistoryEnabled(nextEnabled);
-    setHistoryStorageError(
-      persisted
-        ? null
-        : "この端末のブラウザに保存できませんでした。シークレットモードや空き容量をご確認ください。",
-    );
-    const nextState = { ...historyStateRef.current, enabled: nextEnabled };
-    historyStateRef.current = nextState;
-    setHistoryState(nextState);
-  };
-
-  const handleOpenHistoryEntry = (entry: SavedHistoryEntry) => {
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    inFlightRef.current = false;
-    copyTokenRef.current += 1;
-    const deliverable = toDeliverableFromHistory(entry);
-    const next = restoreSavedDeliverable(stateRef.current, deliverable);
-    stateRef.current = next;
-    setChatState(next);
-    setCustomInput("");
-    setCustomError(null);
-    setCopiedMessageId(null);
-    setCopyFailedTarget(null);
-    setIsHistoryOpen(false);
-  };
-
-  const handleRemoveHistoryEntry = (id: string) => {
-    const result = removeHistoryEntry(historyStateRef.current.entries, id);
-    setHistoryStorageError(
-      result.persisted ? null : "端末の履歴削除を保存できませんでした。",
-    );
-    const nextState = { ...historyStateRef.current, entries: result.entries };
-    historyStateRef.current = nextState;
-    setHistoryState(nextState);
-  };
-
-  const handleClearHistory = () => {
-    const result = clearHistoryEntries();
-    setHistoryStorageError(
-      result.persisted ? null : "端末の履歴削除を保存できませんでした。",
-    );
-    const nextState = { ...historyStateRef.current, entries: result.entries };
-    historyStateRef.current = nextState;
-    setHistoryState(nextState);
-  };
-
-  const handlePrintDeliverable = (message: DeliverableChatMessage) => {
-    if (typeof window === "undefined" || typeof window.print !== "function") {
-      return;
-    }
-    // Restore any previously expanded <details> before starting a new print cycle.
-    for (const el of closedPrintDetailsRef.current) {
-      el.open = false;
-    }
-    closedPrintDetailsRef.current = [];
-    // Commit single-card target synchronously before expanding <details> and invoking print (preserves user activation).
-    flushSync(() => {
-      setPrintingMessageId(message.id);
-    });
-    const target = document.querySelector('[data-print-target="true"]');
-    const closed: HTMLDetailsElement[] = [];
-    if (target) {
-      for (const el of target.querySelectorAll("details")) {
-        if (!el.open) {
-          el.open = true;
-          closed.push(el);
-        }
-      }
-    }
-    closedPrintDetailsRef.current = closed;
-    try {
-      window.print();
-    } catch {
-      for (const el of closedPrintDetailsRef.current) {
-        el.open = false;
-      }
-      closedPrintDetailsRef.current = [];
-      setPrintingMessageId(null);
-    }
-  };
-
-  const selectedRole = findShiftRoleById(roles, chatState.selectedRoleId);
-  const theme = getShiftTheme(chatState.selectedRoleId);
-  const intakeProgress = getIntakeProgress(
-    chatState.step,
-    chatState.intakeDepth,
-    chatState.selectedCategoryId,
-  );
-  const intakeQuestionCounts = getIntakeQuestionCounts(
-    chatState.selectedRoleId,
-    chatState.selectedCategoryId,
-  );
-  const summaryChips = getIntakeSummaryChips(chatState);
-  const canGoBack = canGoBackOneStep(
-    chatState.step,
-    chatState.intakeDepth,
-    chatState.selectedCategoryId,
-  );
-  const customInputConfig = getCustomInputConfig(chatState.step);
-  const latestDeliverable = getLatestDeliverable(chatState.messages);
-  const latestDeliverableId = latestDeliverable?.id ?? null;
-  const dockCopyStatus: CopyStatus =
-    latestDeliverableId !== null && copiedMessageId === latestDeliverableId
-      ? "copied"
-      : latestDeliverableId !== null &&
-          copyFailedTarget?.id === latestDeliverableId &&
-          copyFailedTarget.source === "dock"
-        ? "failed"
-        : "idle";
-  const quickReplies = getQuickReplies(chatState, roles, dockCopyStatus);
-  const showResetButton =
-    chatState.step !== "select_role" ||
-    chatState.messages.some(
-      (message) => message.sender === "user" || message.kind === "deliverable",
-    );
-
-  const shortSelectedRoleTitle = selectedRole?.title.replace(
-    "のたっちゃん",
-    "",
-  );
-  const statusBadgeText =
-    selectedRole?.status === "available"
-      ? `出勤中: ${shortSelectedRoleTitle}`
-      : selectedRole?.status === "coming_soon"
-        ? `準備中: ${shortSelectedRoleTitle}`
-        : "待機中";
-
-  const requestDeliverable = async (payload: ShiftGenerateEffect) => {
-    if (inFlightRef.current) {
-      return;
-    }
-
-    const controller = new AbortController();
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = controller;
-    inFlightRef.current = true;
-
-    try {
-      const res = await fetch(SHIFT_ENDPOINT_MAP[payload.kind], {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Session-Id": getSessionId(),
-        },
-        body: JSON.stringify(payload.request),
-        signal: controller.signal,
-      });
-
-      if (abortControllerRef.current !== controller) {
-        return;
-      }
-
-      if (!res.ok) {
-        const rawErr: unknown = await res.json().catch(() => null);
-        if (abortControllerRef.current !== controller) {
-          return;
-        }
-        setChatState((prev) =>
-          failGeneration(prev, extractApiErrorMessages(rawErr)),
-        );
-        return;
-      }
-
-      const rawData: unknown = await res.json().catch(() => null);
-      if (abortControllerRef.current !== controller) {
-        return;
-      }
-
-      const deliverable = parseDeliverable(payload, rawData);
-      if (!deliverable) {
-        setChatState((prev) =>
-          failGeneration(prev, [
-            "回答をうまく受け取れませんでした。少し時間をおいてお試しください。",
-          ]),
-        );
-        return;
-      }
-
-      setChatState((prev) => completeGeneration(prev, deliverable));
-      if (deliverable.response.aiUsage !== undefined) {
-        const usage = deliverable.response.aiUsage;
-        setSubscription((prev) => ({
-          ...prev,
-          planTier: usage.planTier,
-          dailyAiUsed: usage.used,
-          dailyAiLimit: usage.limit,
-        }));
-      }
-      if (historyStateRef.current.enabled) {
-        const entry = createSavedHistoryEntry(deliverable, createSessionId());
-        if (entry !== null) {
-          const result = appendHistoryEntry(
-            historyStateRef.current.entries,
-            entry,
-          );
-          setHistoryStorageError(
-            result.persisted
-              ? null
-              : "履歴をこの端末に保存できませんでした（空き容量不足や保存を制限する設定をご確認ください）。",
-          );
-          const nextState = {
-            ...historyStateRef.current,
-            entries: result.entries,
-          };
-          historyStateRef.current = nextState;
-          setHistoryState(nextState);
-        }
-      }
-    } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return;
-      }
-      if (abortControllerRef.current !== controller) {
-        return;
-      }
-      setChatState((prev) =>
-        failGeneration(prev, [
-          "通信エラーが発生しました。ネットワーク状態を確認して再度お試しください。",
-        ]),
-      );
-    } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-        inFlightRef.current = false;
-      }
-    }
-  };
-
-  const handleCopyDeliverable = async (
-    target?: DeliverableChatMessage,
-    source: "card" | "dock" = "dock",
-  ) => {
-    const resolved = target ?? getLatestDeliverable(stateRef.current.messages);
-    if (!resolved) {
-      return;
-    }
-
-    copyTokenRef.current += 1;
-    const token = copyTokenRef.current;
-
-    try {
-      const text = formatDeliverableAsText(resolved.deliverable);
-      await navigator.clipboard.writeText(text);
-      if (isMountedRef.current && copyTokenRef.current === token) {
-        setCopiedMessageId(resolved.id);
-        setCopyFailedTarget(null);
-        onTrackEvent({
-          schemaVersion: 1,
-          event: "deliverable_copied",
-          sessionId: getSessionId(),
-          roleId: resolved.deliverable.roleId,
-          mode: resolved.deliverable.response.mode,
-          responseId: resolved.id,
-        });
-      }
-    } catch {
-      if (isMountedRef.current && copyTokenRef.current === token) {
-        setCopiedMessageId(null);
-        setCopyFailedTarget({ id: resolved.id, source });
-      }
-    }
-  };
-
-  const handleSelectOption = (option: QuickReplyOption) => {
-    const current = stateRef.current;
-    if (current.step === "generating") {
-      return;
-    }
-
-    if (option.kind !== "copy_deliverable") {
-      copyTokenRef.current += 1;
-      setCopiedMessageId(null);
-      setCopyFailedTarget(null);
-    }
-
-    const transition = applyQuickReply(current, option, roles);
-    const didTransition = transition.state !== current;
-    stateRef.current = transition.state;
-    setChatState(transition.state);
-    setCustomInput("");
-    setCustomError(null);
-
-    if (option.kind === "select_role" && didTransition) {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "role_selected",
-        sessionId: getSessionId(),
-        roleId: option.roleId,
-      });
-    } else if (
-      option.kind === "open_custom_input" &&
-      didTransition &&
-      !current.isCustomInputOpen &&
-      current.selectedRoleId !== null
-    ) {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "custom_input_opened",
-        sessionId: getSessionId(),
-        roleId: current.selectedRoleId,
-        step: current.step,
-      });
-    } else if (
-      (option.kind === "adjust_deliverable" ||
-        option.kind === "followup_deliverable") &&
-      didTransition &&
-      transition.effect.kind !== "none" &&
-      current.selectedRoleId !== null
-    ) {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "deliverable_adjusted",
-        sessionId: getSessionId(),
-        roleId: current.selectedRoleId,
-      });
-    } else if (
-      option.kind === "restart_role" &&
-      didTransition &&
-      current.selectedRoleId !== null
-    ) {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "role_restarted",
-        sessionId: getSessionId(),
-        roleId: current.selectedRoleId,
-      });
-    }
-
-    if (transition.effect.kind === "generate") {
-      void requestDeliverable(transition.effect.payload);
-    } else if (transition.effect.kind === "preview_sample") {
-      handlePreviewSample("blueprint");
-    } else if (transition.effect.kind === "copy_deliverable") {
-      void handleCopyDeliverable();
-    }
-  };
-
-  const handleSelectRoleFromWelcome = (roleId: ShiftRoleId, title: string) => {
-    handleSelectOption({
-      kind: "select_role",
-      roleId,
-      label: title,
-    });
-  };
-
-  const handleSelectCategory = (categoryId: AutomationCategoryId) => {
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    inFlightRef.current = false;
-    copyTokenRef.current += 1;
-    const next = startAutomationCategory(stateRef.current, categoryId);
-    stateRef.current = next;
-    setChatState(next);
-    setCustomInput("");
-    setCustomError(null);
-    setCopiedMessageId(null);
-    setCopyFailedTarget(null);
-    onTrackEvent({
-      schemaVersion: 1,
-      event: "role_selected",
-      sessionId: getSessionId(),
-      roleId: "automation-engineer",
-    });
-  };
-
-  const handlePreviewSample = (
-    categoryId: AutomationCategoryId = "blueprint",
-  ) => {
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    inFlightRef.current = false;
-    copyTokenRef.current += 1;
-    const sample = buildSampleForCategory(categoryId);
-    const next = showSampleDeliverable(stateRef.current, sample);
-    stateRef.current = next;
-    setChatState(next);
-    setCustomInput("");
-    setCustomError(null);
-    setCopiedMessageId(null);
-    setCopyFailedTarget(null);
-    onTrackEvent({
-      schemaVersion: 1,
-      event: "sample_previewed",
-      sessionId: getSessionId(),
-      roleId: "automation-engineer",
-    });
-  };
-
-  const handleJumpToStep = (targetStep: ChatStep) => {
-    const prev = stateRef.current;
-    const next = jumpToIntakeStep(prev, targetStep);
-    if (next === prev) {
-      return;
-    }
-    stateRef.current = next;
-    setChatState(next);
-    setCustomInput("");
-    setCustomError(null);
-    copyTokenRef.current += 1;
-    setCopiedMessageId(null);
-    setCopyFailedTarget(null);
-    if (prev.selectedRoleId !== null) {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "step_back",
-        sessionId: getSessionId(),
-        roleId: prev.selectedRoleId,
-        step: prev.step,
-      });
-    }
-  };
-
-  const handleChangeIntakeDepth = (depth: IntakeDepth) => {
-    const prev = stateRef.current;
-    const next = setIntakeDepth(prev, depth);
-    if (next === prev) {
-      return;
-    }
-    stateRef.current = next;
-    setChatState(next);
-    setCustomInput("");
-    setCustomError(null);
-    if (prev.selectedRoleId !== null) {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "intake_depth_changed",
-        sessionId: getSessionId(),
-        roleId: prev.selectedRoleId,
-        depth,
-      });
-    }
-  };
-
-  const handleGoBack = () => {
-    const prev = stateRef.current;
-    const next = goBackOneStep(prev);
-    stateRef.current = next;
-    setChatState(next);
-    setCustomInput("");
-    setCustomError(null);
-    copyTokenRef.current += 1;
-    setCopiedMessageId(null);
-    setCopyFailedTarget(null);
-
-    if (next !== prev && prev.selectedRoleId !== null) {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "step_back",
-        sessionId: getSessionId(),
-        roleId: prev.selectedRoleId,
-        step: prev.step,
-      });
-    }
-  };
-
-  const handleCustomInputSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const prev = stateRef.current;
-    const trimmedLength = customInput.trim().length;
-    const submission = submitCustomInput(prev, customInput);
-    if (!submission.ok) {
-      setCustomError(submission.error);
-      return;
-    }
-
-    stateRef.current = submission.transition.state;
-    setChatState(submission.transition.state);
-    setCustomInput("");
-    setCustomError(null);
-    copyTokenRef.current += 1;
-    setCopiedMessageId(null);
-    setCopyFailedTarget(null);
-
-    if (prev.selectedRoleId !== null) {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "custom_input_submitted",
-        sessionId: getSessionId(),
-        roleId: prev.selectedRoleId,
-        step: prev.step,
-        lengthBucket: getLengthBucket(trimmedLength),
-      });
-    }
-
-    if (submission.transition.effect.kind === "generate") {
-      void requestDeliverable(submission.transition.effect.payload);
-    }
-  };
-
-  const handleCloseCustomInput = () => {
-    const next = closeCustomInput(stateRef.current);
-    stateRef.current = next;
-    setChatState(next);
-    setCustomInput("");
-    setCustomError(null);
-  };
-
-  const handleRateHelpful = (message: DeliverableChatMessage) => {
-    if (feedbackRef.current[message.id]?.kind === "submitted") {
-      return;
-    }
-    const next: Readonly<Record<string, FeedbackUiState>> = {
-      ...feedbackRef.current,
-      [message.id]: { kind: "submitted", rating: "helpful" },
-    };
-    feedbackRef.current = next;
-    setFeedbackByMessageId(next);
-    onTrackEvent({
-      schemaVersion: 1,
-      event: "feedback_submitted",
-      sessionId: getSessionId(),
-      roleId: message.deliverable.roleId,
-      mode: message.deliverable.response.mode,
-      rating: "helpful",
-      responseId: message.id,
-    });
-  };
-
-  const handleOpenFeedbackReasons = (messageId: string) => {
-    if (feedbackRef.current[messageId]?.kind === "submitted") {
-      return;
-    }
-    const next: Readonly<Record<string, FeedbackUiState>> = {
-      ...feedbackRef.current,
-      [messageId]: { kind: "picking_reason" },
-    };
-    feedbackRef.current = next;
-    setFeedbackByMessageId(next);
-  };
-
-  const handleCancelFeedbackReasons = (messageId: string) => {
-    if (feedbackRef.current[messageId]?.kind !== "picking_reason") {
-      return;
-    }
-    const next: Readonly<Record<string, FeedbackUiState>> = {
-      ...feedbackRef.current,
-      [messageId]: { kind: "idle" },
-    };
-    feedbackRef.current = next;
-    setFeedbackByMessageId(next);
-  };
-
-  const handleSubmitFeedbackReason = (
-    message: DeliverableChatMessage,
-    reason?: FeedbackReason,
-  ) => {
-    if (feedbackRef.current[message.id]?.kind === "submitted") {
-      return;
-    }
-    const next: Readonly<Record<string, FeedbackUiState>> = {
-      ...feedbackRef.current,
-      [message.id]: {
-        kind: "submitted",
-        rating: "needs_work",
-        ...(reason !== undefined ? { reason } : {}),
-      },
-    };
-    feedbackRef.current = next;
-    setFeedbackByMessageId(next);
-    onTrackEvent({
-      schemaVersion: 1,
-      event: "feedback_submitted",
-      sessionId: getSessionId(),
-      roleId: message.deliverable.roleId,
-      mode: message.deliverable.response.mode,
-      rating: "needs_work",
-      ...(reason !== undefined ? { reason } : {}),
-      responseId: message.id,
-    });
-  };
-
-  const handleRegenerateWithReason = (
-    message: DeliverableChatMessage,
-    reason: FeedbackReason,
-  ) => {
-    const current = stateRef.current;
-    const transition = buildRedoWithReasonTransition(
-      current,
-      message.deliverable,
-      reason,
-    );
-    if (!transition) {
-      return;
-    }
-    copyTokenRef.current += 1;
-    setCopiedMessageId(null);
-    setCopyFailedTarget(null);
-    stateRef.current = transition.state;
-    setChatState(transition.state);
-    setCustomInput("");
-    setCustomError(null);
-    onTrackEvent({
-      schemaVersion: 1,
-      event: "deliverable_adjusted",
-      sessionId: getSessionId(),
-      roleId: message.deliverable.roleId,
-    });
-    if (transition.effect.kind === "generate") {
-      void requestDeliverable(transition.effect.payload);
-    }
-  };
-
-  const handleReset = () => {
-    const prev = stateRef.current;
-    if (
-      prev.step !== "select_role" ||
-      prev.messages.some(
-        (message) =>
-          message.sender === "user" || message.kind === "deliverable",
-      )
-    ) {
-      onTrackEvent({
-        schemaVersion: 1,
-        event: "session_reset",
-        sessionId: getSessionId(),
-        roleId: prev.selectedRoleId,
-        step: prev.step,
-      });
-    }
-    sessionIdRef.current = createSessionId();
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    inFlightRef.current = false;
-    copyTokenRef.current += 1;
-    const initial = createInitialChatState(roles);
-    stateRef.current = initial;
-    setChatState(initial);
-    setCustomInput("");
-    setCustomError(null);
-    setCopiedMessageId(null);
-    setCopyFailedTarget(null);
-    feedbackRef.current = {};
-    setFeedbackByMessageId({});
-  };
+    return -1;
+  })();
 
   return (
-    // Clip both axes and anchor sr-only children on the 100dvh shell so nothing triggers an outer page scrollbar.
-    <div
-      data-print-mode={printingMessageId !== null ? "single" : undefined}
-      className="app-backdrop relative flex h-dvh flex-col overflow-hidden text-slate-900"
-    >
-      <header className="shrink-0 border-b border-slate-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 py-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:gap-3 sm:py-3 sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <TatchanAvatar roleId={chatState.selectedRoleId} size="md" />
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-slate-50 text-slate-900">
+      <header className="shrink-0 border-b border-slate-200/80 bg-white/90 px-3 py-2.5 backdrop-blur-sm sm:px-5">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTo("/")}
+            className="flex min-w-0 items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          >
+            <TatchanAvatar roleId={null} size="sm" />
             <div className="min-w-0">
-              <h1 className="heading-tight truncate text-sm font-bold text-slate-900 sm:text-base">
-                レンタルたっちゃん
+              <h1 className="truncate text-sm font-bold leading-tight text-slate-900 sm:text-base">
+                たっちゃんBot
               </h1>
-              <p
-                className={`truncate text-xs font-medium ${
-                  selectedRole?.status === "coming_soon"
-                    ? "text-amber-800"
-                    : theme.accentBadgeText
-                }`}
-              >
-                {statusBadgeText}
+              <p className="truncate text-[11px] font-medium text-emerald-800 sm:text-xs">
+                たっちゃん本人の公開情報から回答
               </p>
             </div>
-          </div>
+          </button>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {currentRoute === "/" && messages.length > 0 && (
             <button
-              ref={historyButtonRef}
               type="button"
-              onClick={() => setIsHistoryOpen(true)}
-              aria-haspopup="dialog"
-              aria-expanded={isHistoryOpen}
-              className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:gap-1.5 sm:px-3.5`}
+              onClick={handleReset}
+              aria-label="会話をクリア"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700"
             >
-              <HistoryIcon className="h-3.5 w-3.5 shrink-0" />
-              <span className="sr-only sm:not-sr-only">履歴</span>
-              {historyState.entries.length > 0 && (
-                <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
-                  {historyState.entries.length}
-                </span>
-              )}
+              <RotateCcwIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">会話をクリア</span>
             </button>
-            {showResetButton && currentRoute === "/" && (
-              <button
-                type="button"
-                onClick={handleReset}
-                className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${theme.focusOutline} sm:gap-1.5 sm:px-3.5`}
-              >
-                <RotateCcwIcon className="h-3.5 w-3.5 shrink-0" />
-                <span className="sr-only sm:not-sr-only">最初から</span>
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </header>
 
       {currentRoute === "/" ? (
         <>
-          <ChatMessageList
-            messages={chatState.messages}
-            step={chatState.step}
-            roles={roles}
-            selectedRoleId={chatState.selectedRoleId}
-            isGenerating={chatState.step === "generating"}
-            copiedMessageId={copiedMessageId}
-            copyFailedMessageId={
-              copyFailedTarget?.source === "card" ? copyFailedTarget.id : null
-            }
-            printingMessageId={printingMessageId}
-            onSelectRole={handleSelectRoleFromWelcome}
-            onSelectCategory={handleSelectCategory}
-            onPreviewSample={() => handlePreviewSample("blueprint")}
-            onCopyDeliverable={(message) => {
-              void handleCopyDeliverable(message, "card");
-            }}
-            onPrintDeliverable={handlePrintDeliverable}
-            onExportCalendar={handleExportCalendar}
-            onTrackShare={handleTrackShare}
-            onOpenPricing={() => navigateTo("/pricing")}
-            onOpenTip={handleOpenTipFromDeliverable}
-            onNavigate={navigateTo}
-            feedbackByMessageId={feedbackByMessageId}
-            onRateHelpful={handleRateHelpful}
-            onOpenFeedbackReasons={handleOpenFeedbackReasons}
-            onCancelFeedbackReasons={handleCancelFeedbackReasons}
-            onSubmitFeedbackReason={handleSubmitFeedbackReason}
-            onRegenerateWithReason={handleRegenerateWithReason}
-          />
+          <main
+            aria-label="たっちゃんBot とのチャット"
+            className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-6"
+          >
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+              {messages.length === 0 ? (
+                <section className="space-y-6 py-4 sm:py-8">
+                  <div className="flex flex-col items-center space-y-3 text-center">
+                    <TatchanAvatar roleId={null} size="lg" />
+                    <div className="space-y-1.5">
+                      <h2 className="heading-tight text-xl font-bold text-slate-900 sm:text-2xl">
+                        たっちゃんに聞いてみる
+                      </h2>
+                      <p className="mx-auto max-w-[52ch] text-sm leading-relaxed text-slate-600">
+                        熊本で走り・教え・つくるたっちゃんの公開情報をもとに答えます。分からないことや未公開のことは、推測せず正直に「分からない」と返します。
+                      </p>
+                    </div>
+                  </div>
 
-          {chatState.step === "error" && chatState.lastError.length > 0 && (
-            <div role="alert" className="sr-only">
-              {chatState.lastError.join(" ")}
+                  <div className="space-y-2.5">
+                    <p className="text-center text-xs font-semibold text-slate-500">
+                      まずはここから聞いてみる
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {BOT_STARTER_QUESTIONS.map((q) => (
+                        <button
+                          key={q}
+                          type="button"
+                          onClick={() => {
+                            void sendQuestion(q);
+                          }}
+                          className="inline-flex min-h-11 items-center rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-left text-xs font-semibold text-slate-800 shadow-xs transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:text-sm"
+                        >
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <AppFooter currentRoute="/" onNavigate={navigateTo} />
+                </section>
+              ) : (
+                <>
+                  {messages.map((msg, idx) => {
+                    if (msg.role === "user") {
+                      return (
+                        <div key={msg.id} className="flex justify-end">
+                          <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm bg-emerald-700 px-4 py-2.5 text-sm leading-relaxed text-white shadow-xs sm:max-w-[72%]">
+                            {msg.text}
+                          </p>
+                        </div>
+                      );
+                    }
+
+                    if (msg.role === "error") {
+                      return (
+                        <div key={msg.id} className="flex items-start gap-2.5">
+                          <TatchanAvatar roleId={null} size="sm" />
+                          <p
+                            role="alert"
+                            className="max-w-[86%] rounded-2xl rounded-tl-sm border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm leading-relaxed text-rose-900"
+                          >
+                            {msg.text}
+                          </p>
+                        </div>
+                      );
+                    }
+
+                    const { response } = msg;
+                    const isLatest = idx === latestAssistantIndex;
+
+                    return (
+                      <div key={msg.id} className="flex items-start gap-2.5">
+                        <TatchanAvatar roleId={null} size="sm" />
+                        <div className="min-w-0 max-w-[88%] space-y-2.5 sm:max-w-[80%]">
+                          <article className="space-y-3 rounded-2xl rounded-tl-sm border border-slate-200/90 bg-white px-4 py-3 shadow-xs">
+                            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-900">
+                              {response.answer}
+                            </p>
+
+                            {response.quotaExceeded && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                                <span>
+                                  本日の AI
+                                  回答上限に達したため、公開情報からの抜粋で返しました。
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => navigateTo("/pricing")}
+                                  className="min-h-8 shrink-0 rounded-full border border-amber-300 bg-white px-2.5 py-0.5 font-semibold text-amber-950 hover:bg-amber-100"
+                                >
+                                  料金プランを見る
+                                </button>
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  response.confidence === "none"
+                                    ? "bg-slate-100 text-slate-600"
+                                    : "bg-emerald-50 text-emerald-900"
+                                }`}
+                              >
+                                {response.confidence === "none"
+                                  ? "公開情報なし"
+                                  : response.mode === "ai"
+                                    ? `根拠 ${response.sources.length}件・AI回答`
+                                    : `根拠 ${response.sources.length}件・抜粋回答`}
+                              </span>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void handleCopyAnswer(
+                                    msg.id,
+                                    response.answer,
+                                  );
+                                }}
+                                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                {copiedId === msg.id ? (
+                                  <>
+                                    <CheckIcon className="h-3 w-3 text-emerald-700" />
+                                    <span>コピー済み</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <CopyIcon className="h-3 w-3" />
+                                    <span>コピー</span>
+                                  </>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void handleShareBot(msg.id);
+                                }}
+                                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                {sharedId === msg.id ? (
+                                  <>
+                                    <CheckIcon className="h-3 w-3 text-emerald-700" />
+                                    <span>リンクをコピー</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ShareIcon className="h-3 w-3" />
+                                    <span>共有</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+
+                            {response.sources.length > 0 && (
+                              <details className="rounded-xl border border-slate-200/80 bg-slate-50/80 text-xs">
+                                <summary className="min-h-9 cursor-pointer select-none px-3 py-2 font-semibold text-slate-700">
+                                  根拠になったたっちゃんの情報（
+                                  {response.sources.length}件）
+                                </summary>
+                                <ul className="space-y-2 border-t border-slate-200/70 px-3 py-2.5">
+                                  {response.sources.map((src) => (
+                                    <li
+                                      key={src.id}
+                                      className="flex items-start gap-2 leading-relaxed text-slate-700"
+                                    >
+                                      <span className="mt-0.5 shrink-0 whitespace-nowrap rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                        {src.label}
+                                      </span>
+                                      <span className="min-w-0 break-words">
+                                        {src.content}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </details>
+                            )}
+                          </article>
+
+                          {isLatest &&
+                            !isSending &&
+                            response.followUpQuestions.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {response.followUpQuestions.map((fq) => (
+                                  <button
+                                    key={fq}
+                                    type="button"
+                                    onClick={() => {
+                                      void sendQuestion(fq);
+                                    }}
+                                    className="inline-flex min-h-9 items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-950"
+                                  >
+                                    {fq}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {isSending && (
+                    <div className="flex items-start gap-2.5">
+                      <TatchanAvatar roleId={null} size="sm" />
+                      <div
+                        aria-live="polite"
+                        className="rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-xs"
+                      >
+                        たっちゃんの情報から探しています...
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+              <div ref={endRef} />
             </div>
-          )}
+          </main>
 
-          <QuickReplyDock
-            step={chatState.step}
-            selectedRoleId={chatState.selectedRoleId}
-            options={quickReplies}
-            intakeProgress={intakeProgress}
-            intakeDepth={chatState.intakeDepth}
-            intakeQuestionCounts={intakeQuestionCounts}
-            summaryChips={summaryChips}
-            hasWelcomeGrid={roles.length > 0}
-            canGoBack={canGoBack}
-            customInputConfig={customInputConfig}
-            isCustomInputOpen={chatState.isCustomInputOpen}
-            customInputValue={customInput}
-            customInputError={customError}
-            copyStatus={dockCopyStatus}
-            onSelectOption={handleSelectOption}
-            onGoBack={handleGoBack}
-            onChangeIntakeDepth={handleChangeIntakeDepth}
-            onJumpToStep={handleJumpToStep}
-            onCustomInputChange={(value) => {
-              setCustomInput(value);
-              if (customError !== null) {
-                setCustomError(null);
-              }
-            }}
-            onCustomInputSubmit={handleCustomInputSubmit}
-            onCloseCustomInput={handleCloseCustomInput}
-          />
+          <div className="shrink-0 border-t border-slate-200/80 bg-white px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-5">
+            <form
+              onSubmit={handleSubmit}
+              className="mx-auto w-full max-w-3xl space-y-1.5"
+            >
+              <div className="flex items-end gap-2">
+                <label htmlFor="bot-question-input" className="sr-only">
+                  たっちゃんへの質問
+                </label>
+                <textarea
+                  id="bot-question-input"
+                  rows={1}
+                  maxLength={MAX_BOT_QUESTION_LENGTH}
+                  value={inputValue}
+                  disabled={isSending}
+                  onChange={(event) => setInputValue(event.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder="たっちゃんに質問を入力..."
+                  className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-slate-300 bg-slate-50/70 px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20 disabled:opacity-60"
+                />
+                <button
+                  type="submit"
+                  disabled={isSending || inputValue.trim().length === 0}
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                >
+                  送信
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                会話本文はDBに保存しません。個人情報や機密情報は入力しないでください。
+              </p>
+            </form>
+          </div>
         </>
       ) : (
         <Suspense
@@ -1435,7 +706,7 @@ export function App({
             />
           ) : currentRoute === "/tip" ? (
             <TipView
-              roleId={tipRoleId}
+              roleId={null}
               onTrackCheckout={handleTrackTipCheckout}
               onNavigate={navigateTo}
             />
@@ -1444,54 +715,6 @@ export function App({
           ) : (
             <LegalPageView route={currentRoute} onNavigate={navigateTo} />
           )}
-        </Suspense>
-      )}
-
-      {isHistoryOpen && (
-        <Suspense fallback={null}>
-          <HistoryDrawer
-            isOpen={isHistoryOpen}
-            enabled={historyState.enabled}
-            entries={historyState.entries}
-            roles={roles}
-            storageError={historyStorageError}
-            onClose={handleCloseHistory}
-            onToggleEnabled={handleToggleHistoryEnabled}
-            onOpenEntry={(entry) => {
-              handleOpenHistoryEntry(entry);
-              navigateTo("/");
-            }}
-            onStartFreshRole={(roleId) => {
-              const role = findShiftRoleById(roles, roleId);
-              setIsHistoryOpen(false);
-              if (!role) {
-                navigateTo("/");
-                return;
-              }
-              abortControllerRef.current?.abort();
-              abortControllerRef.current = null;
-              inFlightRef.current = false;
-              copyTokenRef.current += 1;
-              const fresh = createInitialChatState(roles, role.id);
-              stateRef.current = fresh;
-              navigateTo("/");
-              setChatState(fresh);
-              setCustomInput("");
-              setCustomError(null);
-              setCopiedMessageId(null);
-              setCopyFailedTarget(null);
-              feedbackRef.current = {};
-              setFeedbackByMessageId({});
-              onTrackEvent({
-                schemaVersion: 1,
-                event: "role_selected",
-                sessionId: getSessionId(),
-                roleId: role.id,
-              });
-            }}
-            onRemoveEntry={handleRemoveHistoryEntry}
-            onClearAll={handleClearHistory}
-          />
         </Suspense>
       )}
     </div>

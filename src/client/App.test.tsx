@@ -6,49 +6,29 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  DEFAULT_AUTOMATION_ENGINEER_REQUEST,
-  buildRuleBasedAutomationBlueprint,
-} from "../shared/automation-engineer.ts";
 import { App } from "./App.tsx";
 
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
-  window.localStorage.clear();
   vi.restoreAllMocks();
 });
 
-describe("App — 仕組み化担当のたっちゃん（4カテゴリ）", () => {
-  it("renders exactly 4 deliverable-based categories and minimal footer with no inquiry forms", () => {
+describe("App — tatchan-bot", () => {
+  it("renders clean single-screen welcome with starter questions and minimal footer", () => {
     render(<App onTrackEvent={vi.fn()} />);
 
     expect(
-      screen.getByRole("button", { name: "設計図を作る" }),
+      screen.getByRole("heading", { name: "たっちゃんBot" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "プロンプトを作る" }),
+      screen.getByRole("heading", { name: "たっちゃんに聞いてみる" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "ラクする手順を調べる" }),
+      screen.getByRole("button", {
+        name: "AIや仕組み化はどんな考え方で使っている？",
+      }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "アイデアを整理する" }),
-    ).toBeInTheDocument();
-
-    // Old roles and removed direct/contact routes must not appear.
-    expect(
-      screen.queryByRole("button", { name: /陸上コーチのたっちゃん/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /家庭教師のたっちゃん/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /相談役のたっちゃん/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: /直接依頼|直接相談|お問い合わせ/ }),
-    ).not.toBeInTheDocument();
 
     const footer = screen.getByRole("navigation", { name: "フッターリンク" });
     expect(footer).toHaveTextContent("料金プラン");
@@ -56,26 +36,32 @@ describe("App — 仕組み化担当のたっちゃん（4カテゴリ）", () =
     expect(footer).toHaveTextContent("特定商取引法に基づく表記");
     expect(footer).toHaveTextContent("利用規約");
     expect(footer).toHaveTextContent("プライバシーポリシー");
+    expect(screen.getByRole("contentinfo")).toHaveTextContent("tatchan.app");
   });
 
-  it("completes the 4-question quick flow straight from a category card and shows category share URL", async () => {
-    const onTrackEvent = vi.fn();
+  it("sends a starter question, renders grounded sources accordion, and supports follow-up", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input) => {
         const url = String(input);
-        if (url.includes("/api/shifts/automation-engineer")) {
+        if (url === "/api/chat") {
           return new Response(
             JSON.stringify({
-              blueprint: buildRuleBasedAutomationBlueprint({
-                ...DEFAULT_AUTOMATION_ENGINEER_REQUEST,
-                domain: "content_docs",
-                intent: "prompt",
-                painPoint:
-                  "箇条書きメモから読みやすいお知らせ・議事録を作るプロンプト",
-              }),
-              mode: "rule_based",
-              generatedAt: "2026-12-31T00:00:00.000Z",
+              answer:
+                "正直なところ、AIは人が本来のことに集中するための余白をつくる道具かなと思ってます。",
+              confidence: "high",
+              mode: "ai",
+              sources: [
+                {
+                  id: "mem-core-002",
+                  kind: "principle",
+                  label: "考え方・判断軸",
+                  content:
+                    "AIや仕組み化は『人が本来のことに集中するための余白をつくる道具』として使う。",
+                },
+              ],
+              followUpQuestions: ["小さく始めるコツは？"],
+              generatedAt: "2027-01-02T00:00:00.000Z",
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );
@@ -83,103 +69,66 @@ describe("App — 仕組み化担当のたっちゃん（4カテゴリ）", () =
         return new Response(JSON.stringify({}), { status: 200 });
       });
 
-    render(<App onTrackEvent={onTrackEvent} />);
-    fireEvent.click(screen.getByRole("button", { name: "プロンプトを作る" }));
-    expect(screen.getByText("質問 1 / 4")).toBeInTheDocument();
-    expect(window.location.search).toBe("?category=prompt");
-
+    render(<App onTrackEvent={vi.fn()} />);
     fireEvent.click(
-      screen.getByRole("button", { name: "メモからお知らせ・議事録の下書き" }),
-    );
-    expect(screen.getByText("質問 2 / 4")).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "紙・LINE・口頭連絡が中心" }),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "まずは無料枠だけで始めたい" }),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "特になし（おまかせ）" }),
+      screen.getByRole("button", {
+        name: "AIや仕組み化はどんな考え方で使っている？",
+      }),
     );
 
     await waitFor(() => {
-      expect(
-        screen.getByText("仕組み化メモ｜プロンプトを作る"),
-      ).toBeInTheDocument();
+      expect(screen.getAllByText(/余白をつくる道具/).length).toBeGreaterThan(0);
     });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/shifts/automation-engineer",
-      expect.anything(),
-    );
-
-    // Action bar stays simple: no 本人に依頼 / 本人に相談 button.
+    expect(fetchMock).toHaveBeenCalledWith("/api/chat", expect.anything());
+    expect(screen.getByText("根拠 1件・AI回答")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /本人に依頼|本人に相談/ }),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "仕組み化メモ｜プロンプトを作るの案内リンクを共有",
-      }),
-    );
-    const xLink = screen.getByRole("link", { name: "Xで共有" });
-    expect(xLink.getAttribute("href")).toContain("category%3Dprompt");
-
-    // Cross-category suggestion lets users hop to another category cleanly.
-    expect(screen.getByText("別のカテゴリも試す:")).toBeInTheDocument();
+      screen.getByText("根拠になったたっちゃんの情報（1件）"),
+    ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "設計図を作る" }),
+      screen.getByRole("button", { name: "小さく始めるコツは？" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "会話をクリア" }));
+    expect(
+      screen.getByRole("heading", { name: "たっちゃんに聞いてみる" }),
     ).toBeInTheDocument();
   });
 
-  it("previews sample without API calls and supports opening HistoryDrawer", async () => {
+  it("ignores Enter while IME composing and submits on normal Enter", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
-    const onTrackEvent = vi.fn();
+      .mockImplementation(async (input) => {
+        if (String(input) === "/api/chat") {
+          return new Response(
+            JSON.stringify({
+              answer: "テスト回答です。",
+              confidence: "none",
+              mode: "rule_based",
+              sources: [],
+              followUpQuestions: [],
+              generatedAt: "2027-01-02T00:00:00.000Z",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      });
 
-    render(<App onTrackEvent={onTrackEvent} />);
-    fireEvent.click(screen.getByRole("button", { name: "サンプルを1つ見る" }));
+    render(<App onTrackEvent={vi.fn()} />);
+    const input = screen.getByLabelText("たっちゃんへの質問");
+    fireEvent.change(input, { target: { value: "テスト質問" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
     expect(
-      screen.getByText("サンプル表示（AI作成回数は使いません）"),
-    ).toBeInTheDocument();
-    expect(
-      fetchMock.mock.calls.filter(([url]) =>
-        String(url).includes("/api/shifts/"),
-      ),
+      fetchMock.mock.calls.filter(([url]) => String(url) === "/api/chat"),
     ).toHaveLength(0);
-    expect(onTrackEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ event: "sample_previewed" }),
-    );
 
-    expect(
-      screen.queryByRole("button", { name: /トリセツ/ }),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /履歴/ }));
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => {
+      expect(screen.getByText("公開情報なし")).toBeInTheDocument();
+    });
   });
 
-  it("boots directly into category from ?category= and ignores legacy ?role=running-coach", () => {
-    window.history.replaceState(null, "", "/?category=idea");
-    render(<App onTrackEvent={vi.fn()} />);
-    expect(screen.getByText("質問 1 / 4")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", {
-        name: "作りたい案が多くて順番が決められない",
-      }),
-    ).toBeInTheDocument();
-    cleanup();
-
-    window.history.replaceState(null, "", "/?role=running-coach");
-    render(<App onTrackEvent={vi.fn()} />);
-    expect(
-      screen.getByRole("button", { name: "設計図を作る" }),
-    ).toBeInTheDocument();
-  });
-
-  it("shows minimal /tokutei contact email statically and keeps /pricing and /tip accessible", async () => {
+  it("navigates cleanly to /pricing, /tip, and /tokutei", async () => {
     render(<App onTrackEvent={vi.fn()} />);
 
     fireEvent.click(
@@ -187,12 +136,12 @@ describe("App — 仕組み化担当のたっちゃん（4カテゴリ）", () =
         .getByRole("navigation", { name: "フッターリンク" })
         .querySelector('a[href="/tokutei"]') as HTMLAnchorElement,
     );
-    expect(await screen.findByText(/contact@tatchan.app/)).toBeInTheDocument();
+    expect(await screen.findByText("contact@tatchan.app")).toBeInTheDocument();
 
     fireEvent.click(
-      screen
-        .getByRole("navigation", { name: "フッターリンク" })
-        .querySelector('a[href="/pricing"]') as HTMLAnchorElement,
+      (
+        await screen.findByRole("navigation", { name: "フッターリンク" })
+      ).querySelector('a[href="/pricing"]') as HTMLAnchorElement,
     );
     expect(await screen.findByText(/¥480/)).toBeInTheDocument();
 

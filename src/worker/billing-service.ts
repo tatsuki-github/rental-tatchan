@@ -185,7 +185,7 @@ export function createStripeGateway(stripe: Stripe): BillingStripeGateway {
         custom_text: {
           submit: {
             message:
-              "月額¥480（税込・毎月自動更新）／最低利用期間なし・申込期限なし／決済後すぐ利用可／次回更新日時の前までに料金プラン画面（rental.tatchan.app/pricing）から解約可／日割り返金なし",
+              "月額¥480（税込・毎月自動更新）／最低利用期間なし・申込期限なし／決済後すぐ利用可／次回更新日時の前までに料金プラン画面（tatchan.app/pricing）から解約可／日割り返金なし",
           },
           terms_of_service_acceptance: {
             message: CHECKOUT_TOS_MESSAGE,

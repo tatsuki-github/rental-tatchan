@@ -103,10 +103,14 @@
   "vars": {
     "BILLING_CHECKOUT_ENABLED": "true",
     "TIPPING_ENABLED": "true",
-    "APP_ORIGIN": "https://rental.tatchan.app",
+    "APP_ORIGIN": "https://tatchan.app",
     "CONTACT_FROM_ADDRESS": "noreply@tatchan.app"
   },
   "routes": [
+    {
+      "pattern": "tatchan.app",
+      "custom_domain": true
+    },
     {
       "pattern": "rental.tatchan.app",
       "custom_domain": true

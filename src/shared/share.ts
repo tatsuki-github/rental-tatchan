@@ -4,7 +4,7 @@ import {
 } from "./automation-categories.ts";
 import { SHIFT_ROLES, type ShiftRoleId, findShiftRoleById } from "./shifts.ts";
 
-const CANONICAL_APP_ORIGIN = "https://rental.tatchan.app";
+const CANONICAL_APP_ORIGIN = "https://tatchan.app";
 
 const ROLE_SHARE_PITCH: Readonly<Record<ShiftRoleId, string>> = {
   "running-coach":

@@ -53,7 +53,7 @@ export function AppFooter({ currentRoute, onNavigate }: AppFooterProps) {
         })}
       </nav>
       <p className="mt-1 text-center text-[11px] text-slate-500">
-        © 2026 レンタルたっちゃん（rental.tatchan.app）
+        © 2027 たっちゃんBot（tatchan.app）
       </p>
     </footer>
   );

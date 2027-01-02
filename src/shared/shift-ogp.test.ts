@@ -19,11 +19,9 @@ describe("shift OGP metadata", () => {
     expect(meta.imageUrl).toBe("https://rental.tatchan.app/og-whyly-tutor.png");
 
     const safe = getShiftOgpMeta("automation-engineer", "javascript:alert(1)");
-    expect(safe.url).toBe(
-      "https://rental.tatchan.app/?role=automation-engineer",
-    );
+    expect(safe.url).toBe("https://tatchan.app/?role=automation-engineer");
     expect(safe.imageUrl).toBe(
-      "https://rental.tatchan.app/og-automation-engineer.png",
+      "https://tatchan.app/og-automation-engineer.png",
     );
   });
 });

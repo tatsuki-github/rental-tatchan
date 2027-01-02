@@ -44,7 +44,7 @@ describe("Worker API", () => {
       timestamp: string;
     };
     expect(body.status).toBe("ok");
-    expect(body.service).toBe("rental-tatchan");
+    expect(body.service).toBe("tatchan-bot");
     expect(Number.isNaN(Date.parse(body.timestamp))).toBe(false);
   });
 

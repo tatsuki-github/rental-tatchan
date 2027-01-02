@@ -1,8 +1,8 @@
 import { PLUS_PLAN, formatJpy } from "./billing.ts";
 
 export const LEGAL_META = {
-  serviceName: "レンタルたっちゃん",
-  serviceUrl: "https://rental.tatchan.app",
+  serviceName: "たっちゃんBot",
+  serviceUrl: "https://tatchan.app",
   operatorName: "土山竜輝",
   contactEmail: "contact@tatchan.app",
   supportHours: "平日 10:00〜18:00（メール窓口のみ・通常 2 営業日以内に返信）",
@@ -119,7 +119,7 @@ export const BILLING_FAQ_ITEMS: readonly {
   },
   {
     q: "無料プランのまま AI の回数制限を使い切ったらどうなりますか？",
-    a: "エラーで止まらず、無料の「基本パターン作成」へ自動で切り替わり、引き続き設計メモの作成・コピー・印刷・共有が使えます。",
+    a: "エラーで止まらず、公開情報からの抜粋回答へ自動で切り替わり、引き続き質問できます。",
   },
   {
     q: "日割り返金やクーリングオフはありますか？",
