@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /direct
+Disallow: /pricing/success
+Disallow: /tip/success
+
+Sitemap: https://tatchan.app/sitemap.xml

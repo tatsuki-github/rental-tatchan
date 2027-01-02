@@ -69,5 +69,19 @@ test.describe("billing & security checks", () => {
     expect(ogImgRes.headers()["cross-origin-resource-policy"]).toBe(
       "cross-origin",
     );
+
+    const robotsRes = await page.request.get("/robots.txt");
+    expect(robotsRes.status()).toBe(200);
+    const robotsText = await robotsRes.text();
+    expect(robotsText).toContain("Disallow: /admin");
+    expect(robotsText).toContain("Disallow: /direct");
+    expect(robotsText).toContain("Sitemap: https://tatchan.app/sitemap.xml");
+
+    const sitemapRes = await page.request.get("/sitemap.xml");
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapText = await sitemapRes.text();
+    expect(sitemapText).toContain("<loc>https://tatchan.app/</loc>");
+    expect(sitemapText).not.toContain("/admin");
+    expect(sitemapText).not.toContain("/direct");
   });
 });
